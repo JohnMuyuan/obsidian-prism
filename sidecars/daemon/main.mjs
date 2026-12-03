@@ -27,6 +27,12 @@ import { UpdateService, RELEASES_PAGE_URL } from './update-service.mjs';
 import { AddonRegistry, isLabEnabled as isAddonsLabEnabled } from './addon-registry.mjs';
 import { getGoMemLimitStatus, setGoMemLimit, clearGoMemLimit } from './gomemlimit-service.mjs';
 import { buildStorageGuardBannerExpression, buildStorageGuardDismissExpression } from './storage-guard-ui.mjs';
+import { SafetyMonitorService } from './safety-monitor-service.mjs';
+import {
+  buildSafetyMonitorApplyCallExpression,
+  buildSafetyMonitorBootstrapExpression,
+  buildSafetyMonitorCleanupExpression,
+} from './safety-monitor-ui.mjs';
 import * as conversationArchive from './conversation-archive.mjs';
 import { sanitizeSecretText } from './redact.mjs';
 
@@ -2057,6 +2063,9 @@ export class PrismDaemon {
     pollIntervalMs = 3000,
     enabledCheck = () => isPluginEnabledInHostConfig(),
     metricsProvider = null,
+    safetyMonitorService = null,
+    safetyMonitorLogPath = null,
+    safetyMonitorCachePath = null,
     thoughtService = null,
     wallpaperService = null,
     suggesterService = null,
@@ -2157,6 +2166,10 @@ export class PrismDaemon {
     this._lazyStore = null;
     this._lazyUsage = null;
     this._lazyLsClient = null;
+    this._customSafetyMonitorService = safetyMonitorService || null;
+    this._safetyMonitorLogPath = safetyMonitorLogPath || null;
+    this._safetyMonitorCachePath = safetyMonitorCachePath || null;
+    this._lazySafetyMonitor = null;
     this._backendSummariesCache = null;
     this._backendSummariesAt = 0;
     this._usageCachePathOpt = usageCachePath;
@@ -5855,7 +5868,13 @@ export class PrismDaemon {
   }
 
   _releaseIdleTelemetry(force = false) {
-    if (!this._lazyStore && !this._lazyUsage && !this._lazyLsClient && !this._backendSummariesCache) {
+    if (
+      !this._lazyStore &&
+      !this._lazyUsage &&
+      !this._lazyLsClient &&
+      !this._backendSummariesCache &&
+      !this._lazySafetyMonitor
+    ) {
       return false;
     }
     if ((this._telemetryInFlight || 0) > 0) {
@@ -5875,10 +5894,11 @@ export class PrismDaemon {
     }
     const storeClient = this._lazyStore?.client || null;
     const lsClient = this._lazyLsClient && this._lazyLsClient !== storeClient ? this._lazyLsClient : null;
-    const targets = [this._lazyUsage, this._lazyStore, lsClient];
+    const targets = [this._lazyUsage, this._lazyStore, lsClient, this._lazySafetyMonitor];
     this._lazyUsage = null;
     this._lazyStore = null;
     this._lazyLsClient = null;
+    this._lazySafetyMonitor = null;
     this._backendSummariesCache = null;
     this._backendSummariesAt = 0;
     this._flushUsageDiskCache();
@@ -6488,8 +6508,46 @@ export class PrismDaemon {
     throw lastErr || new Error('Antigravity 渲染器遥测通道暂不可用');
   }
 
+  _ensureSafetyMonitorService() {
+    if (this._customSafetyMonitorService) return this._customSafetyMonitorService;
+    if (!this._lazySafetyMonitor) {
+      this._lazySafetyMonitor = new SafetyMonitorService({
+        logPath: this._safetyMonitorLogPath,
+        cachePath: this._safetyMonitorCachePath,
+      });
+    }
+    return this._lazySafetyMonitor;
+  }
+
+  _collectSafetyMonitorSnapshot(conversationId, { force = false } = {}) {
+    try {
+      const svc = this._ensureSafetyMonitorService();
+      return svc && typeof svc.snapshot === 'function' ? svc.snapshot(conversationId, { force }) : null;
+    } catch {
+      return null;
+    }
+  }
+
   async ensureMetricsCollector() {
-    if (this._customMetricsProvider) return this._customMetricsProvider;
+    if (this._customMetricsProvider) {
+      if (!this._customSafetyMonitorService && !this._safetyMonitorLogPath) {
+        return this._customMetricsProvider;
+      }
+      return async (input) => {
+        const res = await this._customMetricsProvider(input);
+        if (!res || typeof res !== 'object' || 'safetyMonitor' in res) return res;
+        const safeId = input?.conversationId && GUID_RE.test(input.conversationId) ? input.conversationId : null;
+        const resolvedCid =
+          safeId ||
+          (typeof res?.speed?.conversationId === 'string' && GUID_RE.test(res.speed.conversationId)
+            ? res.speed.conversationId
+            : null) ||
+          (typeof res?.conversations?.[0]?.id === 'string' && GUID_RE.test(res.conversations[0].id)
+            ? res.conversations[0].id
+            : null);
+        return { ...res, safetyMonitor: this._collectSafetyMonitorSnapshot(resolvedCid, { force: Boolean(input?.force) }) };
+      };
+    }
     if (this._lazyStore) {
       return async (input) => {
         this.syncClientCdpPort(this._lazyStore);
@@ -6512,7 +6570,16 @@ export class PrismDaemon {
               .catch(() => null);
           }
         }
-        return { ...base, usage: usageSnap };
+        const resolvedCid =
+          safeId ||
+          (typeof base?.speed?.conversationId === 'string' && GUID_RE.test(base.speed.conversationId)
+            ? base.speed.conversationId
+            : null) ||
+          (typeof base?.conversations?.[0]?.id === 'string' && GUID_RE.test(base.conversations[0].id)
+            ? base.conversations[0].id
+            : null);
+        const safetyMonitor = this._collectSafetyMonitorSnapshot(resolvedCid, { force: Boolean(input?.force) });
+        return { ...base, usage: usageSnap, safetyMonitor };
       };
     }
     const telemetryDataDir = this.resolveTelemetryDataDir();
@@ -8924,10 +8991,20 @@ export class PrismDaemon {
         }
       }
       const safeId = Number(reqId) | 0;
-      const expr = `window.__agPrismMetricsResolve && window.__agPrismMetricsResolve(${safeId}, ${serializeJsonForEval(result)})`;
+      const sm = result && typeof result === 'object' ? result.safetyMonitor : null;
+      const resolveExpr = `window.__agPrismMetricsResolve && window.__agPrismMetricsResolve(${safeId}, ${serializeJsonForEval(result)})`;
+      const expr =
+        sm && sm.available
+          ? `(() => { ${resolveExpr}; return ${buildSafetyMonitorApplyCallExpression(sm)}; })()`
+          : resolveExpr;
       const evalParams = { expression: expr, returnByValue: true };
       if (executionContextId) evalParams.contextId = executionContextId;
-      await entry.session.send('Runtime.evaluate', evalParams).catch(() => {});
+      const evalRes = await entry.session.send('Runtime.evaluate', evalParams).catch(() => null);
+      if (sm && sm.available && evalRes?.result?.value !== true && !entry.session?.closed) {
+        const bootParams = { expression: buildSafetyMonitorBootstrapExpression(sm), returnByValue: true };
+        if (executionContextId) bootParams.contextId = executionContextId;
+        await entry.session.send('Runtime.evaluate', bootParams).catch(() => {});
+      }
       return;
     }
 
@@ -11109,6 +11186,7 @@ export class PrismDaemon {
           await this._cleanupSwarmSubFrames(entry, cleanPageDom).catch(() => {});
           entry.swarmSubFrames?.clear?.();
           if (cleanPageDom && !entry.session.closed) {
+            await entry.session.evaluate(buildSafetyMonitorCleanupExpression()).catch(() => {});
             await entry.session.evaluate(this.cdp.REMOVE_EXPRESSION).catch(() => {});
           }
           if (entry._isoPauseTimers) {
@@ -11987,7 +12065,7 @@ export class PrismDaemon {
     }
     await this.detachAll(cleanPageDom);
     const standaloneLsClient = this._lazyLsClient && this._lazyLsClient !== this._lazyStore?.client ? this._lazyLsClient : null;
-    for (const svc of [this._lazyUsage, this._lazyStore, standaloneLsClient, this._lazyThoughtService]) {
+    for (const svc of [this._lazyUsage, this._lazyStore, standaloneLsClient, this._lazySafetyMonitor, this._lazyThoughtService]) {
       if (!svc) continue;
       try {
         if (typeof svc.dispose === 'function') await svc.dispose();
@@ -11998,6 +12076,7 @@ export class PrismDaemon {
     this._lazyUsage = null;
     this._lazyStore = null;
     this._lazyLsClient = null;
+    this._lazySafetyMonitor = null;
     this._backendSummariesCache = null;
     this._backendSummariesAt = 0;
     this._usageDiskCache = null;
