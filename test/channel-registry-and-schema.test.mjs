@@ -519,7 +519,7 @@ test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zo
 test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 56 keys in src/config/schema.cjs', () => {
   const schema = cdp.CONFIG_SCHEMA;
   const allSchemaKeys = Object.keys(schema).sort();
-  assert.equal(allSchemaKeys.length, 57, 'CONFIG_SCHEMA expected 57 keys (incl. effortPanelLayout)');
+  assert.equal(allSchemaKeys.length, 58, 'CONFIG_SCHEMA expected 58 keys (incl. effortPanelLayout, inlineDiff)');
 
   const canonicalLangs = [...schema.language.values];
   const autoOnOff = ['auto', 'on', 'off'];

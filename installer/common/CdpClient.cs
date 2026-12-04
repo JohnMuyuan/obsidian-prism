@@ -859,7 +859,8 @@ namespace AgyClaudeStyle
             { "darkAura", "balanced", "subtle,balanced,vivid" }, { "thoughtView", "immersive", "immersive,bilingual" },
             { "omniModule", "on", "O" }, { "linkTarget", "builtin", "builtin,external" },
             { "sidebarStudio", "off", "O" }, { "hostLocalization", "auto", "A" },
-            { "autoUpdate", "off", "O" }, { "updateChannel", "stable", "stable,beta" }
+            { "autoUpdate", "off", "O" }, { "updateChannel", "stable", "stable,beta" },
+            { "inlineDiff", "on", "O" }
         };
         private static readonly string[] BoolSchemaDefaultTrueKeys = new string[] { "homeRipple", "homeGlow", "composerRestyle", "sidebarRestyle", "smoothCaret", "contextMenu" };
         private static readonly string[] BoolSchemaDefaultFalseKeys = new string[] { "ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit" };
@@ -3808,6 +3809,8 @@ namespace AgyClaudeStyle
             if (string.IsNullOrEmpty(clientSource)) return "";
 
             Dictionary<string, object> bootCfg = ReconcileConfigAliases(cfg);
+            object rawInlineDiff;
+            if (bootCfg != null && bootCfg.TryGetValue("inlineDiff", out rawInlineDiff) && string.Equals(Convert.ToString(rawInlineDiff), "off", StringComparison.OrdinalIgnoreCase)) return "";
             string bootCfgJson = MiniJson.Stringify(bootCfg, false);
             string codeHash = ComputeHash(clientSource);
             string hashJson = MiniJson.StringifyString(codeHash);

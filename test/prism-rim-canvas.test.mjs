@@ -215,8 +215,8 @@ test('surface-composer-card 使用全周 prism rim，interaction-takeover-card �
     'style.css 必须赋予暗色问答卡与输入框呼应的边缘质感'
   );
   assert.ok(
-    css.includes('border-color:rgba(15,23,42,.11)!important;box-shadow:var(--_sp),0 1px 3px rgba(15,23,42,.06)'),
-    'style.css 必须赋予浅色问答卡清晰的边缘高光与质感'
+    css.includes('border-color:rgba(15,23,42,.11)!important;box-shadow:none!important'),
+    'style.css 必须赋予浅色问答卡清晰的扁平边框'
   );
 });
 

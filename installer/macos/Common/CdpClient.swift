@@ -609,6 +609,7 @@ enum CdpHelper {
         ("omniModule", "on", "O"), ("linkTarget", "builtin", "builtin,external"),
         ("sidebarStudio", "off", "O"), ("hostLocalization", "auto", "A"),
         ("autoUpdate", "off", "O"), ("updateChannel", "stable", "stable,beta"),
+        ("inlineDiff", "on", "O"),
     ]
     private static let boolSchemaDefaultTrueKeys = ["homeRipple", "homeGlow", "composerRestyle", "sidebarRestyle", "smoothCaret", "contextMenu"]
     private static let boolSchemaDefaultFalseKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit"]
@@ -2134,6 +2135,7 @@ enum CdpHelper {
             return ""
         }
         let bootCfg = reconcileConfigAliases(cfg ?? [:])
+        if case .string(let idv) = bootCfg["inlineDiff"], idv.lowercased() == "off" { return "" }
         let bootCfgJson = MiniJson.stringify(.object(bootCfg), pretty: false)
         let codeHash = computeHash(clientSource)
         let hashJson = MiniJson.stringifyString(codeHash)

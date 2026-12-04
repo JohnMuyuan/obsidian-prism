@@ -1206,12 +1206,14 @@ test('Wave 3 home-studio-panel P2-3: quota telemetry refreshes perform 0 panel r
   ctl.renderHomePanel();
   assert.equal(panelBody._innerHtmlSets, setsOnModels, 'P2-3: quota refresh on models tab must trigger 0 panel innerHTML rebuilds');
 
-  // 3) Quotas tab: quota refresh DOES trigger re-render with updated quota cards
+  // 3) Quotas tab: quota refresh DOES re-render .ag-cs-home-body with updated quota cards while reusing .ag-cs-home-panel-head
   const quotasTabBtn = panelBody.querySelector('button[data-tab="quotas"]');
   quotasTabBtn.click();
-  const setsBeforeQuotaRefresh = panelBody._innerHtmlSets;
+  const headBeforeQuotaRefresh = panelBody.querySelector('.ag-cs-home-panel-head');
+  const bodyBeforeQuotaRefresh = panelBody.querySelector('.ag-cs-home-body');
   await ctl.refreshLiveTelemetrySnapshot(true);
-  assert.ok(panelBody._innerHtmlSets > setsBeforeQuotaRefresh, 'P2-3: quotas tab must re-render when quota snapshot updates');
+  assert.notEqual(panelBody.querySelector('.ag-cs-home-body'), bodyBeforeQuotaRefresh, 'P2-3: quotas tab must re-render body when quota snapshot updates');
+  assert.equal(panelBody.querySelector('.ag-cs-home-panel-head'), headBeforeQuotaRefresh, 'Quotas refresh must reuse .ag-cs-home-panel-head without full header teardown');
   assert.equal(panel._innerHtmlSets, 0, 'Outer .ag-cs-home-panel shell must never be cleared across tab/quota refreshes');
   assert.ok(panelBody.querySelector('.ag-cs-quota-card'), 'Quotas tab must render quota cards');
 });

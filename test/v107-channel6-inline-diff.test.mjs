@@ -372,7 +372,12 @@ test('Channel 1 size budget, Channel 6 XSS/CSS hygiene, A3 attrs, and C#/Swift C
     assert.ok(clientSrc.includes(k) && clientSrc.includes(v), `inline-diff-client.js must define ${k}="${v}"`);
   }
 
-  // 4) C# & Swift installer Channel 6 parity
+  // 4) C# & Swift installer Channel 6 parity + inlineDiff on/off gate
+  assert.equal(cdp.validateConfigEntry('inlineDiff', 'on'), true);
+  assert.equal(cdp.validateConfigEntry('inlineDiff', 'off'), true);
+  assert.equal(cdp.shouldEnableInlineDiff({ ...cdp.DEFAULT_CONFIG, inlineDiff: 'off' }), false);
+  assert.equal(cdp.shouldEnableInlineDiff({ ...cdp.DEFAULT_CONFIG, inlineDiff: 'on' }), true);
+  assert.equal(cdp.buildInlineDiffInjectExpression({ ...cdp.DEFAULT_CONFIG, inlineDiff: 'off' }), '');
   const csCdp = fs.readFileSync(path.join(ROOT, 'installer', 'common', 'CdpClient.cs'), 'utf8');
   const swiftCdp = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
   assert.ok(csCdp.includes('BuildInlineDiffExpression') && csCdp.includes('InlineDiffRemoveExpression'));

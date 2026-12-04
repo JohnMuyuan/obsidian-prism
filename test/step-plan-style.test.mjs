@@ -30,10 +30,10 @@ test('step-plan checklist card and home-panel align with Obsidian Prism floating
   assert.ok(spLine.includes('& [data-testid="step-plan"]{'), 'must style step-plan card');
   assert.match(spLine, /border-radius:13px\s*!important;/, 'step-plan must match overview-shell 13px radius');
   assert.ok(spLine.includes('var(--ag-cs-menu-bg,var(--ag-cs-panel-bg,rgba(14,16,22,.94)))'), 'step-plan must share overview-shell dark obsidian surface');
-  assert.match(spLine, /radial-gradient\(108% 52px at 50% 0%?,rgba\(168,200,255,\.048\)(?: 0%)?,transparent 74%\),var\(--ag-cs-menu-sheen\)/, 'step-plan must layer restrained cool-silver top diffusion over sheen');
+  assert.ok(spLine.includes('background-image:var(--ag-cs-menu-sheen)!important;'), 'step-plan must use flat var(--ag-cs-menu-sheen) without radial glare');
   assert.ok(spLine.includes('var(--ag-cs-menu-bd)'), 'step-plan must share overview-shell 1px stepped border');
-  assert.ok(spLine.includes('inset 0 1px 0 rgba(235,243,255,.14)'), 'step-plan must render crisp icy-silver top specular edge');
-  assert.ok(spLine.includes('&[data-ag-sp-running="1"]{') && spLine.includes('rgba(56,176,255,.15)'), 'running step-plan must render nebula cyan-violet top ambient glow');
+  assert.ok(spLine.includes('box-shadow:none!important;'), 'step-plan must use flat box-shadow:none');
+  assert.ok(spLine.includes('&[data-ag-sp-running="1"]{') && spLine.includes('border-color:#7EC4FF42!important;'), 'running step-plan must render flat subtle running border');
   assert.ok(spLine.includes('& [data-testid="step-plan-chip"]{'), 'must style step-plan-chip');
   assert.ok(spLine.includes('&[data-status="in_progress"]{--_sc:var(--warning);') && spLine.includes('&>svg{'), 'must differentiate paused in_progress svg with static amber obsidian core');
   assert.ok(spLine.includes('&[data-status="done"]{--_sc:var(--success);') && !spLine.includes('drop-shadow(') && spLine.includes('border:solid color-mix('), 'done state must render obsidian star-core emerald ring + zero-filter checkmark highlight');

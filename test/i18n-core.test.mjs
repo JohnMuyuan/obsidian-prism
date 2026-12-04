@@ -415,7 +415,7 @@ test('settings-panel schema, scene presets, strict apiKey-stripping JSON export,
   // Verify all 48 global config keys (47 upstream + effortPanelLayout) match exact contract
   const { PRISM_SETTINGS_SCHEMA, SCENE_PRESETS, buildSanitizedConfigExport, validateImportedConfigJson, getDefaultSettingsPatch } =
     settingsPanel;
-  assert.equal(Object.keys(PRISM_SETTINGS_SCHEMA).length, 48);
+  assert.equal(Object.keys(PRISM_SETTINGS_SCHEMA).length, 49);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.effortPanelLayout.allowed, ['codex', 'classic']);
   assert.equal(PRISM_SETTINGS_SCHEMA.effortPanelLayout.default, 'codex');
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.homeRipple.allowed, [true, false]);
@@ -541,7 +541,8 @@ test('settings-panel schema, scene presets, strict apiKey-stripping JSON export,
   assert.equal(validateImportedConfigJson('not-json').ok, false);
   assert.equal(validateImportedConfigJson('{"unknownOnly": 1}').ok, false);
   const defaultPatch = getDefaultSettingsPatch();
-  assert.equal(Object.keys(defaultPatch).length, 48);
+  assert.equal(Object.keys(defaultPatch).length, 49);
+  assert.equal(defaultPatch.inlineDiff, 'on');
   assert.equal(defaultPatch.effortPanelLayout, 'codex');
   assert.equal(defaultPatch.homeRipple, true);
   assert.equal(defaultPatch.homeGlow, true);

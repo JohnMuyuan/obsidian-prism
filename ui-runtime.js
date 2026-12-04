@@ -509,7 +509,7 @@ const isOrch = !!(modelInfo?.isOrchestrator), curTier = lcw(modelInfo?.tier);
 const nextState = {
 camp: modelInfo?.mascotCamp || modelInfo?.camp || 'gemini', mascot: cfg.mascot, streaming: !!(activeInfo?.r),
 streamTier: curTier === 'high' || curTier === 'xhigh' || isOrch ? 3 : 2, hasError: !!(activeInfo?.e), yieldMode: nextYield,
-leapOffsetY: 0, popoverRightWidth: 0, leftReserveWidth: lRes || 0, rightReserveWidth: rRes || 0, miniPileEnabled: /minis$|\+m$/.test(cfg.mascot), orchestrator: isOrch, reducedMotion: motionReduced(),
+leapOffsetY: 0, popoverRightWidth: 0, leftReserveWidth: lRes || 0, rightReserveWidth: rRes || 0, miniPileEnabled: /minis$|\+m$/.test(cfg.mascot), orchestrator: isOrch, reducedMotion: motionReduced(), disableChroma: true,
 };
 const rigMod = getDualMascotRig(), mountFn = rigMod && (rigMod.mountDualMascotStage || rigMod.createDualMascotRig), rigHash = rigMod?.__prismCodeHash || '';
 if (msRig && rigMod && (msRig.__r !== rigMod || (rigHash && msRig.__h !== rigHash))) {
@@ -1826,7 +1826,7 @@ if (hb) dirtyAddedRoots.add(el);
     runGuardedMut(() => {
       applyRootAttrs(effectiveFull);
       if (actualRouteJump) {
-        for (const k of ['data-ag-cs-stage-glide', 'data-ag-cs-sonar', 'data-ag-cs-caustic']) raAll(k);
+        for (const k of !inHome && sidebarSnap ? ['sonar', 'caustic'] : ['stage-glide', 'glide-item', 'sonar', 'caustic']) raAll('data-ag-cs-' + k);
         if (fc && !inHome) sc.armConvEntryBottomPin?.(fc);
       }
       if (effectiveFull || m) stampBgCmdWrap(effectiveFull ? D : bgCmdNodes);
@@ -2024,7 +2024,6 @@ if (hb) dirtyAddedRoots.add(el);
     if (ev.key === '[' && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !isEditableTarget(et) && !cl(et, `${S_DLG},.monaco-editor`)) {
       const html = de(), k = 'data-ag-cs-sidebar-collapsed';
       if (!html || cfg.sidebarRestyle === false) return;
-      bumpResizingPulse();
       ga(html, k) === '1' ? ra(html, k) : sa(html, k, '1');
     }
   });

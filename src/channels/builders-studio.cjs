@@ -607,10 +607,15 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
         }
         if (hasStorage) parts.push(stripNodeCjs(fs.readFileSync(storagePath, 'utf8')));
         parts.push(
-          stripNodeCjs(minifyEmbeddedCssTemplate(fs.readFileSync(studioPath, 'utf8'))).replace(
-            "const getStoreApi = () => G.__agPrismHomeStorage || (typeof require === 'function' ? (() => { try { return require('./src/runtime/home-studio-storage.js'); } catch { return null; } })() : null);",
-            'const getStoreApi = () => G.__agPrismHomeStorage || null;'
-          )
+          stripNodeCjs(minifyEmbeddedCssTemplate(fs.readFileSync(studioPath, 'utf8')))
+            .replace(
+              "const getStoreApi = () => G.__agPrismHomeStorage || (typeof require === 'function' ? (() => { try { return require('./src/runtime/home-studio-storage.js'); } catch { return null; } })() : null);",
+              'const getStoreApi = () => G.__agPrismHomeStorage || null;'
+            )
+            .replace(
+              /const STUDIO_EXTRA_CSS = [\s\S]*?html :is\(\.ag-cs-home-chart-seg/,
+              "const STUDIO_EXTRA_CSS = 'html :is(.ag-cs-home-chart-seg"
+            )
         );
         const rawWrapped = `'use strict';return (() => {
           const R = (ok, status, x) => ({ ok, status, ...x });
@@ -631,7 +636,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
           syncA();
           return R(true, 'mounted', { codeHash: targetHash });
         })()`;
-        const minRuntime = minifySingleSource(rawWrapped);
+        const minRuntime = minifySingleSource(rawWrapped, { maxDict: 2400 });
         const codeHash = computeHash(minRuntime);
         return { minRuntime, codeHash };
       },
@@ -673,7 +678,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       return '';
     }
     const hashJson = serializeJsonForEval(codeHash);
-    return `(()=>{try{const targetHash = ${hashJson};${minRuntime}}catch(e){return { ok: false, status: 'error', channel: 'homeStudio', error: String(e&&e.message||e).slice(0,300), stack: String(e&&e.stack||'').slice(0,600) };}})()`;
+    return `(()=>{try{const targetHash = ${hashJson};${minRuntime}}catch(e){return{ok:!1,status: 'error', channel: 'homeStudio',error:String(e?.message||e).slice(0,300),stack:String(e?.stack||'').slice(0,600)}}})()`;
   }
 
   return {

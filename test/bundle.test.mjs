@@ -450,7 +450,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     const settingsSec = appearancePanel.querySelector('#ag-cs-settings-sec');
     assert.ok(settingsSec);
     assert.equal(settingsSec.querySelector('h3')?.textContent, 'Obsidian Prism · 黑曜棱镜');
-    assert.equal(settingsSec.querySelector('.ag-cs-settings-ver')?.textContent, 'v0.0.3');
+    assert.equal(settingsSec.querySelector('.ag-cs-settings-ver')?.textContent, 'v0.0.4');
     const brandMarkEl = settingsSec.querySelector('.ag-cs-settings-brand-mark');
     const brandSvgEl = brandMarkEl?.querySelector?.('svg') || brandMarkEl?.children?.[0];
     const brandMarkCls = String(brandSvgEl?.className || brandSvgEl?.getAttribute?.('class') || '');

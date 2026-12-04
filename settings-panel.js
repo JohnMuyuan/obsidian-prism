@@ -183,6 +183,7 @@
     effortMemory: S_ON,
     periodicModelPicker: mkSp(['standard', 'keyboard3d', 'off'], null, { on: 'standard', '2d': 'standard', '3d': 'keyboard3d', lowpower: 'standard', true: 'standard', false: 'off' }),
     omniModule: S_ON,
+    inlineDiff: S_ON,
     linkTarget: mkSp(['builtin', 'external']),
     sidebarStudio: S_OFF,
     autoUpdate: S_OFF,
@@ -1195,7 +1196,7 @@
 
   const LICENSE_SUMMARY_TEXT = [
     'GNU General Public License v3.0 (GPL-3.0-only)',
-    'Custom Fork v0.0.3 based on Obsidian Prism by RMvdesi (https://github.com/RMvdesi/obsidian-prism)',
+    'Custom Fork v0.0.4 based on Obsidian Prism by RMvdesi (https://github.com/RMvdesi/obsidian-prism)',
     'Copyright (C) 2026 RMvdesi (https://github.com/RMvdesi/obsidian-prism)',
     '',
     'Obsidian Prism is free and open-source software licensed under GPL-3.0.',
@@ -1420,7 +1421,7 @@
 
     const doc = typeof document !== 'undefined' ? document : null;
     if (!doc) return;
-    const displayVersion = '0.0.3';
+    const displayVersion = '0.0.4';
     const syncChrome = G.__agPrismHostEnhancer?.syncSettingsDialogChrome;
     if (isFn(syncChrome)) syncChrome(doc, runGuardedMut);
     const lang = getLang();

@@ -387,6 +387,7 @@ export function createManagedUpdateServiceSource(version = '1.0.8') {
     '// Obsidian Prism — Managed No-Op UpdateService for AGY Dock',
     '// Updates and lifecycle are managed exclusively by AGY Dock.',
     "export const RELEASES_PAGE_URL = 'https://github.com/RMvdesi/obsidian-prism/releases';",
+    `export const FORK_VERSION = ${JSON.stringify(cleanVer)};`,
     '',
     'export class UpdateService {',
     `  constructor({ currentVersion = ${JSON.stringify(cleanVer)}, channel = 'stable' } = {}) {`,

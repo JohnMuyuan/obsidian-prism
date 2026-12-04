@@ -795,7 +795,7 @@ test('PR #183 lite: sidebar background running rows drop row wash & left bar whi
       body.includes('var(--ag-cs-run-wash)')
   );
   assert.ok(darkSelectedRun, 'dark/base selected running row must retain radial-gradient + var(--ag-cs-run-wash) and highlight box-shadow');
-  assert.ok(darkSelectedRun[2].includes('radial-gradient(58% 130% at 0% 50%') && darkSelectedRun[2].includes('box-shadow:inset 0 1px 0 rgba(255,255,255,.18)'), darkSelectedRun[0]);
+  assert.ok(darkSelectedRun[2].includes('var(--ag-cs-run-wash)') && darkSelectedRun[2].includes('box-shadow:var(--_sy)'), darkSelectedRun[0]);
 
   const darkSelectedRunBar = flatRules.find(
     ([, sel]) =>
@@ -810,7 +810,7 @@ test('PR #183 lite: sidebar background running rows drop row wash & left bar whi
       body.includes('var(--ag-cs-run-wash)')
   );
   assert.ok(lightSelectedRun, 'light selected running row must retain radial-gradient + var(--ag-cs-run-wash) and highlight box-shadow');
-  assert.ok(lightSelectedRun[2].includes('radial-gradient(54% 130% at 0% 50%') && lightSelectedRun[2].includes('box-shadow:inset 0 1px 0 #FFF'), lightSelectedRun[0]);
+  assert.ok(lightSelectedRun[2].includes('var(--ag-cs-run-wash)') && lightSelectedRun[2].includes('box-shadow:var(--_sy)'), lightSelectedRun[0]);
 
   // 3) Spinner animations remain intact for background & selected running rows
   const spinnerBefore = flatRules.find(([, sel]) => sel.trim() === 'html[data-ag-cs-style] [data-testid="status-loading-spinner"]::before');

@@ -53,5 +53,6 @@
   "autoUpdate": "off",
   "updateChannel": "stable",
   "autoArchiveOnExit": false,
+  "inlineDiff": "on",
   "pollIntervalMs": 2500
 }

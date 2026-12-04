@@ -2346,7 +2346,7 @@ if (refEl) addCandidate(refEl);
  }
  }
  }
-if (getAttr(cur, 'data-state') === 'open' || getAttr(cur, 'aria-expanded') === 'true') {
+if (getAttr(cur, 'data-state') === 'open' || getAttr(cur, 'aria-expanded') === 'true' || hasAttr(cur, 'data-tooltip-id')) {
 hit = true;
  }
  cur = cur.parentElement;

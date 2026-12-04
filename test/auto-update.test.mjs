@@ -438,7 +438,7 @@ test('parseSha256Sums & SHA-256 verification pass on valid payload and delete fi
     });
     assert.equal(selForkVer.targetAsset?.name, 'obsidian-prism-installer-v0.0.4.exe', 'Versioned fork Windows installer asset must match');
     assert.equal(selForkVer.shaAsset?.name, 'SHA256SUMS.txt');
-    assert.equal(new UpdateService().currentVersion, '0.0.3', 'Default UpdateService currentVersion must track fork version');
+    assert.equal(new UpdateService().currentVersion, '0.0.4', 'Default UpdateService currentVersion must track fork version');
 
     const svcSymTmp = new UpdateService({
       platform: 'win32',
