@@ -1,36 +1,15 @@
 "use strict";
-/**
-* Antigravity Codex 风格推理等级滑条 (antigravity-codex-effort-slider)
-*/
 (function (root, factory) {
 try {
 var exportsObj = factory(root);
-if (typeof module === "object" && module && typeof module.exports === "object") {
-module.exports = exportsObj;
-}
-if (root && typeof root === "object") {
-root.AntigravityCodexEffortSlider = exportsObj;
-}
-} catch (err) {
-// Factory error handled silently
-}
+if (typeof module === "object" && module && typeof module.exports === "object") module.exports = exportsObj;
+if (root && typeof root === "object") root.AntigravityCodexEffortSlider = exportsObj;
+} catch (err) {}
 })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : this, function (globalRoot) {
-// ── 常量与默认几何参数 ──────────────────────────────────────────────────────
-var STYLE_ELEMENT_ID = "ag-codex-effort-slider-styles";
-var KNOB_RADIUS = 14;
-var ENERGY_START = 0;
-var ENERGY_END = 0.5;
-// Antigravity 官方推理档位枚举与展示名映射（对应 main.js 中的 DXb / EXb / GXb）
+var STYLE_ELEMENT_ID = "ag-codex-effort-slider-styles", KNOB_RADIUS = 14, ENERGY_START = 0, ENERGY_END = 0.5;
+var _A_HP = "data-ces-hide-panel", _A_EG = "data-ces-effort-group-item", _A_HI = "data-ces-has-icon", _A_L2 = "data-ag-cs-orch-l2", _A_L3 = "data-ag-cs-orch-l3", _A_SUB = "data-ag-cs-model-submenu", _A_OR = "data-ces-orch-row", _A_SEL = "data-ces-model-selected", _A_OT = "data-ces-orch-tunable", _S_MP = '[data-testid="model-selector-panel"]', _S_EG = '[data-testid="model-selector-effort-group"]', _S_EOPT = '[data-testid="model-selector-effort-option"]', _S_MI = '[data-testid="model-selector-item"]', _S_MO = '[data-testid="model-selector-orchestrator"]';
 var AG_EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-var AG_EFFORT_LABELS = {
-off: "Off",
-minimal: "Minimal",
-low: "Low",
-medium: "Medium",
-high: "High",
-xhigh: "Extra High",
-max: "Max"
-};
+var AG_EFFORT_LABELS = { off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
 var AG_MODEL_LABEL_RE = /^(.*?)\s*\((off|minimal|low|medium|high|xhigh|extra(?: high)?|max)(?:\s+thinking)?\)\s*$/i;
 var _EFF_ALIAS = Object.create(null);
 "xhigh:xhigh|extra|extra high|超高|极高|極高|特高|很高;high:high|高;medium:medium|med|中|中等;low:low|低;minimal:minimal|极低|極低|最小|最低|极简|極簡;max:max|最高|最大|极限|極限;off:off|关闭|關閉|关|關|不推理|无|無|none|disabled;auto:auto|自动|自動;adaptive:adaptive|自适应|自適應;thinking:thinking|深度思考|思考中|思考;fixed:fixed|固定".split(";").forEach(function (g) {
@@ -60,27 +39,10 @@ else if (typeof el.className === "string") el.className += (el.className ? " " :
 }
 return el;
 }
-var CLAUDE_CELL = 28 / 6;
-var CLAUDE_SWEEP_MS = 1600;
-function isClaudeModel(name) {
-if (!name || typeof name !== "string") return false;
-return /claude/i.test(name);
-}
-function isGeminiModel(name) {
-if (!name || typeof name !== "string") return false;
-return /\bgemini\b/i.test(name);
-}
-// ── 连续物理运动参数 ────────────────────────────────────────────────────────
-// full: 完整星云阻尼变速动画；fast: 快速 ~70ms 跟手吸附（默认）；quick: 0 动画直接跳格
-var _F = Object.freeze;
-var MOTION = _F({ maxSpeed: 3.2, accel: 28, decel: 18, snapEps: 0.0015, velEps: 0.01 });
-var MOTION_REDUCED = _F({ maxSpeed: 1e6, accel: 1e9, decel: 1e9, snapEps: 1e-4, velEps: 1e6 });
-var MOTION_FAST = _F({ maxSpeed: 18, accel: 260, decel: 180, snapEps: 0.002, velEps: 0.04 });
-var _REL_PRJ = 0.09, _PS_EMA = 0.45, _PS_STL = 0.05, _PS_TAU = 0.035;
-var SETTINGS_KEY = "ag.codexEffortSlider.settings.v1";
-var LEGACY_SETTINGS_KEY = "dsh.codexEffortSlider.settings.v1";
-var SETTINGS_EVENT = "ag:codex-effort-slider:settings";
-var SETTINGS_VERSION = 1;
+var CLAUDE_CELL=28/6,CLAUDE_SWEEP_MS=1600;
+function isClaudeModel(name){return typeof name==="string"&&/claude/i.test(name);}
+function isGeminiModel(name){return typeof name==="string"&&/\bgemini\b/i.test(name);}
+var _F=Object.freeze,MOTION=_F({maxSpeed:3.2,accel:28,decel:18,snapEps:0.0015,velEps:0.01}),MOTION_REDUCED=_F({maxSpeed:1e6,accel:1e9,decel:1e9,snapEps:1e-4,velEps:1e6}),MOTION_FAST=_F({maxSpeed:18,accel:260,decel:180,snapEps:0.002,velEps:0.04}),_REL_PRJ=0.09,_PS_EMA=0.45,_PS_STL=0.05,_PS_TAU=0.035,SETTINGS_KEY="ag.codexEffortSlider.settings.v1",LEGACY_SETTINGS_KEY="dsh.codexEffortSlider.settings.v1",SETTINGS_EVENT="ag:codex-effort-slider:settings",SETTINGS_VERSION=1;
 var SETTINGS_SCHEMA = _F([
 _F({ key: "motion", label: "动画效果", labelEn: "Animation", defaultValue: "fast", options: _F([
 _F({ value: "fast", label: "快速动画", labelEn: "Fast", hint: "拨过 1/3 即切档 · ~70ms 快速吸附", hintEn: "Snaps after 1/3 travel (~70ms)" }),
@@ -136,7 +98,14 @@ w.addEventListener(SETTINGS_EVENT, hC); w.addEventListener("storage", hS);
 return function () { w.removeEventListener(SETTINGS_EVENT, hC); w.removeEventListener("storage", hS); };
 }
 function prefersReducedMotion(win) {
-try { var w = _win(win); return Boolean(w && w.matchMedia && w.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
+try {
+var w = _win(win);
+if (w && typeof w.__agPrismReducedMotion === "function") return Boolean(w.__agPrismReducedMotion());
+var d = (w && w.document) || (typeof document !== "undefined" ? document : null), r = d && d.documentElement;
+if (r && r.getAttribute && r.getAttribute("data-ag-cs-motion") === "off") return true;
+if (r && r.getAttribute && r.getAttribute("data-ag-cs-ignore-rm") === "1") return false;
+return Boolean(w && w.matchMedia && w.matchMedia("(prefers-reduced-motion: reduce)").matches);
+} catch (e) { return false; }
 }
 function getPrismRootAttr(doc, win, attr) {
 try { var d = doc || (win && win.document) || (typeof document !== "undefined" ? document : null), r = d && d.documentElement; return (r && r.getAttribute && r.getAttribute(attr)) || ""; } catch (e) { return ""; }
@@ -145,22 +114,21 @@ function isPrismMotionOff(doc, win) { return getPrismRootAttr(doc, win, "data-ag
 function resolvePrismAccentTone(doc, win) { var ac = getPrismRootAttr(doc, win, "data-ag-cs-accent"); return ac === "mono" || ac === "amber" || ac === "iris" || ac === "cobalt" ? ac : "follow"; }
 function motionMode(win, explicitSettings, doc) { return isPrismMotionOff(doc, win) ? "quick" : (explicitSettings ? normalizeSettings(explicitSettings) : readSettings(win)).motion || "fast"; }
 function motionParamsForMode(mode) { return mode === "quick" ? MOTION_REDUCED : mode === "full" ? MOTION : MOTION_FAST; }
-// ── 诊断环形缓冲区 ──────────────────────────────────────────────────────────
+// 诊断缓冲
 var _tr = [];
 function tracePush(type, detail) {
 var e = Object.assign({ t: Date.now(), type: String(type || "event") }, detail && typeof detail === "object" ? detail : null);
 _tr.push(e);
 if (_tr.length > 200) _tr.splice(0, _tr.length - 200);
 }
-function dumpTrace(win) {
-var w = _win(win);
-return { plugin: "antigravity-codex-effort-slider@1.2.1", time: new Date().toISOString(), ua: w && w.navigator ? w.navigator.userAgent : "node", settings: readSettings(w), events: _tr.slice() };
-}
+var _SAN_HOME_RE = /(?:[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"'`]+|\/(?:Users|home)\/[^/\s"'`]+)/g;
+function _sanTr(v) { return typeof v === "string" ? v.replace(_SAN_HOME_RE, "<USER_HOME>") : Array.isArray(v) ? v.map(_sanTr) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, _sanTr(x)])) : v; }
+function dumpTrace(win) { var w = _win(win); return _sanTr({ plugin: "antigravity-codex-effort-slider@1.2.1", time: new Date().toISOString(), ua: w?.navigator ? w.navigator.userAgent : "node", settings: readSettings(w), events: _tr.slice() }); }
 function clamp01(v) { var n = Number(v); return !Number.isFinite(n) || n <= 0 ? 0 : n >= 1 ? 1 : n; }
 function clampAbs(v, l) { var m = Math.max(0, Number(l) || 0), n = Number(v) || 0; return n > m ? m : n < -m ? -m : n; }
 function pctFromIndex(i, c) { var n = Number(c) || 0; return n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(Number(i) || 0))) / (n - 1); }
 function indexFromPct(p, c) { var n = Number(c) || 0; return n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(clamp01(p) * (n - 1)))); }
-// 迟滞棘轮分档器（推进 1/3 切档，回退 2/3 防抖）
+// 迟滞分档器
 function detentTargetIndex(currentIndex, ptrPct, count) {
 var n = Number(count) || 0, p = clamp01(ptrPct);
 if (n <= 1) return 0;
@@ -212,11 +180,8 @@ var v = decayPointerSpeed(rawSpeed, idleSeconds);
 var projected = clamp01((Number(ptrPct) || 0) + v * _REL_PRJ);
 return indexFromPct(projected, count);
 }
-// ── 22 颗黄金分割确定性星尘与色彩引擎（对齐 dsh-codex-effort-slider 右向左横穿星空） ──
-var PARTICLE_COUNT = 22;
-var _SF_MEAN = 1.5;
-var _SF_SPR = 0.08;
-var STARFIELD_MIN = 0.5;
+// 22 颗星尘参数
+var PARTICLE_COUNT = 22, _SF_MEAN = 1.5, _SF_SPR = 0.08, STARFIELD_MIN = 0.5;
 var GOLDEN_RATIO = 0.6180339887498949;
 var MAX_SPEED_FACTOR = 2;
 var _RM_SLOW = 2.6;
@@ -225,7 +190,7 @@ function starHash01(index, salt) {
 var value = ((index + 1) * (salt || 1) * 2654435761) % 4294967296;
 return ((value >>> 8) % 1000) / 1000;
 }
-// 22 颗黄金比确定性星尘粒子（右向左横穿）
+// 22 星尘粒子
 var PARTICLES = (function () {
 var count = PARTICLE_COUNT, out = [], byPhase = [], i;
 for (i = 0; i < count; i += 1) {
@@ -316,7 +281,7 @@ var ps = ((w.getComputedStyle && w.getComputedStyle(d.body).backgroundColor) || 
 return !ps || ps.length < 3 || (ps.length > 3 && +ps[3] < 0.5) || (0.2126 * ps[0] + 0.7152 * ps[1] + 0.0722 * ps[2]) / 255 < 0.5;
 } catch (e) { return true; }
 }
-// Claude 点阵绘制（intensity ∈ [0,1] 连续控制底晕/密度/亮度）
+// Claude 点阵绘制
 var _ditherWashCache = typeof WeakMap === "function" ? new WeakMap() : null;
 function paintDither(ctx, w, h, dark, progress, timeSec, intensity) {
 if (!ctx) return;
@@ -405,39 +370,18 @@ ctx.fillRect(x + 0.5, y + 0.5, size, size);
 }
 ctx.globalAlpha = 1;
 }
-var _W = [255, 255, 255], _lr = (a, b, t) => [0, 1, 2].map((i) => (a[i] + (b[i] - a[i]) * t + .5) | 0);
-var _GEM_PAL = "93c5fd,60a5fa,3b82f6;60a5fa,2563eb,1e3a8a;a855f7,7c3aed,6d28d9;8b5cf6,6d28d9,3b0764|7dd3fc,60a5fa,3b82f6;60a5fa,3b82f6,1d4ed8;c084fc,a855f7,7c3aed;c4b5fd,9333ea,5b21b6".split("|").map((m) => m.split(";").map((r) => r.split(",").map(parseHexRgb)));
-function _gemStops(p, dk) {
-var L = _GEM_PAL[dk ? 1 : 0], f = clamp01(p) * 3, i0 = Math.min(3, f | 0), t = f - i0;
-return [0, 1, 2].map((i) => _lr(L[i0][i], L[Math.min(3, i0 + 1)][i], t));
+var _gemApi = null;
+function _getSlMod(w) {
+  var m = (w && w.__agEffortSliderI18n) || (typeof globalThis < "u" && globalThis.__agEffortSliderI18n) || (typeof window < "u" && window.__agEffortSliderI18n);
+  if (!m && typeof require === "function") { try { m = require("./effort-i18n.js"); } catch (e) {} }
+  return m || null;
 }
-function paintGeminiAurora(C, w, h, t, nf, pm, dk) {
-if (!C || w <= 0 || h <= 0) return;
-var cl = clamp01, P = Math.pow, k = .44 + .56 * cl(nf), q = t || 0, st = _gemStops(pm, dk);
-var sp = (u) => (u = cl(u)) <= .5 ? _lr(st[0], st[1], u * 2) : _lr(st[1], st[2], u * 2 - 1);
-var rg = (c, a) => "rgba(" + c + "," + cl(a).toFixed(2) + ")", gf = (y, H, s) => { var g = C.createLinearGradient(0, 0, w, 0); for (var i = 0; i < s.length; i += 2) g.addColorStop(s[i], s[i + 1]); C.fillStyle = g; C.fillRect(0, y, w, H); };
-C.clearRect(0, 0, w, h);
-gf(0, h, [0, rg(st[0], 0), .28, rg(sp(.28), .16 * k), .68, rg(sp(.68), .4 * k), 1, rg(st[2], (dk ? .52 : .44) * k)]);
-var hq = C.quadraticCurveTo, md = (v) => ((v % 1) + 1) % 1;
-var dm = (x, y, r, cv) => {
-if (!hq) return C.fillRect(x - r * .6, y - r * .6, r * 1.2, r * 1.2);
-var d = r * (1 - cv * .72) * .25, Q = (a, b, e, f) => C.quadraticCurveTo(x + a, y + b, x + e, y + f);
-C.beginPath(); C.moveTo(x, y - r); Q(d, -d, r, 0); Q(d, d, 0, r); Q(-d, d, -r, 0); Q(-d, -d, 0, -r); C.fill();
-};
-for (var r = 0; r < 5; r++) {
-var cy = (r + .5) * h / 5, rw = _DRW[r];
-for (var c = 0, cx; (cx = c * 5.6 + (r & 1 ? 2.8 : 0)) < w - 1; c++) {
-if (cx < 2) continue;
-var u = cl(cx / w), lf = cl((u - .04) / .3), hj = hash01(c, r, 13);
-if (lf <= .01 || hj > .25 + .75 * cl(k * .52 + u * .72)) continue;
-var ps = Math.max(P(1 - md(u * rw[0] * .55 - q * rw[1] * .52 * (.7 + .5 * k) + rw[2]), 3.5), P(1 - md(u * rw[3] * .72 - q * rw[4] * .46 + rw[5]), 4.1) * .7);
-var sh = cl(ps * (.36 + .64 * u) * (.65 + .35 * hash01(c, r, 41))), fc = sp(u + (r - 2) * .035 + (hj - .5) * .08), br = (1.38 + .88 * P(u, .9) + .32 * (hj - .5)) * (.86 + .16 * k);
-C.fillStyle = rg(fc, lf * (.34 + .56 * u) * (.72 + .28 * valueNoise(c, r, q, .85, 67)) * (dk ? .96 : .88)); dm(cx, cy, br, sh > .32 ? .58 : .12);
-if (sh > .14) { C.fillStyle = rg(_lr(fc, _W, dk ? .74 : .82), lf * sh * (.48 + .48 * k)); dm(cx, cy, br * (.66 + .48 * sh), .76); }
+function _gem() {
+  if (_gemApi) return _gemApi;
+  var m = _getSlMod();
+  return m && m.createGeminiTheme ? (_gemApi = m.createGeminiTheme({ clamp01: clamp01, parseHexRgb: parseHexRgb, hash01: hash01, valueNoise: valueNoise, _DRW: _DRW, normEffTxt: _normEffTxt })) : null;
 }
-}
-gf(.75, 1.2, [0, rg(_W, 0), .35, rg(_W, dk ? .16 : .5), 1, rg(sp(.95), dk ? .42 : .52)]);
-}
+function paintGeminiAurora(C, w, h, t, nf, pm, dk) { var g = _gem(); if (g) g.paintAurora(C, w, h, t, nf, pm, dk); }
 function energyStopsFor(levels) {
 var list = Array.isArray(levels) ? levels : [];
 var n = list.length;
@@ -495,24 +439,8 @@ amber: ["#b45309", "#d97706", "#f59e0b", "#f59e0b"],
 iris: ["#6d28d9", "#8b5cf6", "#a855f7", "#a78bfa"],
 cobalt: ["#1d4ed8", "#2563eb", "#0284c7", "#38bdf8"]
 };
-var GEMINI_TIER_PAL = Object.create(null);
-"minimal:38bdf8,0,.22;low:3b82f6,0,.44;medium:1d4ed8,1,.68;high:9333ea,2,.86;xhigh:5b21b6,3,1".split(";").forEach((r) => {
-var p = r.split(":"), v = p[1].split(",");
-GEMINI_TIER_PAL[p[0]] = { tx: "#" + v[0], p: v[1] / 3, d: +v[2] };
-});
-GEMINI_TIER_PAL.max = GEMINI_TIER_PAL.xhigh;
-function _geminiTierFor(lbl, idx, cnt, off) {
-var nk = _normEffTxt(lbl);
-if (nk && GEMINI_TIER_PAL[nk]) return GEMINI_TIER_PAL[nk];
-var f = off ? 1 : 0, r = clamp01(((typeof idx === "number" ? idx : 0) - f) / Math.max(1, (Number(cnt) || 0) - 1 - f));
-return GEMINI_TIER_PAL[r <= .2 ? "low" : r <= .55 ? "medium" : r <= .85 ? "high" : "xhigh"];
-}
-function geminiVisualFor(pct, lvls, off, dk) {
-var p = clamp01(pct), ls = Array.isArray(lvls) ? lvls : [], n = ls.length, mx = Math.max(0, n - 1), gt = (i) => _geminiTierFor(ls[i] && (ls[i].effort || ls[i].label), i, n, off);
-var f = p * mx, i0 = Math.min(mx, f | 0), a = gt(i0), b = gt(Math.min(mx, i0 + 1)), t = clamp01(f - i0);
-var gp = a.p + (b.p - a.p) * t, st = _gemStops(gp, dk), R = (c) => "rgb(" + c + ")";
-return { fillBg: "linear-gradient(90deg,rgba(" + st[0] + ",0) 0%," + R(st[1]) + " 56%," + R(st[2]) + " 100%)", gt: R(_lr(st[0], _W, dk ? .6 : .72)), r: [_lr(st[0], _W, .45), st[0], st[1], st[2]].map(R), gg: "rgba(" + st[1] + "," + (dk ? .48 : .34) + ")", gk: "rgba(" + st[1] + "," + ((dk ? .5 : .34) + .34 * gp).toFixed(2) + ")", gp: gp, d: a.d + (b.d - a.d) * t };
-}
+function _geminiTierFor(lbl, idx, cnt, off) { var g = _gem(); return g ? g.tierFor(lbl, idx, cnt, off) : { tx: "#3b82f6", p: 0, d: 0.44 }; }
+function geminiVisualFor(pct, lvls, off, dk) { var g = _gem(); return g ? g.visualFor(pct, lvls, off, dk) : { fillBg: "", gt: "#fff", r: ["#fff","#fff","#fff","#fff"], gg: "", gk: "", gp: 0, d: 0.44 }; }
 function fillColorFor(pct, startOverride, endOverride, isClaude, accentOverride) {
 var p = clamp01(pct);
 var start = typeof startOverride === "number" && Number.isFinite(startOverride) ? startOverride : ENERGY_START;
@@ -553,103 +481,21 @@ if (!tp && idx <= first) return lo;
 if (isClaude && n === 3 && idx === 1) return "#a78bfa";
 return mixHex(lo, hi, clamp01((idx - first) / Math.max(1, n - 1 - first)));
 }
-// ── 样式表注入（对齐 dsh-codex-effort-slider 右向左星尘横穿 + 星云扫光 + Antigravity 面板适配） ──
-var SLIDER_CSS = "@keyframes ces-sweep{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}@keyframes ces-star-sweep{0%{transform:translate3d(0,0,0);opacity:0}6%,94%{opacity:1}100%{transform:translate3d(-100%,0,0);opacity:0}}.ces-inline,.ces-root,.ces-track,.ces-ag-section,.ces-ag-effort-row{box-sizing:border-box}.ces-inline,.ces-root,.ces-ag-section,.ces-ag-section *{user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important}.ces-inline{width:100%;padding-top:6px}.ces-root{position:relative;width:100%;outline:none!important;box-shadow:none!important}.ces-track{position:relative;width:100%;height:28px;border-radius:999px;background:rgba(128,128,145,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);cursor:pointer;touch-action:none;transition:opacity .15s,box-shadow .2s}.ces-root[data-energy='1'] .ces-track{box-shadow:0 0 calc(var(--ces-energy,0) * 12px) rgba(168,85,247,.38),inset 0 0 0 1px rgba(255,255,255,.10)}.ces-root[data-energy='0'] .ces-star,.ces-root[data-energy='0'] .ces-energy__sweep{animation-play-state:paused}.ces-track.is-locked{opacity:.45;cursor:not-allowed;filter:saturate(.25)}.ces-fill,.ces-energy,.ces-energy__sweep,.ces-stars,.ces-star,.ces-ticks,.ces-tick,.ces-knob,.ces-claude-canvas,.ces-knob-star,.ces-knob-star-glint{pointer-events:none}.ces-fill,.ces-energy,.ces-stars{position:absolute;top:0;left:0;bottom:0;width:var(--ces-fill,14px);border-radius:14px 0 0 14px}.ces-fill{background:var(--ces-fill-bg,#4d93f8);overflow:hidden}.ces-energy{overflow:hidden;opacity:var(--ces-energy,0);transition:opacity .2s;background:linear-gradient(90deg,#3b1178,#6d28d9 30%,#9333ea 62%,#c084fc)}.ces-energy__sweep{position:absolute;inset:0;background:linear-gradient(100deg,transparent 18%,rgba(255,255,255,.3) 50%,transparent 82%);transform:translateX(100%);animation:ces-sweep 2.4s linear infinite}.ces-stars{opacity:var(--ces-star-opacity,0);transition:opacity .2s;overflow:hidden}.ces-star{position:absolute;left:0;right:0;height:3px;margin-top:-1.5px;animation:ces-star-sweep linear infinite}.ces-star__dot{position:absolute;left:100%;top:0;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#f5f3ff;box-shadow:0 0 5px rgba(216,180,254,.95);opacity:var(--ces-b,1);transform:scale(var(--ces-b,1))}.ces-ticks{position:absolute;inset:0}.ces-tick{position:absolute;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:rgba(255,255,255,.28);transition:background-color .12s;&.is-on{background:rgba(255,255,255,.65)}&.is-dim{background:rgba(255,255,255,.28)}}.ces-knob{position:absolute;top:50%;left:var(--ces-fill,14px);width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22),0 0 0 1px rgba(0,0,0,.08);will-change:transform}.ces-root[data-theme='claude']{& :is(.ces-stars,.ces-energy){display:none!important}& .ces-track{background:rgba(128,128,145,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}&[data-energy='1'] .ces-track{box-shadow:0 0 12px rgba(167,139,250,.36),inset 0 0 0 1px rgba(255,255,255,.1)}& .ces-knob{width:24px;height:30px;margin:-15px 0 0 -12px;border-radius:7px;box-shadow:0 1px 3px rgba(0,0,0,.26),0 0 0 1px rgba(0,0,0,.1);display:grid;place-items:center}& .ces-knob-notch{display:block}&[data-energy='1'] .ces-claude-canvas{display:block}}.ces-knob-notch{display:none;width:2px;height:10px;border-radius:999px;background:rgba(0,0,0,.28)}.ces-knob-star{display:none;width:33px;height:33px;overflow:visible}.ces-knob-star-stop{stop-color:var(--ces-gt)}.ces-knob-star-aura{fill:none;stroke-linejoin:round;opacity:calc(.06 + .16 * var(--ces-gp,0));stroke-width:calc(1.5 + .85 * var(--ces-gp,0))}.ces-knob-star-core{stroke-linejoin:round;stroke-width:calc(.72 + .46 * var(--ces-gp,0))}.ces-knob-star-glint{fill:rgba(255,255,255,.82)}.ces-root[data-ces-brand='gemini']{& :is(.ces-stars,.ces-energy){display:none!important}& .ces-fill{width:calc(var(--ces-fill,14px) + 14px);max-width:100%;border-radius:999px}& .ces-claude-canvas{border-radius:999px}& .ces-ticks{z-index:3}&[data-energy='1'] .ces-track{box-shadow:0 0 calc(var(--ces-energy,0) * 12px) var(--ces-gg),inset 0 0 0 1px rgba(255,255,255,.12)}& .ces-knob{z-index:4;width:34px;height:34px;margin:-17px 0 0 -17px;background:transparent!important;box-shadow:none!important;display:grid;place-items:center;filter:drop-shadow(0 1.5px 3px rgba(15,23,42,.26)) drop-shadow(0 0 8px var(--ces-gk))}& .ces-knob-star{display:block;transition:transform .22s cubic-bezier(.22,1,.36,1)}& .ces-track:hover .ces-knob-star{transform:scale(1.06)}& .ces-track:active .ces-knob-star{transform:rotate(18deg) scale(1.1)}& .ces-tick{width:4.5px;height:4.5px;margin:-2.25px 0 0 -2.25px;border-radius:0;transform:rotate(45deg);&.is-on{background:rgba(255,255,255,.72)}}}.ces-claude-canvas{position:absolute;left:0;top:0;border-radius:14px 0 0 14px;display:none}@keyframes ces-claude-rise{0%{transform:translateY(20%) scale(.98);opacity:.15}60%{opacity:1}85%{transform:translateY(-2%) scale(1.01)}100%{transform:none;opacity:1}}.ces-ag-effort-value:is(.is-claude-changing,.ces-text-rise){animation:ces-claude-rise .24s cubic-bezier(.2,.85,.25,1)}.ces-ag-effort-value.is-glowing:is(.is-claude-changing,.ces-text-rise){animation:ces-claude-rise .24s cubic-bezier(.2,.85,.25,1),ces-text-bloom .4s cubic-bezier(.16,1,.3,1) forwards}[data-testid='model-selector-panel'].ces-ag-panel-enhanced{max-height:26rem!important}.ces-ag-section,.ces-ag-section *{outline:none!important}.ces-ag-section,.ces-ag-effort-row{display:flex;flex-direction:column;width:100%}.ces-ag-section{flex-shrink:0}.ces-ag-effort-row{padding:6px 8px 8px;border-radius:6px;transition:box-shadow .2s,background-color .2s}.ces-ag-effort-row:hover{background:rgba(128,128,145,.08)}.ces-ag-effort-row[data-ces-max='true'],[data-ces-effort-row='true'][data-ces-max='true']{box-shadow:inset 0 0 0 1px rgba(139,92,246,.42),0 0 14px -4px rgba(139,92,246,.45)!important;background:rgba(139,92,246,.06)}.ces-ag-effort-head{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:18px;padding:1px 0;font-size:12px;line-height:16px;overflow-y:clip;overflow-clip-margin:10px}.ces-ag-effort-title{display:inline-flex;align-items:center;gap:6px;color:inherit;font-weight:500;opacity:.9}.ces-ag-effort-value{position:relative;z-index:1;display:inline-block;font-size:12px;font-weight:600;transition:color .15s;&::after{content:'';position:absolute;top:50%;left:50%;width:52px;height:26px;border-radius:999px;transform:translate(-50%,-50%) scale(.6);background:radial-gradient(ellipse,var(--ces-glow-color,rgba(168,85,247,.85)),var(--ces-glow-color,rgba(168,85,247,.45)) 45%,rgba(168,85,247,0) 75%);filter:blur(8px);pointer-events:none;opacity:0;z-index:-1}&.is-glowing{animation:ces-text-bloom .4s cubic-bezier(.16,1,.3,1) forwards;&::after{animation:ces-glow-flash .4s cubic-bezier(.16,1,.3,1) forwards}}}@keyframes ces-glow-flash{0%{opacity:.95;transform:translate(-50%,-50%) scale(.65);filter:blur(6px)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.15);filter:blur(8px)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.5);filter:blur(14px)}}@keyframes ces-text-bloom{0%{text-shadow:0 0 8px var(--ces-glow-color,#c084fc)}30%{text-shadow:0 0 14px var(--ces-glow-color,#c084fc),0 0 3px #fff}100%{text-shadow:none}}@media (prefers-reduced-motion:reduce){.ces-panel-shaking,.ces-ag-effort-value:is(.is-glowing,.is-glowing::after,.ces-text-rise,.is-claude-changing){animation:none!important}}html[data-ces-slider-ready='1'] [role='menu']:has([data-testid='model-selector-effort-option']):not(:has([data-testid='model-selector-panel'])),html[data-ces-slider-ready='1'] div[role='presentation']:has(>[role='menu'] [data-testid='model-selector-effort-option']):not(:has([data-testid='model-selector-panel'])),html[data-ces-slider-ready='1'] [role='menu']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel'])):not(:has([data-testid='orchestrator-picker-row'])):not([data-ag-cs-orch-l2='1']),html[data-ces-slider-ready='1'] div[role='presentation']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel'])):not(:has([data-testid='orchestrator-picker-row'])):not(:has([data-ag-cs-orch-l2='1'])),html[data-ces-slider-ready='1'] [data-testid='orchestrator-picker-effort']:not(:has([data-testid='model-selector-panel'])),html[data-ces-slider-ready='1'] [data-ag-cs-orch-l3='1']{display:none!important;visibility:hidden!important;pointer-events:none!important;opacity:0!important}html[data-ces-slider-ready='1'] [role='menuitem']:has([data-testid='model-selector-effort-group'])>span.shrink-0:last-child,html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>svg:last-child:not(:first-child):not(.lucide-check),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>span:last-child:not(:first-child):has(>svg:only-child:not(.lucide-check)),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>*:last-child>svg:last-child:not(.lucide-check){display:none!important}html[data-ces-slider-ready='1'] [role='menuitem']:has([data-testid='model-selector-effort-group'])>.group-hover\\:hidden,[data-ces-has-chk='1']>.ml-auto{display:flex!important}[role='menuitem'][data-ces-model-selected='true'],[data-ces-orch-row='1'][data-ces-model-selected='true']{background:rgba(128,128,145,.14)}.ces-set{position:fixed;z-index:2147483646;width:268px;padding:12px;border-radius:10px;background:rgba(24,24,28,.98);color:#f4f4f6;border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.38);backdrop-filter:none;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;box-sizing:border-box;user-select:none}.ces-set-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08);font-weight:600;font-size:12.5px}.ces-set-ver{font-size:11px;font-weight:400;opacity:.55}.ces-set-group{margin-bottom:10px}.ces-set-label{margin-bottom:5px;font-size:11px;opacity:.72}.ces-set-opts{display:flex;gap:4px}.ces-set-opt{flex:1;padding:5px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#d4d4d8;font-size:11.5px;cursor:pointer;text-align:center;transition:all .12s ease}.ces-set-opt:hover{background:rgba(255,255,255,.1);color:#fff}.ces-set-opt.is-on{background:rgba(139,92,246,.28);border-color:rgba(139,92,246,.75);color:#fff;font-weight:600}.ces-set-actions{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}.ces-set-btn{flex:1;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#e4e4e7;font-size:11px;cursor:pointer}.ces-set-btn:hover{background:rgba(255,255,255,.14)}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']{grid-template-rows:auto auto;&>[role='separator']{grid-row:1;grid-column:1}&>:is(.ces-ag-effort-row,[data-testid='orchestrator-effort-bar']){grid-row:2!important;grid-column:1!important}}";
 function installStyles(doc) {
 var d = doc || (typeof document !== "undefined" ? document : null);
 if (!d || !d.head) return null;
+var css = (_getSlMod(d.defaultView)?.SLIDER_CSS) || "";
 var s = d.getElementById(STYLE_ELEMENT_ID);
 if (!s) { s = d.createElement("style"); s.id = STYLE_ELEMENT_ID; d.head.appendChild(s); }
-if (s.textContent !== SLIDER_CSS) s.textContent = SLIDER_CSS;
+if (s.textContent !== css) s.textContent = css;
 return s;
 }
-// ── 右键设置面板 ────────────────────────────────────────────────────────────
-var SET_TITLE_I18N = { "zh-CN": "推理等级滑条设置", "zh-TW": "推理等級滑桿設定", en: "Effort Slider", ja: "推論スライダー設定", ko: "추론 슬라이더 설정", es: "Ajustes de esfuerzo", fr: "Réglages d’effort", de: "Aufwandsregler-Einstellungen" };
-var SET_HEAD_I18N = { "zh-CN": "推理等级滑条", "zh-TW": "推理等級滑桿", en: "Effort Slider", ja: "推論スライダー", ko: "추론 슬라이더", es: "Nivel de esfuerzo", fr: "Niveau d’effort", de: "Aufwandsregler" };
-var FIXED_I18N = { "zh-CN": "固定", "zh-TW": "固定", en: "Fixed", ja: "固定", ko: "고정", es: "Fijo", fr: "Fixe", de: "Fest" };
-function _normSliderLang(raw, win) {
-var v = String(raw || "").trim();
-if (!v || v.toLowerCase() === "auto") {
-var w = _win(win);
-var navObj = w && "navigator" in w ? w.navigator : (typeof navigator !== "undefined" ? navigator : null);
-v = String(navObj?.language || "").trim();
-}
-var s = v.toLowerCase().replace(/_/g, "-");
-if (!s || s === "auto") return "en";
-if (s === "yue" || s.startsWith("yue-") || s === "zh-yue" || s.includes("cantonese")) return "zh-CN";
-if (/^zh-(tw|hant|hk|mo)/.test(s) || s === "tw" || s === "hant") return "zh-TW";
-if (/^zh/.test(s)) return "zh-CN";
-if (/^(ja|jp)/.test(s) || s === "japanese") return "ja";
-if (/^(ko|kr)/.test(s) || s === "korean") return "ko";
-if (/^es/.test(s) || s === "spanish") return "es";
-if (/^fr/.test(s) || s === "french") return "fr";
-if (/^de/.test(s) || s === "german") return "de";
-return "en";
-}
+var FIXED_I18N = (_getSlMod()?.FIXED_I18N) || { en: "Fixed" };
+function _normSliderLang(raw, win) { var m = _getSlMod(_win(win)); return m && m.normSliderLang ? m.normSliderLang(raw, _win(win)) : "en"; }
 function _isZhLang(lk) { var n = _normSliderLang(lk); return n === "zh-CN" || n === "zh-TW"; }
 function openSettingsPanel(options) {
-var o = options || {}, d = o.document || (typeof document !== "undefined" ? document : null);
-var w = o.window || d?.defaultView || (typeof window !== "undefined" ? window : globalRoot);
-if (!d?.body) return () => {};
-installStyles(d);
-var lk = _normSliderLang(getPrismRootAttr(d, w, "data-ag-cs-lang"), w);
-var zh = lk === "zh-CN" || lk === "zh-TW";
-d.querySelector(".ces-set")?.remove?.();
-var mk = (t, c, tx) => { var e = d.createElement(t); if (c) e.className = c; if (tx) e.textContent = tx; return e; };
-var p = markNoTranslate(mk("div", "ces-set"));
-p.setAttribute("role", "dialog");
-p.setAttribute("aria-label", SET_TITLE_I18N[lk] || SET_TITLE_I18N.en);
-p.style.left = Math.max(8, Math.min((w?.innerWidth || 800) - 276, typeof o.x === "number" ? o.x : 120)) + "px";
-p.style.top = Math.max(8, Math.min((w?.innerHeight || 600) - 230, typeof o.y === "number" ? o.y : 120)) + "px";
-var hd = mk("div", "ces-set-head");
-hd.appendChild(mk("span", "", SET_HEAD_I18N[lk] || SET_HEAD_I18N.en));
-hd.appendChild(mk("span", "ces-set-ver", "v1.2.1"));
-p.appendChild(hd);
-var obs = [];
-var ref = () => {
-var cur = readSettings(w);
-for (var it of obs) {
-var on = cur[it.k] === it.v;
-if (it.b.classList) it.b.classList.toggle ? it.b.classList.toggle("is-on", on) : it.b.classList[on ? "add" : "remove"]("is-on");
-else it.b.className = on ? "ces-set-opt is-on" : "ces-set-opt";
-it.b.setAttribute("aria-pressed", String(on));
-}
-};
-for (var sc of SETTINGS_SCHEMA) {
-var g = mk("div", "ces-set-group"), r = mk("div", "ces-set-opts");
-g.appendChild(mk("div", "ces-set-label", zh ? sc.label : (sc.labelEn || sc.label)));
-for (var op of sc.options) {
-let k = sc.key, v = op.value;
-var b = mk("button", "ces-set-opt", zh ? op.label : (op.labelEn || op.label));
-b.type = "button";
-var hTxt = zh ? op.hint : (op.hintEn || op.hint);
-if (hTxt) b.title = hTxt;
-b.addEventListener("click", (ev) => { ev.stopPropagation(); writeSettings({ [k]: v }, w); ref(); });
-obs.push({ k, v, b });
-r.appendChild(b);
-}
-g.appendChild(r); p.appendChild(g);
-}
-var acts = mk("div", "ces-set-actions");
-var mb = (tx, fn) => {
-var b = mk("button", "ces-set-btn", tx);
-b.type = "button";
-b.addEventListener("click", (ev) => { ev.stopPropagation(); fn(b); });
-acts.appendChild(b);
-};
-mb(zh ? "复制诊断" : "Copy Debug", (b) => { try { w?.navigator?.clipboard?.writeText?.(JSON.stringify(dumpTrace(w), null, 2)); } catch {} b.textContent = zh ? "已复制" : "Copied"; });
-mb(zh ? "恢复默认" : "Reset", () => { resetSettings(w); ref(); });
-mb(zh ? "关闭" : "Close", () => cls());
-p.appendChild(acts);
-ref();
-var offS = onSettingsChange(ref, w);
-var onPd = (ev) => { if (!p.contains(ev.target)) cls(); };
-var onKd = (ev) => { if (ev?.key === "Escape") { ev.stopPropagation(); cls(); } };
-function cls() { offS(); d.removeEventListener("pointerdown", onPd, true); d.removeEventListener("keydown", onKd, true); p.parentNode?.removeChild(p); }
-d.addEventListener("pointerdown", onPd, true);
-d.addEventListener("keydown", onKd, true);
-d.body.appendChild(p);
-return cls;
+var m = _getSlMod((options && options.window) || (options && options.document && options.document.defaultView));
+return m && m.openSettingsPanelWith ? m.openSettingsPanelWith(options, { globalRoot: globalRoot, installStyles: installStyles, getPrismRootAttr: getPrismRootAttr, markNoTranslate: markNoTranslate, readSettings: readSettings, writeSettings: writeSettings, resetSettings: resetSettings, onSettingsChange: onSettingsChange, dumpTrace: dumpTrace, SETTINGS_SCHEMA: SETTINGS_SCHEMA }) : function () {};
 }
 function installSettingsUi(options) {
 var o = options || {}, d = o.document || (typeof document !== "undefined" ? document : null);
@@ -669,21 +515,14 @@ var evs = [
 evs.forEach((e) => d.addEventListener(e[0], e[1], true));
 return { stop: () => { clr(); ac?.(); ac = null; evs.forEach((e) => d.removeEventListener(e[0], e[1], true)); } };
 }
-// ── DOM 与 Antigravity React Fiber 解析辅助函数 ─────────────────────────────
 var INFERENCE_LABELS = ["推理等级", "Reasoning effort", "Reasoning Effort", "Thinking effort", "推理强度"];
 function parseModelLabel(label) {
 if (!label || typeof label !== "string") return null;
 var match = AG_MODEL_LABEL_RE.exec(label.trim());
 if (!match) return null;
-var base = match[1].trim();
-var effort = match[2].toLowerCase();
-// 兼容展示名 "(Extra)" / "(Extra High)" 与内部枚举 "(xhigh)"，统一归并到 xhigh 槽位进行排序与着色
+var base = match[1].trim(), effort = match[2].toLowerCase();
 if (effort[0] === "e") effort = "xhigh";
-return {
-base: base,
-effort: effort,
-effortLabel: AG_EFFORT_LABELS[effort] || match[2]
-};
+return { base: base, effort: effort, effortLabel: AG_EFFORT_LABELS[effort] || match[2] };
 }
 var _AG_TRIG_SEL = '[data-testid="model-selector-trigger"],button[aria-label^="Select model"]';
 var _AG_PANE_SEL = '[data-testid="agent-input-box"],[data-testid="conversation-view"],.surface-composer-card,[data-tiling-pane]';
@@ -790,7 +629,7 @@ return dd !== null && dd !== undefined && dd !== "false";
 }
 function findAntigravityPanel(doc) {
 var d = doc || (typeof document !== "undefined" ? document : null);
-return d && d.querySelector ? d.querySelector('[data-testid="model-selector-panel"]') : null;
+return d?.querySelector ? d.querySelector(_S_MP) : null;
 }
 function findInferenceRow(doc) {
 var d = doc || (typeof document !== "undefined" ? document : null);
@@ -932,13 +771,7 @@ var act = f(ovr) || f(pk.model) || def;
 var oi = ctx.orchIdx || ctx.orchestratorPlannerIndex;
 return act ? { opt: act, def: def, idx: oi instanceof Map && oi.size ? oi : ctx.effortIndex } : null;
 }
-/**
-* 从 Antigravity 的 DOM 节点向上遍历 React Fiber 树，提取：
-* - OXb.Provider: effortIndex, modelOptions, selectedModel, groups
-* - $Xb         : 未包装 setIsOpen(false) 的 setSelectedModel, open, setIsOpen
-* - cYb         : conversationId
-* - eKa.Provider: setModelConfigByLabelForConversation（直接切档不关菜单、不抢焦点）
-*/
+// React Fiber 桥接
 function _rdAgFiber(el) {
 var cur = getReactFiber(el);
 if (!cur) return null;
@@ -1067,9 +900,8 @@ if (typeof item?.label === "string" && item.label) return item.label;
 if (typeof seat?.formatEffortLabel === "function") { try { var f = seat.formatEffortLabel(effortKey); if (f) return String(f); } catch {} }
 return AG_EFFORT_LABELS[String(effortKey || "").toLowerCase()] || String(effortKey || "");
 }
-var EFFORT_TITLE_I18N = { "zh-CN": "推理等级", "zh-TW": "推理等級", en: "Reasoning Effort", ja: "推論レベル", ko: "추론 수준", es: "Nivel de razonamiento", fr: "Niveau de raisonnement", de: "Denkaufwand" };
-var CX_I18N = { "zh-CN": "选择模型|重置|返回", "zh-TW": "選擇模型|重設|返回", en: "Select model|Reset|Back", ja: "モデル選択|リセット|戻る", ko: "모델 선택|초기화|뒤로", es: "Modelo|Reset|Atrás", fr: "Modèle|Reset|Retour", de: "Modell|Reset|Zurück" };
-var CX_RST_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7M21 3v6h-6"/></svg>';
+var EFFORT_TITLE_I18N={"zh-CN":"推理等级","zh-TW":"推理等級",en:"Reasoning Effort",ja:"推論レベル",ko:"추론 수준",es:"Nivel de razonamiento",fr:"Niveau de raisonnement",de:"Denkaufwand",tr:"Akıl yürütme çabası"};
+var CX_I18N = (_getSlMod()?.CX_I18N) || { en: "Select model|Reset|Back" };
 function resolveEffortTitle(doc, win) {
 var lang = _normSliderLang(getPrismRootAttr(doc, win, "data-ag-cs-lang"), win);
 try {
@@ -1079,7 +911,7 @@ if (ui?.effortTitle) return String(ui.effortTitle);
 return EFFORT_TITLE_I18N[lang] || EFFORT_TITLE_I18N.en;
 }
 function _clrSibs(r) {
-for (var g of r?.querySelectorAll?.('[data-testid="model-selector-effort-group"]') || []) if (g?.nextElementSibling) delete g.nextElementSibling.__cesLastText;
+for (var g of r?.querySelectorAll?.(_S_EG) || []) if (g?.nextElementSibling) delete g.nextElementSibling.__cesLastText;
 }
 function _clrAgDom(doc) {
 if (!doc?.querySelectorAll) return;
@@ -1096,7 +928,7 @@ _clrSibs(doc);
 for (var v of doc.querySelectorAll('[data-ces-part="value"], .ces-ag-effort-value')) { delete v.__cesLastLabel; delete v.__cesLastKey; }
 for (var p of doc.querySelectorAll(".ces-ag-panel-enhanced")) p.classList?.remove("ces-ag-panel-enhanced");
 for (var cx of doc.querySelectorAll(".ces-cx-list-head,.ag-cs-orch-head .ces-cx-m")) cx.remove?.();
-for (var a of "data-ces-model-selected|data-ces-has-chk|data-ces-layout|data-ces-view|data-cd|data-ces-ov|data-ag-cs-model-submenu|data-ag-cs-orch-l2|data-ag-cs-orch-l3|data-ces-orch-row|data-ces-orch-b|data-ces-orch-tunable".split("|")) {
+for (var a of [_A_SEL, "data-ces-has-chk", "data-ces-layout", "data-ces-view", "data-cd", "data-ces-ov", _A_SUB, _A_L2, _A_L3, _A_OR, "data-ces-orch-b", _A_OT, _A_HP, _A_EG, _A_HI]) {
 for (var m of doc.querySelectorAll("[" + a + "]")) m.removeAttribute(a);
 }
 doc.documentElement?.removeAttribute?.("data-ces-slider-ready");
@@ -1113,8 +945,8 @@ if (!container || !doc) {
 return { unmount: function () {}, refresh: function () {} };
 }
 installStyles(doc);
-// 清空宿主容器并构建 DOM 树（对齐 dsh-codex-effort-slider 四层结构：fill / energy+sweep / stars+dot / knob）
-container.innerHTML = "";
+function _clrEl(e){if(!e)return;if(e.replaceChildren)e.replaceChildren();else if(e.removeChild){var c;while((c=e.firstChild||(e.children&&e.children[0])))e.removeChild(c);}else if(Array.isArray(e.children))e.children.length=0;}
+_clrEl(container);
 var _sa = function (el, k, v) { if (el && typeof el.setAttribute === "function" && el.getAttribute(k) !== v) el.setAttribute(k, v); };
 function _ce(tag, cls, part, parent) {
 var el = doc.createElement(tag);
@@ -1165,43 +997,9 @@ _ns("path", { class: "ces-knob-star-core", fill: "url(#" + gId + ")", stroke: rU
 _ns("path", { class: "ces-knob-star-glint", d: "M15 5C14.48 10.6 11.55 13.55 6 15C11.1 14.65 14.25 11.6 15 5Z" }, kSvg);
 } else _ce("span", "ces-knob-star", "knob-star", knobEl);
 container.appendChild(rootEl);
-// ── 内部状态机 ──────────────────────────────────────────────────────────
-var destroyed = false;
-var rafId = null;
-var lastFrameMs = 0;
-var claudeRafId = null;
-var _clTm = null;
-var _dLW = 0;
-var claudeAnimStart = 0;
-var claudeFlowTime = 0;
-var claudeLastTs = 0;
-var claudeIntensity = 0;
-var claudeSpeed = 0;
-var geminiPurple = 0;
-var _cvMode = 0;
-var dragging = false;
-var buttonDown = false;
-var draftPct = null;
-var draftIndex = null;
-var snapIndex = null;
-var detentIndex = -1;
-var _lastCmtIdx = -1;
-var lastPtrPct = null;
-var lastPtrMs = 0;
-var ptrSpeed = 0;
-var motionState = null;
-var tickNodes = [];
-var _lastTicks = -1;
-var _lastEng = -1;
-var _lastSlow = -1;
-var dragTrackRect = null;
-var dragSnap = null;
-var dragRafId = null;
-var lastSnap = null;
-var _lastShownIdx = -1;
-var _lastFillCss = "";
-var _lastFillBg = "";
-var _knobTf = false;
+var destroyed = false, rafId = null, lastFrameMs = 0, claudeRafId = null, _clTm = null, _dLW = 0, claudeAnimStart = 0, claudeFlowTime = 0, claudeLastTs = 0, claudeIntensity = 0, claudeSpeed = 0, geminiPurple = 0, _cvMode = 0;
+var dragging = false, buttonDown = false, draftPct = null, draftIndex = null, snapIndex = null, detentIndex = -1, _lastCmtIdx = -1, lastPtrPct = null, lastPtrMs = 0, ptrSpeed = 0;
+var motionState = null, tickNodes = [], _lastTicks = -1, _lastEng = -1, _lastSlow = -1, dragTrackRect = null, dragSnap = null, dragRafId = null, lastSnap = null, _lastShownIdx = -1, _lastFillCss = "", _lastFillBg = "", _knobTf = false;
 var _rAF = function (f) { return win && win.requestAnimationFrame ? win.requestAnimationFrame(f) : null; };
 var _cAF = function (id) { if (id !== null && win && win.cancelAnimationFrame) win.cancelAnimationFrame(id); };
 var _st = function (f, ms) { return (win && win.setTimeout || setTimeout)(f, ms); }, _ct = function (id) { if (id) (win && win.clearTimeout || clearTimeout)(id); };
@@ -1317,7 +1115,7 @@ var tickMode = readSettings(win).ticks || "highlight", count = snap.count;
 if (tickMode === "hidden" || count <= 1) { if (ticksEl.style.display !== "none") ticksEl.style.display = "none"; return; }
 if (ticksEl.style.display !== "") ticksEl.style.display = "";
 if (_lastTicks !== count) {
-ticksEl.innerHTML = ""; tickNodes = [];
+_clrEl(ticksEl); tickNodes = [];
 for (var i = 0; i < count; i += 1) {
 var tick = _ce("span", "ces-tick", "tick", ticksEl), tp = pctFromIndex(i, count);
 tick.style.left = knobOffsetOf(tp, KNOB_RADIUS);
@@ -1389,8 +1187,8 @@ function applyVisualPct(snap, effectivePct, showIdx) {
 lastSnap = snap;
 var p = clamp01(effectivePct), count = snap.count, mx = Math.max(0, count - 1), safeIdx = Math.max(0, Math.min(mx, showIdx));
 var levelItem = snap.levels[safeIdx], label = levelItem ? levelItem.label : "", theme = snap.theme || "codex";
-[rootEl, trackEl].forEach((el) => { _sa(el, "data-theme", theme); if (snap.isGemini) _sa(el, "data-ces-brand", "gemini"); else if (el.removeAttribute) el.removeAttribute("data-ces-brand"); });
-var aa = { tabindex: snap.locked ? "-1" : "0", "aria-valuemin": "0", "aria-valuemax": String(mx), "aria-valuenow": String(safeIdx), "aria-valuetext": label, "aria-disabled": String(snap.locked) };
+[rootEl, trackEl].forEach((el) => { _sa(el, "data-theme", theme); if (snap.isGemini) _sa(el, "data-ces-brand", "gemini"); else el.removeAttribute?.("data-ces-brand"); });
+var aa = { tabindex: opts.panel ? "-1" : (snap.locked ? "-1" : "0"), "aria-valuemin": "0", "aria-valuemax": String(mx), "aria-valuenow": String(safeIdx), "aria-valuetext": label, "aria-disabled": String(snap.locked) };
 for (var ak in aa) _sa(rootEl, ak, aa[ak]);
 trackEl.classList[snap.locked ? "add" : "remove"]("is-locked");
 var curTone = resolvePrismAccentTone(doc, win), motOff = isPrismMotionOff(doc, win), canCv = !motOff && curTone !== "mono" && !snap.locked && count > 1;
@@ -1398,7 +1196,7 @@ var isCl = canCv && snap.isClaude, isGm = canCv && snap.isGemini && !snap.isClau
 var useGemPal = snap.isGemini && !snap.isClaude && curTone !== "mono" && !TONE_PAL[curTone];
 var gemVis = useGemPal ? geminiVisualFor(p, snap.levels, snap.hasOffFirst, surfaceIsDark(win, doc)) : null;
 var offsetCss = knobOffsetOf(p, KNOB_RADIUS), fillBg = isGm ? "none" : gemVis ? gemVis.fillBg : fillBackgroundFor(p, snap.energyStart, snap.energyEnd, snap.isClaude, curTone);
-if (offsetCss !== _lastFillCss) { _lastFillCss = offsetCss; trackEl.style.setProperty("--ces-fill", offsetCss); }
+if (offsetCss !== _lastFillCss) { _lastFillCss = offsetCss; [trackEl, fillEl, energyEl, starsEl, knobEl].forEach((el) => el.style.setProperty("--ces-fill", offsetCss)); }
 if (fillBg !== _lastFillBg) { _lastFillBg = fillBg; trackEl.style.setProperty("--ces-fill-bg", fillBg); }
 if (snap.isGemini) {
 var gs = gemVis || { gt: "#f4f4f5", r: "#e4e4e7,#a1a1aa,#71717a,#52525b".split(","), gg: "rgba(148,163,184,.36)", gk: "rgba(148,163,184,.48)", gp: p }, rs = rootEl.style;
@@ -1422,10 +1220,12 @@ var energy = snap.locked || motOff ? 0 : energyForPct(p, snap.energyStart), slow
 if (Math.abs(energy - _lastEng) > 1e-5 || slowdown !== _lastSlow || (!snap.isClaude && !snap.isGemini && energy > 0 && !starNodes.length)) {
 _lastEng = energy; _lastSlow = slowdown;
 _sa(rootEl, "data-energy", energy > 0 ? "1" : "0");
-rootEl.style.setProperty("--ces-energy", String(Math.round(energy * 1000) / 1000));
+var eStr = String(Math.round(energy * 1000) / 1000);
+[rootEl, trackEl, energyEl].forEach((el) => el.style.setProperty("--ces-energy", eStr));
 if (!snap.isClaude && !snap.isGemini) {
 var slo = String(starLayerOpacityFor(energy)), vc = Math.round(energy * PARTICLES.length), sf = speedFor(p, snap.energyStart);
 trackEl.style.setProperty("--ces-star-opacity", slo);
+starsEl.style.setProperty("--ces-star-opacity", slo);
 starsEl.style.opacity = slo;
 starsEl.setAttribute("data-count", String(vc));
 if (vc > 0 || !snap.count) _mkStars();
@@ -1524,7 +1324,7 @@ _cancelDragRaf();
 var snap = dragSnap || readSeatSnapshot(), ptrPct = draftPct !== null ? draftPct : pctFromIndex(snap.officialIndex, snap.count);
 if (typeof clientX === "number") { var p = pctAtClientX(clientX); if (p !== null) ptrPct = p; }
 var mode = motionMode(win, null, doc), finalIndex = mode === "fast" ? detentTargetIndex(detentIndex >= 0 && detentIndex < snap.count ? detentIndex : snap.officialIndex, ptrPct, snap.count) : mode === "quick" ? indexFromPct(ptrPct, snap.count) : releaseIndexFor(ptrPct, ptrSpeed, lastPtrMs > 0 ? Math.max(0, (nowMs() - lastPtrMs) / 1000) : 1, snap.count);
-dragging = buttonDown = false; dragTrackRect = dragSnap = draftPct = draftIndex = lastPtrPct = null; _dLW = ptrSpeed = 0; detentIndex = _lastShownIdx = -1; snapIndex = finalIndex;
+dragging = buttonDown = false; rootEl.removeAttribute?.("data-ces-dragging"); dragTrackRect = dragSnap = draftPct = draftIndex = lastPtrPct = null; _dLW = ptrSpeed = 0; detentIndex = _lastShownIdx = -1; snapIndex = finalIndex;
 if (finalIndex !== snap.officialIndex) commitAtIndex(finalIndex, "release");
 _settle(readSeatSnapshot(), finalIndex, mode === "quick", ptrPct);
 }
@@ -1534,7 +1334,7 @@ if (typeof ev?.button === "number" && ev.button !== 0) return;
 var snap = readSeatSnapshot();
 if (snap.locked || snap.count <= 1) return;
 swallowEvent(ev); ev?.preventDefault?.();
-dragging = buttonDown = true; dragSnap = snap;
+dragging = buttonDown = true; _sa(rootEl, "data-ces-dragging", "1"); dragSnap = snap;
 dragTrackRect = trackEl.getBoundingClientRect?.() || null;
 _dLW = trackEl.clientWidth || dragTrackRect?.width || 0;
 if (dragTrackRect?.width > 0) { cachedTrackRect = dragTrackRect; cachedTrackRectAt = nowMs(); }
@@ -1573,7 +1373,7 @@ initMotion.x = initMotion.target = pctFromIndex(initSnap.officialIndex, initSnap
 applyVisualPct(initSnap, initMotion.x, initSnap.officialIndex);
 return {
 unmount: function () {
-destroyed = true; stopFrames(); _cancelDragRaf(); _stopClRaf();
+destroyed = true; rootEl.removeAttribute?.("data-ces-dragging"); stopFrames(); _cancelDragRaf(); _stopClRaf();
 cachedClaudeCtx = dragTrackRect = dragSnap = lastSnap = null; _dLW = 0; clearMaxEffects();
 var v = opts.valueElement || findValueElement(_rowEl());
 if (v) { _ct(v._ct); v._ct = null; if (v._cr) { _cAF(v._cr); v._cr = null; } v.classList?.remove("ces-text-rise", "is-claude-changing"); delete v.__cesLastLabel; delete v.__cesLastKey; }
@@ -1591,7 +1391,7 @@ syncFromExternal();
 }
 };
 }
-// ── 通用菜单观察器（兼容预置「推理等级」行的 DOM 结构与独立预览页） ────────────
+// 菜单观察器
 function installMenuObserver(options) {
 var o = options || {}, d = o.document || (typeof document !== "undefined" ? document : null);
 var w = o.window || d?.defaultView || (typeof window !== "undefined" ? window : globalRoot);
@@ -1627,7 +1427,7 @@ var MO = o.MutationObserver || w?.MutationObserver || (typeof MutationObserver =
 if (typeof MO === "function") { obs = new MO(scan); obs.observe(d.body, { childList: true, subtree: true }); }
 return { stop: () => { obs?.disconnect(); obs = null; detach(); }, rescan: scan, getCurrent: () => cur };
 }
-// ── Antigravity 原生模型选择器深度桥接器 ───────────────────────────────────
+// 模型选择器桥接器
 var EFFORT_MEMORY_KEY = "ag.prism.effortMemory.v1", _EFF_V = Object.create(null);
 AG_EFFORT_ORDER.forEach((k) => { _EFF_V[k] = 1; });
 function _loadEffMem(w) {
@@ -1691,14 +1491,13 @@ var lk = null, qM = typeof queueMicrotask === "function" ? queueMicrotask : (fn)
 var activeMount = null, activePanel = null, activeSection = null, activeRow = null, activeValueEl = null, activeHostEl = null, _cx = null, _rstT = null, _vt = null, _vtCl = null;
 var _sa = (e, k, v) => { if (e && e.getAttribute(k) !== v) e.setAttribute(k, v); };
 var _mk = (t, c, p, par, tx) => { var e = doc.createElement(t); if (c) e.className = c; if (p) e.setAttribute("data-ces-part", p); e.setAttribute("data-ag-owned", "1"); if (tx) e.textContent = tx; if (par) par.appendChild(e); return markNoTranslate(e); };
-var _bt = (c, par, h, f) => { var b = _mk("button", "ces-cx-b " + c, 0, par); b.type = "button"; if (h) b.innerHTML = h; b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); f(e); }); return b; };
+var _bt = (c, par, f) => { var b = _mk("button", "ces-cx-b " + c, 0, par); b.type = "button"; b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); f(e); }); return b; };
 var _seatLs = new Set();
 var activeBaseOverride = null;
 var _actOptOvr = null;
 var _orchPlanOvr = null;
 var _lastHostLbl = "";
-var _boundSubs = new Set();
-var _hiddenL3 = new Map();
+var _boundSubs = new Set(), _hiddenL3 = new Map(), _hiddenEffSubs = new Set();
 var observer = null;
 var _intMut = false;
 var trackedTrigger = null;
@@ -1787,30 +1586,32 @@ syncTriggerColor(doc, trigLbl, idx, count, isMax, false, Boolean(profile.isClaud
 var panel = findAntigravityPanel(doc);
 if (!panel) return;
 var _s = (st, c) => { var o = c ? "1" : "", w = c ? "600" : ""; if (st.color !== c) st.color = c; if (st.opacity !== o) st.opacity = o; if (st.fontWeight !== w) st.fontWeight = w; };
-var _mkSel = (el, on) => { if (!el) return; _sa(el, "data-ces-model-selected", String(on)); _sa(el, "data-ces-has-chk", on && (el.querySelector?.("svg.lucide-check") || el.querySelector?.(".ml-auto")?.querySelector?.("svg")) ? "1" : "0"); el.classList.toggle("text-foreground", on); el.classList.toggle("text-secondary-foreground", !on); };
+var _mkSel = (el, on) => { if (!el) return; _sa(el, _A_SEL, String(on)); _sa(el, "data-ces-has-chk", on && (el.querySelector?.("svg.lucide-check") || el.querySelector?.(".ml-auto")?.querySelector?.("svg")) ? "1" : "0"); el.classList.toggle("text-foreground", on); el.classList.toggle("text-secondary-foreground", !on); };
 var ob = panel.querySelector('[data-testid="orchestrator-effort-bar"]'), ot = !!(profile.isOrchestrator && profile.orchestratorTunable && !profile.locked), ao = !!(profile.isOrchestrator && !ot);
 var _sh = (e, h) => { _sa(e, "data-row-hidden", "" + h); _sa(e, "aria-hidden", "" + h); };
-ot ? _sa(panel, "data-ces-orch-tunable", "true") : panel.removeAttribute("data-ces-orch-tunable");
+ot ? _sa(panel, _A_OT, "true") : panel.removeAttribute(_A_OT);
 ao ? _sa(panel, "data-ag-cs-orch-active", "1") : panel.removeAttribute("data-ag-cs-orch-active");
 _sh(activeRow, ao); _sh(ob, !ao);
 _syCx(panel, ctx, profile, ob);
-for (var oRow of panel.querySelectorAll('[data-testid="model-selector-orchestrator"]')) {
+for (var oRow of panel.querySelectorAll(_S_MO)) {
 var oM = oRow.closest?.('[role^="menuitem"]') || oRow;
 _mkSel(oM, Boolean(profile.isOrchestrator));
-if (oM !== oRow) _sa(oRow, "data-ces-model-selected", String(Boolean(profile.isOrchestrator)));
+if (oM !== oRow) _sa(oRow, _A_SEL, String(Boolean(profile.isOrchestrator)));
 }
-for (var gSpan of panel.querySelectorAll('[data-testid="model-selector-effort-group"]')) {
+for (var gSpan of panel.querySelectorAll(_S_EG)) {
+var gMenuItem = gSpan.closest?.('[role="menuitem"]');
+if (gMenuItem) _sa(gMenuItem, _A_EG, "1");
 var base = gSpan.getAttribute("data-model-base") || (gSpan.textContent || "").trim(), rowProf = resolveModelEffortProfile(ctx, base, _curEffMap());
 if (!rowProf) continue;
 var sel = !profile.isOrchestrator && profile.baseName === base, sib = gSpan.nextElementSibling;
-_mkSel(gSpan.closest('[role="menuitem"]'), sel);
+_mkSel(gMenuItem, sel);
 if (sib?.tagName === "SPAN") {
 var dE = sel ? profile.currentLabel : rowProf.currentLabel, dI = sel ? profile.currentIndex : rowProf.currentIndex, dC = rowProf.levels.length;
 _setEffTxt(sib, dE);
 _s(sib.style, valueColorFor(dE, dI, dC, dC > 1 && dI === dC - 1, false, Boolean(rowProf.isClaude), null, !rowProf.isClaude && isGeminiModel(rowProf.baseName)) || "");
 }
 }
-for (var sItem of panel.querySelectorAll('[data-testid="model-selector-item"]')) {
+for (var sItem of panel.querySelectorAll(_S_MI)) {
 var sLabel = sItem.getAttribute("data-model-label") || (sItem.textContent || "").trim();
 _mkSel(sItem, !profile.isOrchestrator && (profile.modelOption?.label === sLabel || profile.baseName === sLabel));
 }
@@ -1863,7 +1664,7 @@ return !!((d && d.getAttribute("data-disabled") !== "false") || it?.disabled);
 function _isBox(e) { return !e || /^(?:menu|listbox|presentation|group|dialog|status)$/.test(e.getAttribute?.("role") || "") || !!e.classList?.contains("agy-overlay"); }
 function _mPlan(it, c) {
 if (!it || !_hasOrch(c)) return null;
-var g = it.querySelector?.('[data-testid="model-selector-effort-group"]'), raw = (g && (g.getAttribute("data-model-base") || g.textContent)) || it.getAttribute("data-model-label") || it.getAttribute("data-model-base") || it.textContent || "";
+var g = it.querySelector?.(_S_EG), raw = (g && (g.getAttribute("data-model-base") || g.textContent)) || it.getAttribute("data-model-label") || it.getAttribute("data-model-base") || it.textContent || "";
 var cl = String(raw).replace(/\b(?:new|notice|beta|preview|recommended|default)\b|默认|自动/gi, " ").replace(/\s+/g, " ").trim();
 if (_isOrch(cl) || cl.length > 80) return null;
 if (!cl) { if (!/^(?:default|auto|默认|自动)\b/i.test(String(raw).trim())) return null; var d = c.orchDef || c.orchPlanners[0]; return _okOpt(d) ? { opt: d, base: parseModelLabel(d.label)?.base || d.label, fam: true } : null; }
@@ -1902,7 +1703,7 @@ if (!out.some((o) => o.contains?.(el))) out.push(el);
 }
 return out;
 }
-function _badBox(m) { return !m || !activePanel || m === activePanel || !!m.contains?.(activePanel) || !!m.querySelector?.('[data-testid="model-selector-panel"],[data-testid="model-selector-orchestrator"],[data-testid="quota-progress-circle"],.ces-ag-section'); }
+function _badBox(m) { return !m || !activePanel || m === activePanel || !!m.contains?.(activePanel) || !!m.querySelector?.(_S_MP + "," + _S_MO + ',[data-testid="quota-progress-circle"],.ces-ag-section'); }
 function _isSub(m, c) {
 if (_badBox(m) || !_hasOrch(c)) return false;
 var its = _subIts(m), n = 0;
@@ -1912,7 +1713,7 @@ return n >= 1 && n * 2 >= its.length;
 function _isL3(m, c) {
 if (_badBox(m) || !_hasOrch(c)) return false;
 var mt = m.getAttribute?.("data-testid");
-if (mt === _OP_R || m.querySelector?.(_S_OR) || m.getAttribute?.("data-ag-cs-orch-l2") === "1") return false;
+if (mt === _OP_R || m.querySelector?.(_S_OR) || m.getAttribute?.(_A_L2) === "1") return false;
 if (mt === _OP_E || (m.matches && m.matches('[data-testid="orchestrator-picker-effort"]')) || m.querySelector?.(_S_OE)) return true;
 var its = _subIts(m);
 return its.length >= 2 && its.length <= 7 && its.every((it) => _L3_RE.test(String(it.textContent || "").replace(/[✓✔•·]/g, " ").replace(/\s+/g, " ").trim()));
@@ -1920,19 +1721,24 @@ return its.length >= 2 && its.length <= 7 && its.every((it) => _L3_RE.test(Strin
 function _wrapOv(m, strict) {
 var p = m.parentElement && m.parentElement !== doc.body ? m.parentElement : null;
 var o = p?.closest?.(_S_OV) || (!strict && p && p.id !== "root" && !m.matches?.('.agy-overlay,[role="presentation"],[data-side]') ? p : null);
-if (!o || o === activePanel || o.contains?.(activePanel) || o.querySelector?.('[data-testid="model-selector-panel"]') || o.getAttribute?.("data-ag-cs-orch-l2") === "1" || o.querySelector?.('[data-ag-cs-orch-l2="1"]')) return null;
+if (!o || o === activePanel || o.contains?.(activePanel) || o.querySelector?.(_S_MP) || o.getAttribute?.(_A_L2) === "1" || o.querySelector?.("[" + _A_L2 + '="1"]')) return null;
 for (var b of _boundSubs) if (b && (b === o || o.contains?.(b))) return null;
 return o;
 }
 function _ubSub(m) { if (m) { try { m.__cesSubUb?.(); } catch {} _boundSubs.delete(m); } }
-function _clrL3(ov, m) { try { m?.removeAttribute("data-ag-cs-orch-l3"); if (ov && ov !== m) ov.removeAttribute("data-ag-cs-orch-l3"); } catch {} _hiddenL3.delete(m); }
+function _clrL3(ov, m) { try { m?.removeAttribute(_A_L3); if (ov && ov !== m) ov.removeAttribute(_A_L3); } catch {} _hiddenL3.delete(m); }
 function _sySubDom(m, c, p) {
 if (!m || !c || !p) return;
 for (var it of _subIts(m)) {
 var h = _mPlan(it, c);
 if (!h) continue;
-_sa(it, "data-ces-orch-row", "1");
-_sa(it, "data-ces-model-selected", p.isOrchestrator && p.baseName && _slug(p.baseName) === _slug(h.base) ? "true" : "false");
+_sa(it, _A_OR, "1");
+_sa(it, _A_SEL, p.isOrchestrator && p.baseName && _slug(p.baseName) === _slug(h.base) ? "true" : "false");
+var lc = it.lastElementChild;
+if (lc && lc !== it.firstElementChild && /^span$/i.test(lc.tagName)) {
+var lch = lc.children || [], ok = lch.length === 1 && /^svg$/i.test(lch[0].tagName) && !lch[0].classList?.contains("lucide-check");
+ok ? _sa(lc, _A_HI, "1") : lc.removeAttribute(_A_HI);
+}
 }
 }
 function _bdSub(m) {
@@ -1940,8 +1746,8 @@ if (!m || m.__cesSubBd) return;
 m.__cesSubBd = true;
 var ov = _wrapOv(m), ovs = [ov, ov ? _wrapOv(ov, 1) : null];
 try {
-_sa(m, "data-ag-cs-model-submenu", "1"); _sa(m, "data-ag-cs-orch-l2", "1");
-for (var w of ovs) if (w && w !== m) { _sa(w, "data-ag-cs-model-submenu", "1"); if (w.getAttribute?.("data-ag-cs-orch-l3") === "1") w.removeAttribute("data-ag-cs-orch-l3"); }
+_sa(m, _A_SUB, "1"); _sa(m, _A_L2, "1"); m.removeAttribute?.(_A_HP);
+for (var w of ovs) if (w && w !== m) { _sa(w, _A_SUB, "1"); w.removeAttribute?.(_A_L3); w.removeAttribute?.(_A_HP); }
 } catch {}
 function rAct(t) {
 if (_isTrigLocked(doc) || !t?.closest || t.closest('button[aria-label="Edit Model"],a[href]')) return null;
@@ -1974,25 +1780,37 @@ for (var e of evs) m.addEventListener(e[0], e[1], true);
 m.__cesSubUb = () => {
 for (var e of evs) m.removeEventListener(e[0], e[1], true);
 try {
-m.removeAttribute("data-ag-cs-model-submenu"); m.removeAttribute("data-ag-cs-orch-l2");
-for (var w of ovs) if (w && w !== m) w.removeAttribute("data-ag-cs-model-submenu");
-for (var r of m.querySelectorAll?.("[data-ces-orch-row]") || []) { r.removeAttribute("data-ces-orch-row"); r.removeAttribute("data-ces-model-selected"); }
+m.removeAttribute(_A_SUB); m.removeAttribute(_A_L2);
+for (var w of ovs) if (w && w !== m) w.removeAttribute(_A_SUB);
+for (var r of m.querySelectorAll?.("[" + _A_OR + "]") || []) { r.removeAttribute(_A_OR); r.removeAttribute(_A_SEL); }
+for (var hi of m.querySelectorAll?.("[" + _A_HI + "]") || []) hi.removeAttribute(_A_HI);
 } catch {}
 delete m.__cesSubUb; delete m.__cesSubBd;
 };
 _boundSubs.add(m);
 }
+function _syHide(p) {
+var nh = new Set(), ga = (e, k) => e?.getAttribute?.(k), hp = (e) => !!(e && (e === p || e.contains?.(p) || e.querySelector?.(_S_MP))), l2 = (e) => { if (!e) return false; if (ga(e, _A_L2) === "1" || e.querySelector?.("[" + _A_L2 + '="1"],' + _S_OR)) return true; for (var b of _boundSubs) if (b && (b === e || e.contains?.(b))) return true; return false; }, isPr = (e) => e && /^div$/i.test(e.tagName) && ga(e, "role") === "presentation", m, q, oe, c, isO;
+if (p) for (oe of doc?.querySelectorAll?.(_S_EOPT + "," + _S_OE) || []) {
+isO = ga(oe, "data-testid") === _OP_E;
+if (isO && !hp(oe) && ga(oe, _A_L2) !== "1") nh.add(oe);
+if ((m = oe.closest?.('[role="menu"]')) && !hp(m) && (!isO || !l2(m))) { nh.add(m); if (!isO && isPr(q = m.parentElement) && !hp(q)) nh.add(q); }
+if (isO) for (c = oe.parentElement; c && c !== doc.body; c = c.parentElement) if (isPr(c) && !hp(c) && !l2(c)) nh.add(c);
+}
+for (c of _hiddenEffSubs) if (!c || c.isConnected === false || !nh.has(c)) { try { c?.removeAttribute(_A_HP); } catch {} _hiddenEffSubs.delete(c); }
+for (c of nh) { try { if (ga(c, _A_HP) !== "1") c.setAttribute(_A_HP, "1"); } catch {} _hiddenEffSubs.add(c); }
+}
 function _sySubs(panel, c, p) {
 _boundSubs.forEach((m) => { if (!m || m.isConnected === false || !panel || !_isSub(m, c)) _ubSub(m); });
 _hiddenL3.forEach((ov, m) => { if (!m || m.isConnected === false || !panel || !_isL3(m, c)) _clrL3(ov, m); });
-if (!panel || !_hasOrch(c)) return;
+if (!panel) { _syHide(null); return; }
+if (_hasOrch(c)) {
 var seen = new Set(), cands = [], qm = doc?.querySelectorAll?.(_SUB_BOX + "," + _S_OE) || [], mis = doc?.querySelectorAll?.(_SUB_IT) || [];
 for (var q of qm) if (q !== panel && (!panel.contains?.(q) || q.hasAttribute?.("data-nested") || q.matches?.(_S_OE)) && !seen.has(q)) { seen.add(q); cands.push(q); }
 for (var mi of mis) { var mt = mi.getAttribute?.("data-testid"), pr = mi.parentElement; if (pr && (!panel.contains?.(mi) || mt === _OP_R || mt === _OP_E) && !seen.has(pr) && !_badBox(pr)) { seen.add(pr); cands.push(pr); } }
-if (!cands.length) return;
 var l2 = cands.filter((x) => _isSub(x, c));
 for (var x of l2) if (!l2.some((y) => y !== x && x.contains?.(y))) { _bdSub(x); _sySubDom(x, c, p); }
-if (_boundSubs.size > 0 || panel.getAttribute("data-ces-orch-tunable") === "true") {
+if (_boundSubs.size > 0 || panel.getAttribute(_A_OT) === "true") {
 for (var m3 of cands) {
 if (_boundSubs.has(m3) || !_isL3(m3, c)) continue;
 var isEff = m3.getAttribute?.("data-testid") === _OP_E || !!m3.querySelector?.(_S_OE), inL2 = false;
@@ -2000,10 +1818,12 @@ _boundSubs.forEach((b) => { if (b === m3 || m3.contains?.(b) || (!isEff && b.con
 if (inL2) continue;
 var ov3 = _wrapOv(m3);
 if (ov3 && ov3 !== m3 && ov3.querySelector?.(_S_OR)) ov3 = null;
-try { _sa(m3, "data-ag-cs-orch-l3", "1"); if (ov3 && ov3 !== m3) _sa(ov3, "data-ag-cs-orch-l3", "1"); } catch {}
+try { _sa(m3, _A_L3, "1"); if (ov3 && ov3 !== m3) _sa(ov3, _A_L3, "1"); } catch {}
 _hiddenL3.set(m3, ov3);
 }
 }
+}
+_syHide(panel);
 }
 function _bindPnl(panel) {
 if (!panel || panel.__cesAgBound) return;
@@ -2012,16 +1832,16 @@ function rKeep(t) {
 if (_isTrigLocked(doc) || !t?.closest || t.closest('.ces-ag-section,.ces-cx-list-head,.ces-set,button[aria-label="Edit Model"]')) return null;
 var mi = t.closest('[role^="menuitem"]');
 if (_isDis(t, mi)) return null;
-var os = '[data-testid="model-selector-orchestrator"]', oe = t.closest(os) || mi?.querySelector?.(os);
-if (!oe && mi && panel.contains(mi) && !mi.querySelector('[data-testid="model-selector-effort-group"],[data-testid="model-selector-item"]') && _isOrch(mi.textContent)) oe = mi;
+var oe = t.closest(_S_MO) || mi?.querySelector?.(_S_MO);
+if (!oe && mi && panel.contains(mi) && !mi.querySelector(_S_EG + "," + _S_MI) && _isOrch(mi.textContent)) oe = mi;
 if (oe && panel.contains(oe)) {
 var oc = getLiveContext();
 if (!_canCm(oc) || getActiveProfile(oc)?.isOrchestrator) return null;
 var oo = _fOrch(oc);
 return oo ? { ctx: oc, base: null, targetOption: oo, isOrch: true } : null;
 }
-if (t.closest('[data-testid="model-selector-item"]')) return null;
-var gs = mi && panel.contains(mi) && mi.querySelector('[data-testid="model-selector-effort-group"]');
+if (t.closest(_S_MI)) return null;
+var gs = mi && panel.contains(mi) && mi.querySelector(_S_EG);
 if (!gs) return null;
 var base = (gs.getAttribute("data-model-base") || gs.textContent || "").trim(), bp = parseModelLabel(base);
 if (bp?.base) base = bp.base;
@@ -2169,11 +1989,12 @@ _cx.r.disabled = dis; _sa(_cx.r, "data-at-default", dis || pf.currentEffort === 
 if (_cx.t.textContent !== tx[0]) _cx.t.textContent = tx[0];
 _al(_cx.b, tx[2]);
 var oh = ob && _isCx() && ob.querySelector(".ag-cs-orch-head");
-if (oh && !oh.querySelector(".ces-cx-m")) _bt("ces-cx-m", oh, '<span class="ces-cx-model-name">Orchestrator</span><span aria-hidden="true">›</span>', (e) => _apV(p, "models", !e.detail));
+if (oh && !oh.querySelector(".ces-cx-m")) { var omb = _bt("ces-cx-m", oh, (e) => _apV(p, "models", !e.detail)); _mk("span", "ces-cx-model-name", 0, omb, "Orchestrator"); _sa(_mk("span", "", 0, omb, "›"), "aria-hidden", "true"); }
 }
 function _unmntSec() {
-_setReady(false); _clrRstT(); _clrVt(1);
+_setReady(false); _clrRstT(); _clrVt(1); _syHide(null);
 _boundSubs.forEach(_ubSub); _boundSubs.clear(); _hiddenL3.forEach(_clrL3); _hiddenL3.clear();
+for (var gi of activePanel?.querySelectorAll?.("[" + _A_EG + "]") || []) gi.removeAttribute(_A_EG);
 if (activePanel) {
 try { activePanel.__cesAgResetUsageHover?.(); activePanel.__cesAgUnbindPanel?.(); } catch {}
 activePanel.removeAttribute?.("data-ces-layout"); activePanel.removeAttribute?.("data-ces-view"); activePanel.removeAttribute?.("data-cd");
@@ -2195,11 +2016,12 @@ var row = _mk("div", "ces-ag-effort-row text-foreground", 0, section), head = _m
 _sa(row, "data-ces-effort-row", "true");
 var ip = getActiveProfile(ctx);
 if (ip?.currentLabel) { valueEl.textContent = valueEl.__cesLastLabel = ip.currentLabel; valueEl.__cesLastKey = _normEffTxt(ip.currentLabel) || _normEffTxt(ip.currentEffort) || String(ip.currentLabel || ip.currentEffort || "").trim().toLowerCase(); }
-var mBtn = _bt("ces-cx-m ces-cx-model-btn", head, "", (e) => _apV(panel, "models", !e.detail)), mNm = _mk("span", "ces-cx-model-name", 0, mBtn), chv = _mk("span", "", 0, mBtn, "›"), rBtn = _bt("ces-cx-reset", head, CX_RST_SVG, _rstE);
+var mBtn = _bt("ces-cx-m ces-cx-model-btn", head, (e) => _apV(panel, "models", !e.detail)), mNm = _mk("span", "ces-cx-model-name", 0, mBtn), chv = _mk("span", "", 0, mBtn, "›"), rBtn = _bt("ces-cx-reset", head, _rstE);
+if (typeof doc.createElementNS === "function") { var rNS = "http://www.w3.org/2000/svg", rSv = doc.createElementNS(rNS, "svg"), rPt = doc.createElementNS(rNS, "path"), rAt = { width: "15", height: "15", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2" }; for (var rk in rAt) rSv.setAttribute(rk, rAt[rk]); rPt.setAttribute("d", "M21 12a9 9 0 1 1-3-6.7M21 3v6h-6"); rSv.appendChild(rPt); rBtn.appendChild(rSv); } else rBtn.textContent = "↺";
 _sa(mBtn, "aria-haspopup", "menu"); _sa(chv, "aria-hidden", "true");
 Promise.resolve().then(() => { if (_vw === "effort" && doc?.activeElement === mBtn) try { mBtn.blur?.(); } catch {} });
 var hostEl = _mk("div", "ces-inline", "host", row);
-var lH = _mk("div", "ces-cx-list-head"), bBtn = _bt("ces-cx-back", lH, "", (e) => _apV(panel, "effort", !e.detail)), lT = _mk("span", "", 0, lH);
+var lH = _mk("div", "ces-cx-list-head"), bBtn = _bt("ces-cx-back", lH, (e) => _apV(panel, "effort", !e.detail)), lT = _mk("span", "", 0, lH);
 bBtn.textContent = "‹";
 for (var n of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) { section.addEventListener(n, sp); lH.addEventListener(n, sp); }
 var mw = panel.firstElementChild;
@@ -2229,14 +2051,14 @@ else _recEff(dst, mp.base, mp.effort);
 var p0 = findAntigravityPanel(doc);
 if (!p0) return;
 var sB = !isO && sel?.label ? (parseModelLabel(sel.label)?.base || sel.label) : "";
-for (var g of p0.querySelectorAll('[data-testid="model-selector-effort-group"]')) {
+for (var g of p0.querySelectorAll(_S_EG)) {
 var gb = g.getAttribute("data-model-base") || (g.textContent || "").trim(); gb = parseModelLabel(gb)?.base || gb;
 var gr = gb && (isO || gb !== sB) ? _effMap.get(gb) : "";
 if (gr && _luEff(ctx.effortIndex, gb)?.has(gr) && g.nextElementSibling?.tagName === "SPAN") _setEffTxt(g.nextElementSibling, AG_EFFORT_LABELS[gr] || gr);
 }
 if (!isO && _orchEffMap.size) {
 var oi = ctx.orchIdx instanceof Map && ctx.orchIdx.size ? ctx.orchIdx : ctx.effortIndex;
-for (var row of doc.querySelectorAll('[data-testid="orchestrator-picker-row"][data-model-base]')) {
+for (var row of doc.querySelectorAll(_S_OR + "[data-model-base]")) {
 var ob = (row.getAttribute("data-model-base") || "").trim(), or = ob ? _orchEffMap.get(ob) : "", os = or && _luEff(oi, ob)?.has(or) && row.querySelector("span.opacity-70");
 if (os) _setEffTxt(os, AG_EFFORT_LABELS[or] || or);
 }
@@ -2279,9 +2101,9 @@ if (ot && _okOpt(ot) && or !== defEff) { lk = { o: true, b: ob, t: ot, u: Date.n
 onMemCk = (ev) => {
 var t = ev?.target;
 if (!t?.closest || _isTrigLocked(doc) || _isDis(t)) return;
-if (t.closest('[data-testid="model-selector-effort-option"],[data-testid="orchestrator-picker-effort"]')) { lk = null; return; }
+if (t.closest(_S_EOPT + "," + _S_OE)) { lk = null; return; }
 if (t.closest('button[aria-label="Edit Model"],a[href]')) return;
-var oRow = t.closest('[data-testid="orchestrator-picker-row"][data-model-base]');
+var oRow = t.closest(_S_OR + "[data-model-base]");
 if (oRow) { qOrch(getLiveContext(), (oRow.getAttribute("data-model-base") || "").trim()); return; }
 var pnl = findAntigravityPanel(doc);
 if (pnl && !pnl.contains(t)) {
@@ -2299,8 +2121,8 @@ if (hm) { if (hm.fam && hm.base) qOrch(sc, hm.base); else lk = null; return; }
 }
 }
 var mi = pnl?.contains(t) && t.closest('[role^="menuitem"]');
-if (!mi || !pnl.contains(mi) || t.closest('[data-testid="model-selector-item"],[data-testid="model-selector-orchestrator"]')) return;
-var g = mi.querySelector('[data-testid="model-selector-effort-group"]');
+if (!mi || !pnl.contains(mi) || t.closest(_S_MI + "," + _S_MO)) return;
+var g = mi.querySelector(_S_EG);
 if (!g) return;
 var b = (g.getAttribute("data-model-base") || g.textContent || "").trim(); b = parseModelLabel(b)?.base || b;
 var r = b ? _effMap.get(b) : "", c = r ? getLiveContext() : null;
@@ -2315,7 +2137,7 @@ doc.addEventListener?.("click", onMemCk, true);
 scan();
 var MO = opts.MutationObserver || win?.MutationObserver || (typeof MutationObserver === "function" ? MutationObserver : null);
 if (typeof MO === "function") {
-var ctrlSel = '[data-testid="model-selector-trigger"],button[aria-label^="Select model"],[data-testid="model-selector-panel"],[role="menu"]';
+var ctrlSel = _AG_TRIG_SEL + "," + _S_MP + ',[role="menu"]';
 var noiseSel = '[data-testid="autoscroll-viewport"],.toast-viewport,[data-testid="sidebar-split"]>div:first-child,aside,[data-hover-card-popup]';
 observer = new MO((recs) => {
 if (_intMut) return;
@@ -2406,7 +2228,7 @@ setPanelLayout: (lay) => { agObs.setPanelLayout?.(lay); }
 if (w) w.__agCodexEffortSliderInstance = inst;
 return inst;
 }
-// 在浏览器主世界（非 Node 测试环境且非禁用自动启动）下自动挂载
+// 浏览器自动挂载
 if (
 typeof window !== "undefined" &&
 typeof document !== "undefined" &&

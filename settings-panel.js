@@ -1,4 +1,4 @@
-// Obsidian Prism — Collapsible Settings Control Center, Scene Presets, Config Backup & Credits Module
+// Settings Control Center
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : window);
@@ -9,138 +9,126 @@
   const STORAGE_SETTINGS_OPEN_KEY = 'ag-prism:settings-open';
   const STORAGE_SETTINGS_SUBTAB_KEY = 'ag-prism:settings-subtab';
   const SETTINGS_STYLE_ID = 'ag-prism-settings-v101-css';
-  const PRISM_STORAGE_KEYS = [
-    'ag-prism:config',
-    'ag-prism:lastFileConfig',
-    'agClaudeStyle.settings.v3',
-    'ag-claude-style:config',
-    'ag-prism:trajRollup.v1',
-    STORAGE_SETTINGS_OPEN_KEY,
-    STORAGE_SETTINGS_SUBTAB_KEY,
-    '__op_chroma_v1',
-    'agCs.pulseVialMode.v1',
-    'ag_prism_thought_zh_cache_v1',
-    'ag_prism_thought_view_mode_v1',
-    'ag_prism_thought_style_tag_v1',
-  ];
+  const PRISM_STORAGE_KEYS = 'ag-prism:config|ag-prism:lastFileConfig|agClaudeStyle.settings.v3|ag-claude-style:config|ag-prism:trajRollup.v1|ag-prism:homeSessionScope.v1|ag-prism:settings-open|ag-prism:settings-subtab|__op_chroma_v1|agCs.pulseVialMode.v1|ag_prism_thought_zh_cache_v1|ag_prism_thought_view_mode_v1|ag_prism_thought_style_tag_v1|ag_prism_pp_muted|ag.prism.effortMemory.v1|ag.codexEffortSlider.settings.v1'.split('|');
+  const PRISM_STORAGE_PREFIXES = ['ag-prism:trajRollup.v1:'];
 
   const clearPrismLocalStorage = (store) => {
     const st = store || (typeof localStorage !== 'undefined' ? localStorage : null);
     if (!st || !isFn(st.removeItem)) return 0;
     let n = 0;
-    for (const k of PRISM_STORAGE_KEYS) {
-      try { st.removeItem(k); n += 1; } catch {}
-    }
+    for (const k of PRISM_STORAGE_KEYS) try { st.removeItem(k); n++; } catch {}
+    if (isFn(st.key)) try {
+      const dk = [];
+      for (let i = 0, len = st.length | 0; i < len; i++) { const k = st.key(i); if (k && PRISM_STORAGE_PREFIXES.some((p) => k.startsWith(p))) dk.push(k); }
+      for (const k of dk) try { st.removeItem(k); n++; } catch {}
+    } catch {}
     return n;
   };
 
   const SETTINGS_FALLBACK_CSS =
     '.ag-cs-settings-fold-body:not(.is-open),.ag-cs-settings-group[hidden]{display:none!important}';
 
-  // 承接从 Ch1 (style.css) 减负迁出的设置面板专属样式（第 1+2 批共 52 条）、PR #67 按钮主次/致谢卡片/存储明细及壁纸滑块样式（仅展开设置体时按需注入，0 Ch1 占用）
   const SETTINGS_CH9_CSS = (() => {
-    const S = 'html[data-ag-cs-style] #ag-cs-settings-sec';
-    const L1 = 'html[data-ag-cs-style][data-ag-cs-theme="light"] #ag-cs-settings-sec';
-    const L2 = 'html[data-ag-cs-style]>body:is(.theme-light,.light-theme,.light) #ag-cs-settings-sec';
-    const RB = `${S} :is(.ag-cs-repo-sync-btn,button[data-ag-cs-repo-sync])`;
+    const S = 'html[data-ag-cs-style] #ag-cs-settings-sec', L1 = 'html[data-ag-cs-style][data-ag-cs-theme="light"] #ag-cs-settings-sec', L2 = 'html[data-ag-cs-style]>body:is(.theme-light,.light-theme,.light) #ag-cs-settings-sec', RB = `${S} :is(.ag-cs-repo-sync-btn,button[data-ag-cs-repo-sync])`;
     return [
-      `${S} .divide-y{overflow:hidden;}`,
-      `${S} .py-2{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 15px;}`,
-      `${S} .ag-cs-settings-title-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}`,
-      `${S} .flex-1{display:flex;flex-direction:column;gap:2px;flex:1 1 160px;min-width:160px;}`,
-      `${S} [data-k="t"]{font-size:13.5px;font-weight:500;color:var(--foreground);}`,
-      `${S} [data-k="d"]{font-size:12px;color:var(--muted-foreground);line-height:1.4;}`,
-      `${S} .shrink-0{max-width:100%;}`,
-      `${S} [role="group"]:not([data-ui-kind="switch"]){position:relative;display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px;height:auto;min-height:31px;max-width:100%;}`,
-      `${S} [role="group"]:not([data-ui-kind="switch"])>button{z-index:1;display:inline-flex;align-items:center;height:26px;min-height:26px;white-space:nowrap;border:0;background:transparent;font-size:12.5px;cursor:pointer;}`,
-      `${S} .ag-cs-settings-topdeck{display:flex;flex-direction:column;gap:10px;margin-bottom:2px;padding:4px 2px 6px;border:0;background:transparent;}`,
-      `${S} :is(.ag-cs-preset-row,.ag-cs-cfg-footer){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}`,
-      `${S} .ag-cs-preset-label{font-size:11px;font-weight:600;color:var(--muted-foreground);}`,
-      `${S} :is(.ag-cs-preset-pills,.ag-cs-cfg-actions){display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;}`,
-      `${S} :is(.ag-cs-preset-btn,.ag-cs-cfg-btn){height:27px;padding:0 12px;border-radius:999px;border:1px solid var(--_kb);background:color-mix(in srgb,var(--foreground) 3.8%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);color:var(--secondary-foreground);font-size:11.5px;font-weight:500;cursor:pointer;transition:var(--_t3),box-shadow 140ms ease;}`,
-      `${S} :is(.ag-cs-preset-btn,.ag-cs-cfg-btn):hover{background:color-mix(in srgb,var(--foreground) 7.5%,transparent);border-color:var(--ag-cs-border-2);color:var(--foreground);}`,
-      `${S} .ag-cs-cfg-btn{height:26px;padding:0 10px;border-radius:7px;}`,
-      `${S} .ag-cs-preset-btn[data-active="1"]{background:color-mix(in srgb,var(--primary) 18%,rgba(255,255,255,.05));border-color:color-mix(in srgb,var(--primary) 48%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.16);color:var(--foreground);font-weight:600;}`,
-      `${S} .ag-cs-subtabs{display:inline-flex;align-items:center;flex-wrap:wrap;width:fit-content;max-width:100%;padding:2.5px;gap:2px;border-radius:8px;border:1px solid var(--_kb);background:var(--_k1);box-shadow:var(--_kw);}`,
-      `${S} .ag-cs-subtab-btn{height:25px;padding:0 10px;border-radius:6px;border:0;background:transparent;color:var(--muted-foreground);font-size:11.5px;font-weight:500;cursor:pointer;transition:background-color 140ms ease,color 140ms ease,box-shadow 140ms ease;}`,
-      `${S} .ag-cs-subtab-btn:hover{color:var(--foreground);background:var(--ag-cs-hover-wash);}`,
-      `${S} .ag-cs-subtab-btn[aria-selected="true"]{background:var(--_k2);box-shadow:var(--_ks2);color:var(--foreground);font-weight:600;}`,
-      `${S} .ag-cs-settings-groups{display:flex;flex-direction:column;gap:12px;}`,
-      `${S} .ag-cs-settings-group{display:flex;flex-direction:column;gap:6px;}`,
+      '.divide-y{overflow:hidden;}',
+      '.py-2{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 15px;}',
+      '.ag-cs-settings-title-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}',
+      '.flex-1{display:flex;flex-direction:column;gap:2px;flex:1 1 160px;min-width:160px;}',
+      '[data-k="t"]{font-size:13.5px;font-weight:500;color:var(--foreground);}',
+      '[data-k="d"]{font-size:12px;color:var(--muted-foreground);line-height:1.4;}',
+      '.shrink-0{max-width:100%;}',
+      '[role="group"]:not([data-ui-kind="switch"]){position:relative;display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px;height:auto;min-height:31px;max-width:100%;}',
+      '[role="group"]:not([data-ui-kind="switch"])>button{z-index:1;display:inline-flex;align-items:center;height:26px;min-height:26px;white-space:nowrap;border:0;background:transparent;font-size:12.5px;cursor:pointer;}',
+      '.ag-cs-settings-topdeck{display:flex;flex-direction:column;gap:10px;margin-bottom:2px;padding:4px 2px 6px;border:0;background:transparent;}',
+      ':is(.ag-cs-preset-row,.ag-cs-cfg-footer){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}',
+      '.ag-cs-preset-label{font-size:11px;font-weight:600;color:var(--muted-foreground);}',
+      ':is(.ag-cs-preset-pills,.ag-cs-cfg-actions){display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;}',
+      ':is(.ag-cs-preset-btn,.ag-cs-cfg-btn){height:27px;padding:0 12px;border-radius:999px;border:1px solid var(--_kb);background:color-mix(in srgb,var(--foreground) 3.8%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);color:var(--secondary-foreground);font-size:11.5px;font-weight:500;cursor:pointer;transition:var(--_t3),box-shadow 140ms ease;}',
+      ':is(.ag-cs-preset-btn,.ag-cs-cfg-btn):hover{background:color-mix(in srgb,var(--foreground) 7.5%,transparent);border-color:var(--ag-cs-border-2);color:var(--foreground);}',
+      '.ag-cs-cfg-btn{height:26px;padding:0 10px;border-radius:7px;}',
+      '.ag-cs-preset-btn[data-active="1"]{background:color-mix(in srgb,var(--primary) 18%,rgba(255,255,255,.05));border-color:color-mix(in srgb,var(--primary) 48%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.16);color:var(--foreground);font-weight:600;}',
+      '.ag-cs-subtabs{display:inline-flex;align-items:center;flex-wrap:wrap;width:fit-content;max-width:100%;padding:2.5px;gap:2px;border-radius:8px;border:1px solid var(--_kb);background:var(--_k1);box-shadow:var(--_kw);}',
+      '.ag-cs-subtab-btn{height:25px;padding:0 10px;border-radius:6px;border:0;background:transparent;color:var(--muted-foreground);font-size:11.5px;font-weight:500;cursor:pointer;transition:background-color 140ms ease,color 140ms ease,box-shadow 140ms ease;}',
+      '.ag-cs-subtab-btn:hover{color:var(--foreground);background:var(--ag-cs-hover-wash);}',
+      '.ag-cs-subtab-btn[aria-selected="true"]{background:var(--_k2);box-shadow:var(--_ks2);color:var(--foreground);font-weight:600;}',
+      '.ag-cs-settings-groups{display:flex;flex-direction:column;gap:12px;}',
+      '.ag-cs-settings-group{display:flex;flex-direction:column;gap:6px;}',
+      '.ag-cs-cfg-footer{margin-top:2px;padding:11px 14px;border-radius:12px;border:1px solid var(--_kb);background:var(--_k0);box-shadow:inset 0 1px 0 rgba(255,255,255,.045);}',
+      '.ag-cs-cfg-meta{display:flex;flex-direction:column;gap:2px;min-width:180px;flex:1;}',
+      '.ag-cs-cfg-title{font-size:12px;font-weight:600;color:var(--foreground);}',
+      '.ag-cs-cfg-hint{font-size:11px;color:var(--muted-foreground);}',
+      '.ag-cs-cfg-hint[data-tone="ok"]{color:#10b981;}',
+      '.ag-cs-cfg-hint[data-tone="err"]{color:#ef4444;}',
+      '.ag-cs-settings-subhead{font-size:12px;font-weight:600;color:var(--muted-foreground);letter-spacing:.02em;padding:0 2px;}',
+      '.ag-cs-beta-notice{font-size:12px;line-height:1.45;padding:7px 10px;border-radius:8px;color:color-mix(in srgb,#F59E0B 72%,var(--foreground));background:color-mix(in srgb,#F59E0B 10%,transparent);border:1px solid color-mix(in srgb,#F59E0B 26%,transparent);}',
+      '.ag-cs-tone-dot{display:inline-block;width:7px;height:7px;border-radius:999px;margin-right:6px;vertical-align:middle;box-shadow:0 0 5px currentColor;flex-shrink:0;}',
+      '.ag-cs-tone-dot[data-tone="follow"]{background:linear-gradient(135deg,#669DF6,#9B72CB);}',
+      '.ag-cs-tone-dot[data-tone="cobalt"]{background:#4F8BFF;color:#4F8BFF;}',
+      '.ag-cs-tone-dot[data-tone="iris"]{background:#A78BFA;color:#A78BFA;}',
+      '.ag-cs-tone-dot[data-tone="amber"]{background:#F59E0B;color:#F59E0B;}',
+      '.ag-cs-tone-dot[data-tone="mono"]{background:#94A3B8;color:#94A3B8;box-shadow:none;}',
+      ':is(.ag-cs-about-repo-row,.ag-cs-thought-bar){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;}',
+      '.ag-cs-about-repo-info{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0;font-size:12px;color:var(--secondary-foreground);}',
+      '.ag-cs-update-link-slot{display:inline-flex;align-items:center;}',
+      '.ag-cs-about-credits-title{font-size:11.5px;font-weight:600;color:var(--muted-foreground);letter-spacing:.015em;}',
+      '.ag-cs-about-credits{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:7px;margin:0;padding:0;list-style:none;}',
+      '.ag-cs-about-box a[href]{display:inline-flex;align-items:center;justify-content:space-between;gap:6px;box-sizing:border-box;min-width:0;padding:5px 9px;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-1);background:var(--ag-cs-pill-bg);color:var(--link) !important;font-size:11.5px;line-height:16px;font-weight:500;text-decoration:none !important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:var(--_t2);}',
+      '.ag-cs-about-box a[href]:hover{background:var(--ag-cs-hover-wash);border-color:color-mix(in srgb,var(--primary) 38%,var(--ag-cs-border-2));color:var(--foreground) !important;}',
+      '.ag-cs-about-credits a[href]{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:2px;padding:7px 10px;white-space:normal;}',
+      '.ag-cs-credit-top{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;}',
+      '.ag-cs-credit-repo{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1;}',
+      '.ag-cs-credit-ext{flex-shrink:0;font-size:10.5px;opacity:.68;color:var(--muted-foreground);}',
+      '.ag-cs-credit-meta{font-size:10.5px;line-height:14px;font-weight:400;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.ag-cs-about-box details{border-top:1px solid var(--ag-cs-border-1);padding-top:8px;}',
+      '.ag-cs-about-box summary{cursor:pointer;font-size:12px;font-weight:500;color:var(--secondary-foreground);user-select:none;padding:2px 0;transition:color 120ms ease;}',
+      '.ag-cs-about-box summary:hover{color:var(--foreground);}',
+      ':is(.ag-cs-license-pre,.ag-cs-about-box pre){margin:6px 0 0;padding:10px 12px;max-height:168px;overflow:auto;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-1);background:color-mix(in srgb,var(--background) 72%,var(--card));color:var(--muted-foreground);font-family:var(--ag-cs-mono-stack);font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-word;}',
+      '.ag-cs-about-box pre[data-ag-cs-storage-detail="1"]{max-height:280px;color:var(--secondary-foreground);font-size:11.5px;line-height:1.58;}',
+      '.ag-cs-thought-cfg-box{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:var(--ag-cs-r-lg);background:color-mix(in srgb,var(--background) 36%,var(--_tb));}',
+      '.ag-cs-thought-label{font-size:12px;font-weight:600;color:var(--secondary-foreground);}',
+      '.ag-cs-thought-profiles{display:flex;flex-wrap:wrap;align-items:center;gap:5px;}',
+      '.ag-cs-thought-prof-chip{appearance:none;height:26px;padding:0 10px;border-radius:var(--ag-cs-r-sm);border:1px solid var(--ag-cs-border-1);background:var(--ag-cs-pill-bg);color:var(--secondary-foreground);font-size:12px;cursor:pointer;transition:var(--_t2);}',
+      '.ag-cs-thought-prof-chip:hover{border-color:var(--ag-cs-border-2);color:var(--foreground);}',
+      '.ag-cs-thought-prof-chip[data-active="1"]{background:color-mix(in srgb,var(--primary) 16%,var(--ag-cs-pill-bg));border-color:color-mix(in srgb,var(--primary) 46%,var(--ag-cs-border-2));color:var(--foreground);font-weight:500;}',
+      '.ag-cs-thought-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;}',
+      '.ag-cs-thought-field{display:flex;flex-direction:column;gap:4px;min-width:0;}',
+      '.ag-cs-thought-field[data-span="2"]{grid-column:1/-1;}',
+      '.ag-cs-thought-field label{font-size:11.5px;font-weight:500;color:var(--muted-foreground);display:flex;align-items:center;justify-content:space-between;gap:6px;}',
+      '.ag-cs-thought-input-row{display:flex;align-items:center;gap:6px;min-width:0;}',
+      ':is(.ag-cs-thought-input,.ag-cs-thought-select,.ag-cs-thought-textarea){box-sizing:border-box;width:100%;min-width:0;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-1);background:color-mix(in srgb,var(--background) 68%,var(--card));color:var(--foreground);font-family:inherit;font-size:12.5px;outline:none !important;transition:border-color 120ms ease,box-shadow 120ms ease;}',
+      ':is(.ag-cs-thought-input,.ag-cs-thought-select,.ag-cs-thought-textarea):focus{border-color:color-mix(in srgb,var(--primary) 58%,var(--ag-cs-border-2));box-shadow:0 0 0 2px color-mix(in srgb,var(--primary) 16%,transparent);}',
+      ':is(.ag-cs-thought-input,.ag-cs-thought-select){height:30px;padding:0 9px;}',
+      '.ag-cs-thought-input[data-mono="1"]{font-family:var(--ag-cs-mono-stack);font-size:12px;}',
+      '.ag-cs-thought-textarea{min-height:68px;max-height:180px;padding:7px 9px;line-height:1.45;resize:vertical;}',
+      '.ag-cs-thought-btn{appearance:none;height:28px;padding:0 11px;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-2);background:var(--ag-cs-pill-bg);color:var(--secondary-foreground);font-size:12px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;cursor:pointer;flex-shrink:0;transition:var(--_t2),var(--_ts);}',
+      '.ag-cs-thought-btn:hover:not(:disabled){background:var(--ag-cs-hover-wash);color:var(--foreground);border-color:color-mix(in srgb,var(--primary) 38%,var(--ag-cs-border-2));}',
+      '.ag-cs-thought-btn[data-primary="1"]{background:color-mix(in srgb,var(--primary) 14%,var(--ag-cs-pill-bg));border-color:color-mix(in srgb,var(--primary) 40%,var(--ag-cs-border-2));color:var(--foreground);}',
+      '.ag-cs-thought-btn[data-danger="1"]:hover:not(:disabled){color:var(--error,#E5534B);border-color:color-mix(in srgb,var(--error,#E5534B) 45%,var(--ag-cs-border-2));}',
+      '.ag-cs-thought-btn:active:not(:disabled){transform:scale(.97);}',
+      '.ag-cs-thought-btn:disabled{opacity:.55;cursor:progress;}',
+      '.ag-cs-thought-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 10px;padding-top:2px;}',
+      '.ag-cs-thought-btn-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}',
+      '.ag-cs-thought-status{font-size:11.5px;line-height:16px;padding:3px 9px;border-radius:999px;border:1px solid var(--ag-cs-border-1);background:var(--ag-cs-pill-bg);color:var(--muted-foreground);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.ag-cs-thought-status[data-state="ok"]{color:var(--success,#50A37B);border-color:color-mix(in srgb,var(--success,#50A37B) 38%,var(--ag-cs-border-1));}',
+      '.ag-cs-thought-status[data-state="err"]{color:var(--error,#E5534B);border-color:color-mix(in srgb,var(--error,#E5534B) 38%,var(--ag-cs-border-1));}',
+      '.ag-cs-thought-hint{margin:0;font-size:11px;line-height:1.4;color:var(--muted-foreground);opacity:.88;}',
+      '.ag-prism-wp-sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px 18px;padding-top:2px;width:100%;}',
+      '.ag-prism-wp-slider-item{display:flex;flex-direction:column;gap:5px;min-width:0;}',
+      '.ag-prism-wp-slider-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted-foreground);}',
+      '.ag-prism-wp-slider-val{font-family:var(--ag-cs-mono-stack,ui-monospace,monospace);font-size:11px;font-variant-numeric:tabular-nums;color:var(--foreground);font-weight:500;padding:1px 6px;border-radius:5px;background:var(--ag-cs-pill-bg,rgba(128,128,128,0.10));border:1px solid var(--ag-cs-border-1,rgba(128,128,128,0.18));}',
+      '.ag-prism-wp-range{width:100%;margin:0;accent-color:var(--primary,#669DF6);cursor:pointer;height:18px;}',
+    ].map((r) => `${S} ${r}`).concat([
       `@keyframes ag-cs-subtab-in{from{opacity:0;transform:translate3d(0,4px,0);}to{opacity:1;transform:none;}}`,
       `@media (prefers-reduced-motion:no-preference){html[data-ag-cs-style]:not([data-ag-cs-motion="off"]) #ag-cs-settings-sec .ag-cs-settings-group:not([hidden]){animation:ag-cs-subtab-in 140ms var(--ag-ease-out,cubic-bezier(.22,1,.36,1)) both;}}`,
-      `${S} .ag-cs-cfg-footer{margin-top:2px;padding:11px 14px;border-radius:12px;border:1px solid var(--_kb);background:var(--_k0);box-shadow:inset 0 1px 0 rgba(255,255,255,.045);}`,
-      `${S} .ag-cs-cfg-meta{display:flex;flex-direction:column;gap:2px;min-width:180px;flex:1;}`,
-      `${S} .ag-cs-cfg-title{font-size:12px;font-weight:600;color:var(--foreground);}`,
-      `${S} .ag-cs-cfg-hint{font-size:11px;color:var(--muted-foreground);}`,
-      `${S} .ag-cs-cfg-hint[data-tone="ok"]{color:#10b981;}`,
-      `${S} .ag-cs-cfg-hint[data-tone="err"]{color:#ef4444;}`,
-      `${S} .ag-cs-settings-subhead{font-size:12px;font-weight:600;color:var(--muted-foreground);letter-spacing:.02em;padding:0 2px;}`,
-      `${S} .ag-cs-beta-notice{font-size:12px;line-height:1.45;padding:7px 10px;border-radius:8px;color:color-mix(in srgb,#F59E0B 72%,var(--foreground));background:color-mix(in srgb,#F59E0B 10%,transparent);border:1px solid color-mix(in srgb,#F59E0B 26%,transparent);}`,
-      `${S} .ag-cs-tone-dot{display:inline-block;width:7px;height:7px;border-radius:999px;margin-right:6px;vertical-align:middle;box-shadow:0 0 5px currentColor;flex-shrink:0;}`,
-      `${S} .ag-cs-tone-dot[data-tone="follow"]{background:linear-gradient(135deg,#669DF6,#9B72CB);}`,
-      `${S} .ag-cs-tone-dot[data-tone="cobalt"]{background:#4F8BFF;color:#4F8BFF;}`,
-      `${S} .ag-cs-tone-dot[data-tone="iris"]{background:#A78BFA;color:#A78BFA;}`,
-      `${S} .ag-cs-tone-dot[data-tone="amber"]{background:#F59E0B;color:#F59E0B;}`,
-      `${S} .ag-cs-tone-dot[data-tone="mono"]{background:#94A3B8;color:#94A3B8;box-shadow:none;}`,
-      `${S} :is(.ag-cs-about-repo-row,.ag-cs-thought-bar){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;}`,
-      `${S} .ag-cs-about-repo-info{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0;font-size:12px;color:var(--secondary-foreground);}`,
-      `${S} .ag-cs-update-link-slot{display:inline-flex;align-items:center;}`,
       `${RB}[data-tone="secondary"]{border-color:var(--ag-cs-border-2);background:var(--ag-cs-pill-bg);color:var(--secondary-foreground);}`,
       `${RB}[data-tone="secondary"]:hover:not(:disabled){background:var(--ag-cs-hover-wash);border-color:color-mix(in srgb,var(--primary) 38%,var(--ag-cs-border-2));color:var(--foreground);}`,
       `${RB}[data-tone="amber"]{border-color:color-mix(in srgb,var(--warning,#F59E0B) 44%,var(--ag-cs-border-2));background:color-mix(in srgb,var(--warning,#F59E0B) 16%,var(--ag-cs-pill-bg));color:#FDE68A;font-weight:600;}`,
       `${RB}[data-tone="amber"]:hover:not(:disabled){background:color-mix(in srgb,var(--warning,#F59E0B) 24%,var(--ag-cs-pill-bg));border-color:color-mix(in srgb,var(--warning,#F59E0B) 62%,var(--ag-cs-border-2));}`,
       `${RB}[data-active="1"]{border-color:color-mix(in srgb,var(--primary) 48%,var(--ag-cs-border-2));background:color-mix(in srgb,var(--primary) 18%,var(--ag-cs-pill-bg));color:var(--foreground);font-weight:600;}`,
       `${L1} :is(.ag-cs-repo-sync-btn,button[data-ag-cs-repo-sync])[data-tone="amber"],${L2} :is(.ag-cs-repo-sync-btn,button[data-ag-cs-repo-sync])[data-tone="amber"]{color:#92400E;}`,
-      `${S} .ag-cs-about-credits-title{font-size:11.5px;font-weight:600;color:var(--muted-foreground);letter-spacing:.015em;}`,
-      `${S} .ag-cs-about-credits{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:7px;margin:0;padding:0;list-style:none;}`,
-      `${S} .ag-cs-about-box a[href]{display:inline-flex;align-items:center;justify-content:space-between;gap:6px;box-sizing:border-box;min-width:0;padding:5px 9px;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-1);background:var(--ag-cs-pill-bg);color:var(--link) !important;font-size:11.5px;line-height:16px;font-weight:500;text-decoration:none !important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:var(--_t2);}`,
-      `${S} .ag-cs-about-box a[href]:hover{background:var(--ag-cs-hover-wash);border-color:color-mix(in srgb,var(--primary) 38%,var(--ag-cs-border-2));color:var(--foreground) !important;}`,
-      `${S} .ag-cs-about-credits a[href]{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:2px;padding:7px 10px;white-space:normal;}`,
-      `${S} .ag-cs-credit-top{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;}`,
-      `${S} .ag-cs-credit-repo{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1;}`,
-      `${S} .ag-cs-credit-ext{flex-shrink:0;font-size:10.5px;opacity:.68;color:var(--muted-foreground);}`,
-      `${S} .ag-cs-credit-meta{font-size:10.5px;line-height:14px;font-weight:400;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}`,
-      `${S} .ag-cs-about-box details{border-top:1px solid var(--ag-cs-border-1);padding-top:8px;}`,
-      `${S} .ag-cs-about-box summary{cursor:pointer;font-size:12px;font-weight:500;color:var(--secondary-foreground);user-select:none;padding:2px 0;transition:color 120ms ease;}`,
-      `${S} .ag-cs-about-box summary:hover{color:var(--foreground);}`,
-      `${S} :is(.ag-cs-license-pre,.ag-cs-about-box pre){margin:6px 0 0;padding:10px 12px;max-height:168px;overflow:auto;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-1);background:color-mix(in srgb,var(--background) 72%,var(--card));color:var(--muted-foreground);font-family:var(--ag-cs-mono-stack);font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-word;}`,
-      `${S} .ag-cs-about-box pre[data-ag-cs-storage-detail="1"]{max-height:280px;color:var(--secondary-foreground);font-size:11.5px;line-height:1.58;}`,
-      `${S} .ag-cs-thought-cfg-box{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:var(--ag-cs-r-lg);background:color-mix(in srgb,var(--background) 36%,var(--_tb));}`,
-      `${S} .ag-cs-thought-label{font-size:12px;font-weight:600;color:var(--secondary-foreground);}`,
-      `${S} .ag-cs-thought-profiles{display:flex;flex-wrap:wrap;align-items:center;gap:5px;}`,
-      `${S} .ag-cs-thought-prof-chip{appearance:none;height:26px;padding:0 10px;border-radius:var(--ag-cs-r-sm);border:1px solid var(--ag-cs-border-1);background:var(--ag-cs-pill-bg);color:var(--secondary-foreground);font-size:12px;cursor:pointer;transition:var(--_t2);}`,
-      `${S} .ag-cs-thought-prof-chip:hover{border-color:var(--ag-cs-border-2);color:var(--foreground);}`,
-      `${S} .ag-cs-thought-prof-chip[data-active="1"]{background:color-mix(in srgb,var(--primary) 16%,var(--ag-cs-pill-bg));border-color:color-mix(in srgb,var(--primary) 46%,var(--ag-cs-border-2));color:var(--foreground);font-weight:500;}`,
-      `${S} .ag-cs-thought-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;}`,
       `@media (max-width:640px){${S} .ag-cs-thought-grid{grid-template-columns:1fr;}}`,
-      `${S} .ag-cs-thought-field{display:flex;flex-direction:column;gap:4px;min-width:0;}`,
-      `${S} .ag-cs-thought-field[data-span="2"]{grid-column:1/-1;}`,
-      `${S} .ag-cs-thought-field label{font-size:11.5px;font-weight:500;color:var(--muted-foreground);display:flex;align-items:center;justify-content:space-between;gap:6px;}`,
-      `${S} .ag-cs-thought-input-row{display:flex;align-items:center;gap:6px;min-width:0;}`,
-      `${S} :is(.ag-cs-thought-input,.ag-cs-thought-select,.ag-cs-thought-textarea){box-sizing:border-box;width:100%;min-width:0;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-1);background:color-mix(in srgb,var(--background) 68%,var(--card));color:var(--foreground);font-family:inherit;font-size:12.5px;outline:none !important;transition:border-color 120ms ease,box-shadow 120ms ease;}`,
-      `${S} :is(.ag-cs-thought-input,.ag-cs-thought-select,.ag-cs-thought-textarea):focus{border-color:color-mix(in srgb,var(--primary) 58%,var(--ag-cs-border-2));box-shadow:0 0 0 2px color-mix(in srgb,var(--primary) 16%,transparent);}`,
-      `${S} :is(.ag-cs-thought-input,.ag-cs-thought-select){height:30px;padding:0 9px;}`,
-      `${S} .ag-cs-thought-input[data-mono="1"]{font-family:var(--ag-cs-mono-stack);font-size:12px;}`,
-      `${S} .ag-cs-thought-textarea{min-height:68px;max-height:180px;padding:7px 9px;line-height:1.45;resize:vertical;}`,
-      `${S} .ag-cs-thought-btn{appearance:none;height:28px;padding:0 11px;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-2);background:var(--ag-cs-pill-bg);color:var(--secondary-foreground);font-size:12px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;cursor:pointer;flex-shrink:0;transition:var(--_t2),var(--_ts);}`,
-      `${S} .ag-cs-thought-btn:hover:not(:disabled){background:var(--ag-cs-hover-wash);color:var(--foreground);border-color:color-mix(in srgb,var(--primary) 38%,var(--ag-cs-border-2));}`,
-      `${S} .ag-cs-thought-btn[data-primary="1"]{background:color-mix(in srgb,var(--primary) 14%,var(--ag-cs-pill-bg));border-color:color-mix(in srgb,var(--primary) 40%,var(--ag-cs-border-2));color:var(--foreground);}`,
-      `${S} .ag-cs-thought-btn[data-danger="1"]:hover:not(:disabled){color:var(--error,#E5534B);border-color:color-mix(in srgb,var(--error,#E5534B) 45%,var(--ag-cs-border-2));}`,
-      `${S} .ag-cs-thought-btn:active:not(:disabled){transform:scale(.97);}`,
-      `${S} .ag-cs-thought-btn:disabled{opacity:.55;cursor:progress;}`,
-      `${S} .ag-cs-thought-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 10px;padding-top:2px;}`,
-      `${S} .ag-cs-thought-btn-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}`,
-      `${S} .ag-cs-thought-status{font-size:11.5px;line-height:16px;padding:3px 9px;border-radius:999px;border:1px solid var(--ag-cs-border-1);background:var(--ag-cs-pill-bg);color:var(--muted-foreground);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}`,
-      `${S} .ag-cs-thought-status[data-state="ok"]{color:var(--success,#50A37B);border-color:color-mix(in srgb,var(--success,#50A37B) 38%,var(--ag-cs-border-1));}`,
-      `${S} .ag-cs-thought-status[data-state="err"]{color:var(--error,#E5534B);border-color:color-mix(in srgb,var(--error,#E5534B) 38%,var(--ag-cs-border-1));}`,
-      `${S} .ag-cs-thought-hint{margin:0;font-size:11px;line-height:1.4;color:var(--muted-foreground);opacity:.88;}`,
-      `${S} .ag-prism-wp-sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px 18px;padding-top:2px;width:100%;}`,
-      `${S} .ag-prism-wp-slider-item{display:flex;flex-direction:column;gap:5px;min-width:0;}`,
-      `${S} .ag-prism-wp-slider-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted-foreground);}`,
-      `${S} .ag-prism-wp-slider-val{font-family:var(--ag-cs-mono-stack,ui-monospace,monospace);font-size:11px;font-variant-numeric:tabular-nums;color:var(--foreground);font-weight:500;padding:1px 6px;border-radius:5px;background:var(--ag-cs-pill-bg,rgba(128,128,128,0.10));border:1px solid var(--ag-cs-border-1,rgba(128,128,128,0.18));}`,
-      `${S} .ag-prism-wp-range{width:100%;margin:0;accent-color:var(--primary,#669DF6);cursor:pointer;height:18px;}`,
-    ].join('\n');
+    ]).join('\n');
   })();
 
   const mkSp = (allowed, d, aliases) => (aliases ? { allowed, default: d ?? allowed[0], aliases } : { allowed, default: d ?? allowed[0] });
@@ -149,6 +137,7 @@
   const S_AUTO = O.freeze(mkSp(['auto', 'on', 'off']));
   const S_T = O.freeze(mkSp([true, false]));
   const S_F = O.freeze(mkSp([true, false], false));
+  const S_STR = O.freeze({ type: 'string', default: '', maxLength: 160 });
 
   const PRISM_SETTINGS_SCHEMA = O.freeze({
     palette: mkSp(['obsidian', 'host', 'warm'], null, { claude: 'warm' }),
@@ -159,32 +148,40 @@
     ambientIntensity: mkSp(['0', '35', '70', '100'], '100'),
     darkAura: mkSp(['subtle', 'balanced', 'vivid'], 'balanced'),
     motionLevel: mkSp(['off', 'subtle', 'standard', 'ultra'], 'ultra'),
+    performanceMode: mkSp(['balanced', 'performance', 'quality'], null, { auto: 'balanced', eco: 'performance' }),
+    ignoreReducedMotion: S_F,
     targetFps: mkSp(['60', '120', '180', 'native'], '180'),
     homeLayout: mkSp(['studio', 'classic', 'off']),
     homeRipple: S_T,
+    homeGlow: S_T,
     convRipple: mkSp(['off', 'subtle', 'medium', 'full'], 'off', { on: 'medium', true: 'medium', false: 'off' }),
     logoInk: mkSp(['accent', 'foreground']),
-    language: mkSp(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'], 'zh-CN', { yue: 'zh-CN', 'zh-HK': 'zh-TW', 'zh-MO': 'zh-TW' }),
+    language: mkSp(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'], 'auto', { yue: 'zh-CN', 'zh-HK': 'zh-TW', 'zh-MO': 'zh-TW' }),
     hostLocalization: S_AUTO,
     composerRestyle: S_T,
     placeholderStyle: mkSp(['studio', 'host']),
     smoothCaret: S_T,
     scrollBottomMotion: mkSp(['smooth', 'instant']),
     contextMenu: S_T,
-    codeFont: mkSp(['default', 'jetbrains', 'cascadia', 'sfmono']),
+    chatFont: mkSp(['default', 'system-sans', 'noto-sans', 'inter', 'harmony', 'custom']),
+    chatFontCustom: S_STR,
+    codeFont: mkSp(['default', 'jetbrains', 'cascadia', 'sfmono', 'custom']),
+    codeFontCustom: S_STR,
     codeLigatures: S_F,
-    mascot: mkSp(['crab', 'quad', 'quad-minis', 'off'], null, { dual: 'crab' }),
+    mascot: mkSp(['crab', 'minis', 'quad', 'quad-minis', 'off'], null, { dual: 'crab' }),
     sidebarRestyle: S_T,
     sidebarCompact: S_F,
     sidebarNavFold: mkSp(['off', 'on']),
+    projectPartitions: S_OFF,
     thoughtTranslate: mkSp(['off', 'machine', 'ai']),
     thoughtTrigger: mkSp(['preload', 'expand']),
     thoughtView: mkSp(['immersive', 'bilingual']),
     telemetryModule: S_AUTO,
+    telemetryQuotaMode: mkSp(['compact', 'both']),
     effortSliderModule: S_AUTO,
     effortPanelLayout: mkSp(['codex', 'classic']),
     effortMemory: S_ON,
-    periodicModelPicker: S_ON,
+    periodicModelPicker: mkSp(['standard', 'keyboard3d', 'off'], null, { on: 'standard', '2d': 'standard', '3d': 'keyboard3d', lowpower: 'standard', true: 'standard', false: 'off' }),
     omniModule: S_ON,
     linkTarget: mkSp(['builtin', 'external']),
     sidebarStudio: S_OFF,
@@ -194,9 +191,9 @@
   });
 
   const SCENE_PRESETS = O.freeze({
-    ultra: O.freeze({ motionLevel: 'ultra', targetFps: '180', homeRipple: true, mascot: 'crab', sidebarCompact: false, smoothCaret: true, ambientIntensity: '100' }),
-    focus: O.freeze({ motionLevel: 'subtle', targetFps: '120', homeRipple: false, convRipple: 'off', mascot: 'off', sidebarCompact: true, smoothCaret: true, ambientIntensity: '35' }),
-    eco: O.freeze({ motionLevel: 'off', targetFps: '60', homeRipple: false, convRipple: 'off', mascot: 'off', sidebarCompact: false, smoothCaret: false, ambientIntensity: '0' }),
+    ultra: O.freeze({ motionLevel: 'ultra', targetFps: '180', homeRipple: true, homeGlow: true, mascot: 'crab', sidebarCompact: false, smoothCaret: true, ambientIntensity: '100' }),
+    focus: O.freeze({ motionLevel: 'subtle', targetFps: '120', homeRipple: false, homeGlow: false, convRipple: 'off', mascot: 'off', sidebarCompact: true, smoothCaret: true, ambientIntensity: '35' }),
+    eco: O.freeze({ motionLevel: 'off', targetFps: '60', homeRipple: false, homeGlow: false, convRipple: 'off', mascot: 'off', sidebarCompact: false, smoothCaret: false, ambientIntensity: '0' }),
   });
 
   const normThoughtStyle = (s) => (s === 'tech' || s === 'technical' ? 'technical' : s === 'concise' || s === 'custom' ? s : null);
@@ -267,7 +264,7 @@
     return 'r:' + parts.join(',') + (minis ? '+m' : '');
   };
 
-  // ── 紧凑同源 16×10 像素精灵兜底引擎（当 mascot='off' 未注入 Ch10 时依然 100% 真实高清像素渲染）──
+  // 16x10 像素精灵兜底引擎
   const FALLBACK_MASCOT_ART = (() => {
     const decPal = (s, base) => {
       const o = base ? { ...base } : {};
@@ -421,15 +418,18 @@
     return G.__agPrismMascotArt || winRef?.__agPrismMascotArt || G.__agDualMascotRig?.mascotArt || winRef?.__agDualMascotRig?.mascotArt || FALLBACK_MASCOT_ART;
   };
 
-  const SPOTLIGHT_ICON_SVG =
-    '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
-    '<path d="M5.5 2.5h5l-.8 2.6H6.3L5.5 2.5Z" fill="currentColor"/>' +
-    '<path d="M6.2 5.4h3.6L13.5 14h-11L6.2 5.4Z" fill="currentColor" opacity="0.28"/>' +
-    '<path d="M7.2 5.4h1.6L10.4 14H5.6L7.2 5.4Z" fill="currentColor" opacity="0.55"/>' +
-    '<ellipse cx="8" cy="14" rx="5.2" ry="1.1" fill="currentColor" opacity="0.45"/>' +
-    '</svg>';
+  const mkSvgNode = (d, t, a, k) => { const e = d.createElementNS ? d.createElementNS('http://www.w3.org/2000/svg', t) : d.createElement(t); if (a) for (const [p, v] of O.entries(a)) { if (p === 'class') e.className = String(v); e.setAttribute?.(p, String(v)); } if (k) for (const c of k) if (c) e.appendChild?.(c); return e; };
+  const mountSvgMarkup = (d, h, s) => {
+    const u = G.__agPrismSvgUtil;
+    if (u?.parse && u?.mount) return u.mount(h, u.parse(s, d));
+    const src = String(s || '').trim(); if (!d || !h || !src) return;
+    let n = null;
+    if (typeof DOMParser === 'function') { try { const r = new DOMParser().parseFromString(/\bxmlns=/.test(src) ? src : src.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"'), 'image/svg+xml')?.documentElement; if (r && !/^parsererror$/i.test(r.nodeName)) n = d.importNode ? d.importNode(r, true) : r; } catch {} }
+    if (!n) { const st = []; let m, a; for (const re = /<(\/?)([\w:-]+)([^>]*?)(\/?)>/g; (m = re.exec(src)); ) { if (m[1]) { st.pop(); continue; } const e = mkSvgNode(d, m[2]); for (const ar = /([\w:.-]+)(?:=(?:"([^"]*)"|'([^']*)'))?/g; (a = ar.exec(m[3])); ) { const k = a[1], v = a[2] ?? a[3] ?? ''; if (k === 'class') e.className = v; e.setAttribute?.(k, v); } st.length ? st[st.length - 1].appendChild?.(e) : n || (n = e); if (!m[4]) st.push(e); } }
+    if (n) h.replaceChildren ? h.replaceChildren(n) : (h.removeChild && (() => { let c; while ((c = h.firstChild || h.children?.[0])) h.removeChild(c); })(), h.appendChild?.(n));
+  };
 
-  // ── 《八方旅人》黑曜石星辰酒馆 HD-2D WebGL2 3D 视差选角子面板（仅打开且可见时渲染，关闭/隐藏/脱离 DOM 立即停帧并 0×0 + WEBGL_lose_context 回收显存）──
+  // 3D 视差选角子面板（按需渲染，关闭即回收显存）
   const STAGE_SLOTS = O.freeze([
     { key: 'c', toggleId: 'c', kind: 'clawd', cx: 72, i18nKey: 'mascotSpeciesCrab', fb: 'Claude Crab', hex: '#d97757', rayA: '249,115,22', rayB: '251,146,60', cheerPose: 'happy', cheerSym: 'spark' },
     { key: 'k', toggleId: 'k', kind: 'cat', cx: 196, i18nKey: 'mascotSpeciesCat', fb: 'Gemini Cat', hex: '#947fd6', rayA: '139,92,246', rayB: '56,189,248', cheerPose: 'happy', cheerSym: 'heart' },
@@ -473,259 +473,80 @@
       else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
       else clearTimeout(id);
     };
-    const isReducedMotion = () => {
-      try { return Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; }
-    };
+    const isReducedMotion=()=>{try{if(isFn(win?.__agPrismReducedMotion))return Boolean(win.__agPrismReducedMotion(doc,win));const de=doc?.documentElement;if(de?.getAttribute?.('data-ag-cs-motion')==='off')return true;if(de?.getAttribute?.('data-ag-cs-ignore-rm')==='1')return false;return Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);}catch{return false;}};
 
     const view = mk('div', 'ag-cs-mascot-stage-view');
-    sa(view, 'data-ag-mascot-stage-view', '1');
-    sa(view, 'hidden', '');
-    view.hidden = true;
-    if (view.style) {
-      O.assign(view.style, {
-        display: 'none',
-        flexDirection: 'column',
-        gap: '10px',
-        padding: '4px 0 6px',
-      });
-    }
-
-    // 1. 顶栏：「← 返回设置」+ 舞台标题 + 实时计数/迷你蟹状态
+    sa(view, 'data-ag-mascot-stage-view', '1'); sa(view, 'hidden', ''); view.hidden = true;
+    if (view.style) O.assign(view.style, { display: 'none', flexDirection: 'column', gap: '10px', padding: '4px 0 6px' });
     const hdr = mk('div');
     sa(hdr, 'data-ag-stage-header', '1');
     if (hdr.style) O.assign(hdr.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' });
     const hdrLeft = mk('div');
     if (hdrLeft.style) O.assign(hdrLeft.style, { display: 'flex', alignItems: 'center', gap: '8px' });
-    const backBtn = mk('button', BTN);
-    backBtn.type = 'button';
-    sa(backBtn, 'data-ag-mascot-stage-back', '1');
-    if (backBtn.style) {
-      O.assign(backBtn.style, {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '5px',
-        padding: '4px 10px',
-        borderRadius: '8px',
-        fontSize: '12px',
-        fontWeight: '600',
-        border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.28))',
-        cursor: 'pointer',
-      });
-    }
-    const titleEl = mk('span', '');
-    sa(titleEl, 'data-ag-stage-title', '1');
+    const backBtn = mk('button', BTN); backBtn.type = 'button'; sa(backBtn, 'data-ag-mascot-stage-back', '1');
+    if (backBtn.style) O.assign(backBtn.style, { display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '8px', fontSize: '12px', fontWeight: '600', border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.28))', cursor: 'pointer' });
+    const titleEl = mk('span', ''); sa(titleEl, 'data-ag-stage-title', '1');
     if (titleEl.style) O.assign(titleEl.style, { fontSize: '13.5px', fontWeight: '700', letterSpacing: '0.01em' });
     ap(hdrLeft, backBtn, titleEl);
-
     const hdrRight = mk('div');
     if (hdrRight.style) O.assign(hdrRight.style, { display: 'flex', alignItems: 'center', gap: '6px' });
-    const countPill = mk('span', '');
-    sa(countPill, 'data-ag-mascot-count', '1');
-    if (countPill.style) {
-      O.assign(countPill.style, {
-        padding: '2px 8px',
-        borderRadius: '999px',
-        fontSize: '11.5px',
-        fontWeight: '600',
-        fontVariantNumeric: 'tabular-nums',
-        border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.26))',
-        background: 'var(--ag-cs-surface-2, rgba(148,163,184,0.1))',
-      });
-    }
-    const minisPill = mk('span', '');
-    sa(minisPill, 'data-ag-stage-minis-pill', '1');
-    if (minisPill.style) {
-      O.assign(minisPill.style, {
-        padding: '2px 8px',
-        borderRadius: '999px',
-        fontSize: '11px',
-        fontWeight: '600',
-        border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.24))',
-      });
-    }
-    ap(hdrRight, countPill, minisPill);
-    ap(hdr, hdrLeft, hdrRight);
-
-    const hintEl = mk('div', '');
-    sa(hintEl, 'data-ag-stage-hint', '1');
+    const countPill = mk('span', ''); sa(countPill, 'data-ag-mascot-count', '1');
+    if (countPill.style) O.assign(countPill.style, { padding: '2px 8px', borderRadius: '999px', fontSize: '11.5px', fontWeight: '600', fontVariantNumeric: 'tabular-nums', border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.26))', background: 'var(--ag-cs-surface-2, rgba(148,163,184,0.1))' });
+    const minisPill = mk('span', ''); sa(minisPill, 'data-ag-stage-minis-pill', '1');
+    if (minisPill.style) O.assign(minisPill.style, { padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: '600', border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.24))' });
+    ap(hdrRight, countPill, minisPill); ap(hdr, hdrLeft, hdrRight);
+    const hintEl = mk('div', ''); sa(hintEl, 'data-ag-stage-hint', '1');
     if (hintEl.style) O.assign(hintEl.style, { fontSize: '11.5px', opacity: '0.72', lineHeight: '1.4' });
-
-    // 2. 16:9 电影画幅 HD-2D 微缩酒馆舞台容器
-    const stageFrame = mk('div');
-    sa(stageFrame, 'data-ag-stage-frame', '1');
-    if (stageFrame.style) {
-      O.assign(stageFrame.style, {
-        position: 'relative',
-        width: '100%',
-        aspectRatio: '16 / 9',
-        borderRadius: '12px',
-        overflow: 'hidden',
-        border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.32))',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08), 0 12px 28px rgba(0,0,0,0.32)',
-        lineHeight: '0',
-      });
-    }
-
+    const stageFrame = mk('div'); sa(stageFrame, 'data-ag-stage-frame', '1');
+    if (stageFrame.style) O.assign(stageFrame.style, { position: 'relative', width: '100%', aspectRatio: '16 / 9', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.32))', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08), 0 12px 28px rgba(0,0,0,0.32)', lineHeight: '0' });
     const createStageCanvas = () => {
-      const cv = mk('canvas');
-      sa(cv, 'data-ag-mascot-stage-canvas', '1');
-      sa(cv, 'aria-label', 'Mascot Casting Stage');
-      cv.width = 0;
-      cv.height = 0;
-      if (cv.style) {
-        O.assign(cv.style, {
-          width: '100%',
-          height: '100%',
-          aspectRatio: '16 / 9',
-          display: 'block',
-          imageRendering: 'pixelated',
-          cursor: 'pointer',
-        });
-      }
+      const cv = mk('canvas'); sa(cv, 'data-ag-mascot-stage-canvas', '1'); sa(cv, 'aria-label', 'Mascot Casting Stage'); cv.width = 0; cv.height = 0;
+      if (cv.style) O.assign(cv.style, { width: '100%', height: '100%', aspectRatio: '16 / 9', display: 'block', imageRendering: 'pixelated', cursor: 'pointer' });
       return cv;
     };
-
-    let canvas = createStageCanvas();
-    ap(stageFrame, canvas);
-
-    // 3. 与 5 站位严格垂直对齐的 5 张精致像素阵营名牌开关按钮
-    const dockGrid = mk('div');
-    sa(dockGrid, 'data-ag-stage-dock', '1');
-    if (dockGrid.style) {
-      O.assign(dockGrid.style, {
-        display: 'grid',
-        gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-        gap: '6px',
-      });
-    }
-
-    // 4. 底部 4 枚快捷预设胶囊（双宠经典 / 四宠同台 / 全员上场 / 全员休息）
-    const presetRow = mk('div');
-    sa(presetRow, 'data-ag-stage-presets', '1');
-    if (presetRow.style) {
-      O.assign(presetRow.style, {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: '6px',
-        paddingTop: '2px',
-      });
-    }
-
+    let canvas = createStageCanvas(); ap(stageFrame, canvas);
+    const dockGrid = mk('div'); sa(dockGrid, 'data-ag-stage-dock', '1');
+    if (dockGrid.style) O.assign(dockGrid.style, { display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '6px' });
+    const presetRow = mk('div'); sa(presetRow, 'data-ag-stage-presets', '1');
+    if (presetRow.style) O.assign(presetRow.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', paddingTop: '2px' });
     ap(view, hdr, hintEl, stageFrame, dockGrid, presetRow);
-
-    // ── 舞台实时物理、3D 视差与光影状态（5 个固定单只纯开关站位）──
-    let isOpen = false;
-    let disposed = false;
-    let rafId = 0;
-    let lastDrawAt = 0;
-    let lastStepAt = 0;
-    let frameCount = 0;
-    let tickIdx = 0;
-    let hoveredSlot = -1;
-    let lastArtSource = '';
-    let webglStage = null;
-    let webglBlocked = false;
-    let renderBackend = 'canvas2d';
-    let ptrNormX = 0;
-    let ptrNormY = 0;
-    let ptrInside = false;
-
+    let isOpen = false, disposed = false, rafId = 0, lastDrawAt = 0, lastStepAt = 0, frameCount = 0, tickIdx = 0, hoveredSlot = -1, lastArtSource = '', webglStage = null, webglBlocked = false, renderBackend = 'canvas2d', ptrNormX = 0, ptrNormY = 0, ptrInside = false;
     const slotStates = STAGE_SLOTS.map((s, i) => ({
-      key: s.key,
-      light: 0,
-      cheerUntil: 0,
-      cheerStart: 0,
-      farewellUntil: 0,
-      rippleStart: 0,
-      motes: Array.from({ length: 7 }, (_, j) => ({
-        x: (j * 17 + i * 11) % 72 - 36,
-        y: (j * 23 + i * 19) % 210,
-        spd: 0.24 + ((j + i) % 4) * 0.11,
-        ph: j * 1.1 + i * 0.7,
-      })),
-      burst: [],
+      key: s.key, light: 0, cheerUntil: 0, cheerStart: 0, farewellUntil: 0, rippleStart: 0, burst: [],
+      motes: Array.from({ length: 7 }, (_, j) => ({ x: (j * 17 + i * 11) % 72 - 36, y: (j * 23 + i * 19) % 210, spd: 0.24 + ((j + i) % 4) * 0.11, ph: j * 1.1 + i * 0.7 })),
     }));
-    const dockRefs = {};
-    const presetBtns = [];
-
+    const dockRefs = {}, presetBtns = [];
     const readRoster = () => parseMascotSpec(getCurMascot()) || { c: 1, k: 1, d: 0, w: 0, minis: false };
     const slotCountOf = (r, key) => (key === 'm' ? (r.minis ? 1 : 0) : r[key] > 0 ? 1 : 0);
-
     const triggerSlotAnim = (idx, kind, now = nowMs()) => {
       const st = slotStates[idx];
       if (!st) return;
       if (kind === 'cheer') {
-        st.cheerStart = now;
-        st.cheerUntil = now + 1150;
-        st.farewellUntil = 0;
-        st.rippleStart = now;
-        st.burst = Array.from({ length: 9 }, (_, j) => ({
-          dx: (j - 4) * 5.8 + ((j % 2) ? 2 : -2),
-          vy: 0.85 + (j % 3) * 0.35,
-          t: 0,
-        }));
-      } else if (kind === 'farewell') {
-        st.farewellUntil = now + 520;
-        st.cheerUntil = 0;
-      }
+        st.cheerStart = now; st.cheerUntil = now + 1150; st.farewellUntil = 0; st.rippleStart = now;
+        st.burst = Array.from({ length: 9 }, (_, j) => ({ dx: (j - 4) * 5.8 + ((j % 2) ? 2 : -2), vy: 0.85 + (j % 3) * 0.35, t: 0 }));
+      } else if (kind === 'farewell') { st.farewellUntil = now + 520; st.cheerUntil = 0; }
     };
-
     const applyRosterChange = (nextRoster, ev) => {
       if (ev && typeof ev === 'object' && handledGroupClicks) handledGroupClicks.add(ev);
-      const prevR = readRoster();
-      const encoded = encodeMascotSpec(nextRoster);
-      const cleanNext = parseMascotSpec(encoded) || { c: 0, k: 0, d: 0, w: 0, minis: false };
-      const now = nowMs();
+      const prevR = readRoster(), encoded = encodeMascotSpec(nextRoster), cleanNext = parseMascotSpec(encoded) || { c: 0, k: 0, d: 0, w: 0, minis: false }, now = nowMs();
       STAGE_SLOTS.forEach((sl, idx) => {
-        const before = slotCountOf(prevR, sl.key);
-        const after = slotCountOf(cleanNext, sl.key);
+        const before = slotCountOf(prevR, sl.key), after = slotCountOf(cleanNext, sl.key);
         if (after > before) triggerSlotAnim(idx, 'cheer', now);
         else if (after === 0 && before > 0) triggerSlotAnim(idx, 'farewell', now);
       });
-      setMascotValue(encoded);
-      syncStageControls();
-      syncRoot();
+      setMascotValue(encoded); syncStageControls(); syncRoot();
       if (isOpen) drawStageFrame(now, true);
     };
-
     const toggleStageSlot = (idx, ev) => {
-      const sl = STAGE_SLOTS[idx];
-      if (!sl) return;
-      const cur = readRoster();
-      const next = { ...cur };
-      if (sl.key === 'm') {
-        next.minis = !next.minis;
-      } else {
-        next[sl.key] = next[sl.key] > 0 ? 0 : 1;
-      }
+      const sl = STAGE_SLOTS[idx]; if (!sl) return;
+      const next = { ...readRoster() };
+      if (sl.key === 'm') next.minis = !next.minis; else next[sl.key] = next[sl.key] > 0 ? 0 : 1;
       applyRosterChange(next, ev);
     };
-
-    // 构建 5 张精致像素阵营名牌开关按钮（零步进器、零 ×2 徽章，一键点亮/熄灯）
     STAGE_SLOTS.forEach((sl, idx) => {
-      const btn = mk('button', BTN);
-      btn.type = 'button';
-      sa(btn, 'data-ag-stage-slot', sl.key);
-      sa(btn, 'data-ag-mascot-toggle', sl.toggleId);
+      const btn = mk('button', BTN); btn.type = 'button'; sa(btn, 'data-ag-stage-slot', sl.key); sa(btn, 'data-ag-mascot-toggle', sl.toggleId);
       if (sl.key === 'm') sa(btn, 'data-ag-mascot-minis', '1');
-      if (btn.style) {
-        O.assign(btn.style, {
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '5px',
-          padding: '7px 6px',
-          borderRadius: '10px',
-          border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.22))',
-          background: 'var(--ag-cs-surface-2, rgba(148,163,184,0.06))',
-          cursor: 'pointer',
-          transition: 'border-color 140ms ease, background 140ms ease, box-shadow 140ms ease',
-          minWidth: '0',
-        });
-      }
+      if (btn.style) O.assign(btn.style, { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '5px', padding: '7px 6px', borderRadius: '10px', border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.22))', background: 'var(--ag-cs-surface-2, rgba(148,163,184,0.06))', cursor: 'pointer', transition: 'border-color 140ms ease, background 140ms ease, box-shadow 140ms ease', minWidth: '0' });
       btn.addEventListener('pointerenter', () => {
         hoveredSlot = idx;
         if (isOpen && isReducedMotion()) drawStageFrame(nowMs(), true);
@@ -780,45 +601,18 @@
       ap(dockGrid, btn);
     });
 
-    // 构建底部 4 枚快捷预设胶囊（双宠经典 / 四宠同台 / 全员上场 / 全员休息）
-    const STAGE_PRESETS = [
-      ['crab', 'mascotStagePresetDual', 'Classic Dual'],
-      ['quad', 'mascotStagePresetQuad', 'All Four'],
-      ['quad-minis', 'optMascotQuadMinis', 'Quad + Crabs'],
-      ['off', 'mascotStagePresetOff', 'All Resting'],
-    ];
+    // 底部 4 枚快捷预设胶囊
+    const STAGE_PRESETS = [['crab', 'mascotStagePresetDual', 'Classic Dual'], ['quad', 'mascotStagePresetQuad', 'All Four'], ['quad-minis', 'optMascotQuadMinis', 'Quad + Crabs'], ['off', 'mascotStagePresetOff', 'All Resting']];
     for (const [val, i18nKey, fb] of STAGE_PRESETS) {
-      const pb = mk('button', BTN);
-      pb.type = 'button';
-      sa(pb, 'data-ag-stage-preset', val);
-      if (pb.style) {
-        O.assign(pb.style, {
-          padding: '4px 10px',
-          fontSize: '11px',
-          fontWeight: '600',
-          borderRadius: '999px',
-          border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.28))',
-          cursor: 'pointer',
-          flex: '1 1 auto',
-          textAlign: 'center',
-        });
-      }
-      pb.addEventListener('click', (ev) => {
-        ev?.stopPropagation?.();
-        const nextR = parseMascotSpec(val) || { c: 0, k: 0, d: 0, w: 0, minis: false };
-        applyRosterChange(nextR, ev);
-      });
-      presetBtns.push({ btn: pb, val, i18nKey, fb });
-      ap(presetRow, pb);
+      const pb = mk('button', BTN); pb.type = 'button'; sa(pb, 'data-ag-stage-preset', val);
+      if (pb.style) O.assign(pb.style, { padding: '4px 10px', fontSize: '11px', fontWeight: '600', borderRadius: '999px', border: '1px solid var(--ag-cs-border, rgba(148,163,184,0.28))', cursor: 'pointer', flex: '1 1 auto', textAlign: 'center' });
+      pb.addEventListener('click', (ev) => { ev?.stopPropagation?.(); applyRosterChange(parseMascotSpec(val) || { c: 0, k: 0, d: 0, w: 0, minis: false }, ev); });
+      presetBtns.push({ btn: pb, val, i18nKey, fb }); ap(presetRow, pb);
     }
 
-    // 同步舞台所有 DOM 文本、阵营名牌开关态与预设高亮
+    // 同步舞台文案与开关态
     const syncStageControls = () => {
-      const l = getLang();
-      const u = uiText(l) || {};
-      const r = readRoster();
-      const encoded = encodeMascotSpec(r);
-      const total = r.c + r.k + r.d + r.w;
+      const l = getLang(), u = uiText(l) || {}, r = readRoster(), encoded = encodeMascotSpec(r), total = r.c + r.k + r.d + r.w;
       sa(view, 'data-mascot-val', encoded);
       backBtn.textContent = `← ${u.mascotStageBackBtn || 'Back to Settings'}`;
       titleEl.textContent = u.mascotStageTitle || 'Mascot Casting Stage';
@@ -868,58 +662,51 @@
       }
     };
 
-    // Canvas 鼠标归一化坐标映射（WebGL2 3D 精确射线拾取 + 2.5D 区域拾取双兼容）
-    const pointerToNdc = (ev) => {
-      if (!ev || !isFn(canvas.getBoundingClientRect)) return null;
-      const rect = canvas.getBoundingClientRect();
-      if (!rect || !rect.width || !rect.height) return null;
-      const u = (ev.clientX - rect.left) / rect.width;
-      const v = (ev.clientY - rect.top) / rect.height;
-      if (u < 0 || u > 1 || v < 0 || v > 1) return null;
-      return { u, v, nx: u * 2 - 1, ny: 1 - v * 2 };
+    // Canvas 坐标映射（250ms 矩形缓存，避免 pointermove 强制回流）
+    let cRect = null, cRectAt = 0;
+    const clrRect = () => { cRect = null; cRectAt = 0; };
+    const getRect = () => {
+      if (!isFn(canvas.getBoundingClientRect)) return null;
+      const t = nowMs();
+      if (cRect && t - cRectAt < 250 && cRect.width > 0 && cRect.height > 0) return cRect;
+      const r = canvas.getBoundingClientRect();
+      if (!r || !r.width || !r.height) return null;
+      cRect = r; cRectAt = t; return r;
     };
-    const hitSlotFromEvent = (ev) => {
-      const pt = pointerToNdc(ev);
+    const pointerToNdc = (ev) => {
+      const rect = ev ? getRect() : null;
+      if (!rect) return null;
+      const u = (ev.clientX - rect.left) / rect.width, v = (ev.clientY - rect.top) / rect.height;
+      return u < 0 || u > 1 || v < 0 || v > 1 ? null : { u, v, nx: u * 2 - 1, ny: 1 - v * 2 };
+    };
+    const hitSlotFromEvent = (ev, prePt = null) => {
+      const pt = prePt || pointerToNdc(ev);
       if (!pt) return -1;
-      if (webglStage && isFn(webglStage.pickSlot)) {
-        const hit3d = webglStage.pickSlot(pt.nx, pt.ny);
-        if (hit3d >= 0) return hit3d;
-      }
-      if (pt.v < 0.08) return -1;
-      return Math.max(0, Math.min(4, Math.floor(pt.u * 5)));
+      if (webglStage && isFn(webglStage.pickSlot)) { const hit3d = webglStage.pickSlot(pt.nx, pt.ny); if (hit3d >= 0) return hit3d; }
+      return pt.v < 0.08 ? -1 : Math.max(0, Math.min(4, Math.floor(pt.u * 5)));
     };
     const onCanvasPointerMove = (ev) => {
       if (!isOpen) return;
       const pt = pointerToNdc(ev);
-      if (pt) {
-        ptrNormX = pt.nx;
-        ptrNormY = pt.ny;
-        ptrInside = true;
-        webglStage?.setPointer?.(pt.nx, pt.ny, true);
-      }
-      const hit = hitSlotFromEvent(ev);
-      if (hit !== hoveredSlot) {
-        hoveredSlot = hit;
-        if (isReducedMotion()) drawStageFrame(nowMs(), true);
-      }
+      if (pt) { ptrNormX = pt.nx; ptrNormY = pt.ny; ptrInside = true; webglStage?.setPointer?.(pt.nx, pt.ny, true); }
+      const hit = pt ? hitSlotFromEvent(ev, pt) : -1;
+      if (hit !== hoveredSlot) { hoveredSlot = hit; if (isReducedMotion()) drawStageFrame(nowMs(), true); }
     };
     const onCanvasPointerLeave = () => {
-      hoveredSlot = -1;
-      ptrInside = false;
-      ptrNormX = 0;
-      ptrNormY = 0;
+      hoveredSlot = -1; ptrInside = false; ptrNormX = ptrNormY = 0;
       webglStage?.setPointer?.(0, 0, false);
       if (isOpen && isReducedMotion()) drawStageFrame(nowMs(), true);
     };
     const onCanvasClick = (ev) => {
       ev?.stopPropagation?.();
       if (!isOpen) return;
+      clrRect();
       const hit = hitSlotFromEvent(ev);
       if (hit >= 0) toggleStageSlot(hit, ev);
     };
     const bindCanvasEvents = (cv) => {
-      cv.addEventListener('pointermove', onCanvasPointerMove);
-      cv.addEventListener('pointerleave', onCanvasPointerLeave);
+      cv.addEventListener('pointermove', onCanvasPointerMove, { passive: true });
+      cv.addEventListener('pointerleave', onCanvasPointerLeave, { passive: true });
       cv.addEventListener('click', onCanvasClick);
     };
     const unbindCanvasEvents = (cv) => {
@@ -930,6 +717,7 @@
     bindCanvasEvents(canvas);
 
     const swapToFreshCanvas = () => {
+      clrRect();
       unbindCanvasEvents(canvas);
       const nextCv = createStageCanvas();
       if (canvas.parentNode) {
@@ -946,420 +734,157 @@
 
     const handleWebglFallback = () => {
       webglBlocked = true;
-      if (webglStage) {
-        try { webglStage.dispose(); } catch {}
-        webglStage = null;
-      }
-      renderBackend = 'canvas2d';
-      swapToFreshCanvas();
+      if (webglStage) { try { webglStage.dispose(); } catch {} webglStage = null; }
+      renderBackend = 'canvas2d'; swapToFreshCanvas();
       if (isOpen && !doc.hidden) drawStageFrame(nowMs(), true);
     };
-
     const ensureWebglStage = () => {
       if (webglStage || webglBlocked || disposed) return webglStage;
       const glEngine = G.__agOctopathStageWebGL || win?.__agOctopathStageWebGL;
       if (!glEngine || !isFn(glEngine.createStage)) return null;
       try {
-        const inst = glEngine.createStage({
-          canvas,
-          doc,
-          onContextLost: handleWebglFallback,
-          onAtlasReady: () => { if (isOpen && !doc.hidden) drawStageFrame(nowMs(), true); },
-        });
-        if (inst) {
-          webglStage = inst;
-          renderBackend = 'webgl2';
-          webglStage.setPointer(ptrNormX, ptrNormY, ptrInside);
-          return webglStage;
-        }
+        const inst = glEngine.createStage({ canvas, doc, onContextLost: handleWebglFallback, onAtlasReady: () => { if (isOpen && !doc.hidden) drawStageFrame(nowMs(), true); } });
+        if (inst) { webglStage = inst; renderBackend = 'webgl2'; webglStage.setPointer(ptrNormX, ptrNormY, ptrInside); return webglStage; }
       } catch {}
-      renderBackend = 'canvas2d';
-      return null;
+      renderBackend = 'canvas2d'; return null;
     };
-
-    // ── HD-2D 像素剧场单帧渲染管线（优先 WebGL2 3D 视差引擎，自动无损降级 2.5D Canvas）──
     const ensureCanvasBacking = () => {
-      const dpr = Math.min((win?.devicePixelRatio) || 1, 1.5);
-      const tw = Math.round(STAGE_W * dpr);
-      const th = Math.round(STAGE_H * dpr);
-      if (canvas.width !== tw || canvas.height !== th) {
-        canvas.width = tw;
-        canvas.height = th;
-      }
+      const dpr = Math.min((win?.devicePixelRatio) || 1, 1.5), tw = Math.round(STAGE_W * dpr), th = Math.round(STAGE_H * dpr);
+      if (canvas.width !== tw || canvas.height !== th) { canvas.width = tw; canvas.height = th; }
       return dpr;
     };
-
     const drawStageFrame = (now, force = false) => {
-      if (!isOpen || disposed || doc.hidden || view.isConnected === false) {
-        reclaimStageVram();
-        return;
-      }
+      if (!isOpen || disposed || doc.hidden || view.isConnected === false) { reclaimStageVram(); return; }
       if (!force && now - lastDrawAt < FRAME_GAP_MS) return;
       const dt = lastStepAt ? Math.min(80, Math.max(8, now - lastStepAt)) : 33;
-      lastStepAt = now;
-      lastDrawAt = now;
-      frameCount += 1;
-      tickIdx = Math.floor(now / 150);
-
-      const light = Boolean(isLightThemeNow());
-      const reduced = isReducedMotion();
-      const r = readRoster();
-      const art = resolveMascotArt();
+      lastStepAt = now; lastDrawAt = now; frameCount += 1; tickIdx = Math.floor(now / 150);
+      const light = Boolean(isLightThemeNow()), reduced = isReducedMotion(), r = readRoster(), art = resolveMascotArt();
       lastArtSource = art?.source || 'unknown';
-
-      // 1. 统一推进 5 槽位聚光灯插值、欢呼/告别/涟漪与姿态状态
-      const smoothK = Math.min(1, dt / 110);
-      const slotInfos = [];
+      const smoothK = Math.min(1, dt / 110), slotInfos = [];
       for (let i = 0; i < STAGE_SLOTS.length; i++) {
-        const sl = STAGE_SLOTS[i];
-        const st = slotStates[i];
-        const cnt = slotCountOf(r, sl.key);
-        const isHov = hoveredSlot === i;
-        const targetLight = cnt > 0 ? 1 : isHov ? 0.45 : 0;
+        const sl = STAGE_SLOTS[i], st = slotStates[i], cnt = slotCountOf(r, sl.key), isHov = hoveredSlot === i, targetLight = cnt > 0 ? 1 : isHov ? 0.45 : 0;
         st.light += (targetLight - st.light) * (reduced ? 1 : smoothK);
         if (Math.abs(targetLight - st.light) < 0.01) st.light = targetLight;
-
-        const cheering = st.cheerUntil > now;
-        const farewell = !cheering && st.farewellUntil > now;
+        const cheering = st.cheerUntil > now, farewell = !cheering && st.farewellUntil > now;
         const cheerProg = cheering ? Math.max(0, Math.min(1, (now - st.cheerStart) / 1150)) : 0;
         const rippleProg = st.rippleStart && now - st.rippleStart < 780 ? (now - st.rippleStart) / 780 : 0;
-        let pose = 'idle';
-        let jumpPx = 0;
-        let jumpWorld = 0;
-        let sym = null;
+        let pose = 'idle', jumpPx = 0, jumpWorld = 0, sym = null;
         if (cheering) {
-          pose = sl.cheerPose;
-          sym = sl.cheerSym;
+          pose = sl.cheerPose; sym = sl.cheerSym;
           const arc = Math.abs(Math.sin(cheerProg * Math.PI * 2));
-          jumpPx = -Math.round(arc * 16);
-          jumpWorld = arc * 0.36;
-        } else if (farewell) {
-          pose = 'wave';
-        } else if (cnt === 0) {
-          pose = isHov ? 'tilt' : 'sleep';
-          if (pose === 'sleep') sym = (tickIdx + i) % 6 < 3 ? 'z1' : 'z2';
-        } else {
-          pose = isHov ? 'tilt' : 'idle';
-        }
-        const breath = pose === 'idle' && (tickIdx + i * 3) % 14 === 0;
-        const blink = pose === 'idle' && (tickIdx + i * 5) % 22 === 0;
-        slotInfos.push({
-          sl, st, cnt, isHov, light: st.light,
-          cheering, farewell, cheerProg, rippleProg,
-          kind: sl.kind, pose, sym, jumpPx, jumpWorld, breath, blink,
-          animTick: tickIdx + i,
-          clipTick: cheering ? Math.floor((now - st.cheerStart) / 120) : tickIdx + i,
-        });
+          jumpPx = -Math.round(arc * 16); jumpWorld = arc * 0.36;
+        } else if (farewell) pose = 'wave';
+        else if (cnt === 0) { pose = isHov ? 'tilt' : 'sleep'; if (pose === 'sleep') sym = (tickIdx + i) % 6 < 3 ? 'z1' : 'z2'; }
+        else pose = isHov ? 'tilt' : 'idle';
+        slotInfos.push({ sl, st, cnt, isHov, light: st.light, cheering, farewell, cheerProg, rippleProg, kind: sl.kind, pose, sym, jumpPx, jumpWorld, breath: pose === 'idle' && (tickIdx + i * 3) % 14 === 0, blink: pose === 'idle' && (tickIdx + i * 5) % 22 === 0, animTick: tickIdx + i, clipTick: cheering ? Math.floor((now - st.cheerStart) / 120) : tickIdx + i });
       }
-
-      // 2. 优先走 WebGL2 HD-2D 3D 视差像素舞台引擎
       const glInst = ensureWebglStage();
       if (glInst && !glInst.isContextLost()) {
-        const ok = glInst.render(now, { dt, light, reducedMotion: reduced, art, tickIdx, slotInfos });
-        if (ok) {
-          renderBackend = 'webgl2';
-          return;
-        }
-        handleWebglFallback();
-        return;
+        if (glInst.render(now, { dt, light, reducedMotion: reduced, art, tickIdx, slotInfos })) { renderBackend = 'webgl2'; return; }
+        handleWebglFallback(); return;
       }
-
-      // 3. 优雅降级：16:9 多层视差 2.5D 星夜酒馆 Canvas 引擎（兼容无 WebGL2 / Mock 测试环境）
       renderBackend = 'canvas2d';
-      const dpr = ensureCanvasBacking();
-      const ctx = canvas.getContext?.('2d');
+      const dpr = ensureCanvasBacking(), ctx = canvas.getContext?.('2d');
       if (!ctx) return;
-
-      const hasGrad = isFn(ctx.createLinearGradient);
-      const hasRad = isFn(ctx.createRadialGradient);
-      const hasPoly = isFn(ctx.moveTo) && isFn(ctx.lineTo) && isFn(ctx.fill);
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.imageSmoothingEnabled = false;
-      ctx.clearRect(0, 0, STAGE_W, STAGE_H);
-
+      const hasGrad = isFn(ctx.createLinearGradient), hasRad = isFn(ctx.createRadialGradient), hasPoly = isFn(ctx.moveTo) && isFn(ctx.lineTo) && isFn(ctx.fill);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, STAGE_W, STAGE_H);
       const parX = reduced || !ptrInside ? 0 : Math.round(ptrNormX * 8);
-
-      // 3a) HD-2D 黑曜石星夜酒馆后墙（拱窗星月 + 书架 + 壁炉微光）
       if (hasGrad) {
         const bg = ctx.createLinearGradient(0, 0, 0, 248);
-        if (light) {
-          bg.addColorStop(0, '#efe7d6');
-          bg.addColorStop(0.55, '#f6efe2');
-          bg.addColorStop(1, '#e6d8be');
-        } else {
-          bg.addColorStop(0, '#080b14');
-          bg.addColorStop(0.55, '#121829');
-          bg.addColorStop(1, '#1d2438');
-        }
+        bg.addColorStop(0, light ? '#efe7d6' : '#080b14'); bg.addColorStop(0.55, light ? '#f6efe2' : '#121829'); bg.addColorStop(1, light ? '#e6d8be' : '#1d2438');
         ctx.fillStyle = bg;
-      } else {
-        ctx.fillStyle = light ? '#f2eadc' : '#121726';
-      }
+      } else ctx.fillStyle = light ? '#f2eadc' : '#121726';
       ctx.fillRect(0, 0, STAGE_W, 248);
-
-      // 石砖纹理 + 哥特拱窗星月
       ctx.fillStyle = light ? 'rgba(138,108,72,0.06)' : 'rgba(255,255,255,0.025)';
       for (let y = 32; y < 238; y += 20) ctx.fillRect(0, y, STAGE_W, 1);
       for (const wx of [146, 494]) {
         const x0 = wx + Math.round(parX * 0.35);
-        ctx.fillStyle = light ? '#cbb899' : '#252d44';
-        ctx.fillRect(x0 - 38, 34, 76, 134);
-        ctx.fillStyle = light ? '#b8d1eb' : '#102454';
-        ctx.fillRect(x0 - 32, 42, 64, 120);
-        ctx.fillStyle = light ? '#fff8dc' : '#dceeff';
-        ctx.fillRect(x0 - 12, 60, 10, 10);
-        ctx.fillRect(x0 + 12, 82, 3, 3);
-        ctx.fillRect(x0 - 16, 108, 3, 3);
+        ctx.fillStyle = light ? '#cbb899' : '#252d44'; ctx.fillRect(x0 - 38, 34, 76, 134);
+        ctx.fillStyle = light ? '#b8d1eb' : '#102454'; ctx.fillRect(x0 - 32, 42, 64, 120);
+        ctx.fillStyle = light ? '#fff8dc' : '#dceeff'; ctx.fillRect(x0 - 12, 60, 10, 10); ctx.fillRect(x0 + 12, 82, 3, 3); ctx.fillRect(x0 - 16, 108, 3, 3);
       }
-
-      // 居中暖光壁炉
       const hx = 320 + Math.round(parX * 0.5);
-      ctx.fillStyle = light ? '#a58d70' : '#2e3246';
-      ctx.fillRect(hx - 40, 152, 80, 96);
-      ctx.fillStyle = '#181116';
-      ctx.fillRect(hx - 26, 174, 52, 72);
-      ctx.fillStyle = '#e85d22';
-      ctx.fillRect(hx - 18, 212, 36, 30);
-      ctx.fillStyle = '#ffbc42';
-      ctx.fillRect(hx - 10, 200 + (tickIdx % 2) * 3, 20, 34);
-
-      // 散景暖光点
+      ctx.fillStyle = light ? '#a58d70' : '#2e3246'; ctx.fillRect(hx - 40, 152, 80, 96);
+      ctx.fillStyle = '#181116'; ctx.fillRect(hx - 26, 174, 52, 72);
+      ctx.fillStyle = '#e85d22'; ctx.fillRect(hx - 18, 212, 36, 30);
+      ctx.fillStyle = '#ffbc42'; ctx.fillRect(hx - 10, 200 + (tickIdx % 2) * 3, 20, 34);
       const bokeh = [[52, 72, 16], [164, 54, 12], [274, 82, 18], [392, 60, 14], [510, 74, 16], [596, 56, 12]];
       for (let i = 0; i < bokeh.length; i++) {
-        const [bx, by, br] = bokeh[i];
-        const drift = Math.sin(now / 2600 + i * 1.4) * 4;
+        const [bx, by, br] = bokeh[i], drift = Math.sin(now / 2600 + i * 1.4) * 4;
         if (hasRad) {
           const g = ctx.createRadialGradient(bx + parX * 0.5, by + drift, 1, bx + parX * 0.5, by + drift, br);
-          g.addColorStop(0, light ? 'rgba(245,180,92,0.18)' : 'rgba(251,191,36,0.14)');
-          g.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = g;
-          ctx.fillRect(bx + parX * 0.5 - br, by + drift - br, br * 2, br * 2);
+          g.addColorStop(0, light ? 'rgba(245,180,92,0.18)' : 'rgba(251,191,36,0.14)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g; ctx.fillRect(bx + parX * 0.5 - br, by + drift - br, br * 2, br * 2);
         }
       }
-
-      // 顶部木石横梁
-      ctx.fillStyle = light ? '#8c6d4f' : '#0f1320';
-      ctx.fillRect(0, 0, STAGE_W, 14);
-      ctx.fillStyle = light ? '#b08e68' : '#232c44';
-      ctx.fillRect(0, 14, STAGE_W, 3);
-
-      // 3b) 透视拼花木石舞台地板 + 阶梯台沿厚度
+      ctx.fillStyle = light ? '#8c6d4f' : '#0f1320'; ctx.fillRect(0, 0, STAGE_W, 14);
+      ctx.fillStyle = light ? '#b08e68' : '#232c44'; ctx.fillRect(0, 14, STAGE_W, 3);
       if (hasGrad) {
         const fl = ctx.createLinearGradient(0, 244, 0, 330);
-        if (light) {
-          fl.addColorStop(0, '#d8c5a5');
-          fl.addColorStop(1, '#c4ad89');
-        } else {
-          fl.addColorStop(0, '#2a2029');
-          fl.addColorStop(1, '#18141f');
-        }
+        fl.addColorStop(0, light ? '#d8c5a5' : '#2a2029'); fl.addColorStop(1, light ? '#c4ad89' : '#18141f');
         ctx.fillStyle = fl;
-      } else {
-        ctx.fillStyle = light ? '#d2be9c' : '#1b1822';
-      }
+      } else ctx.fillStyle = light ? '#d2be9c' : '#1b1822';
       ctx.fillRect(0, 244, STAGE_W, 86);
-
-      ctx.fillStyle = light ? 'rgba(92,66,38,0.18)' : 'rgba(255,255,255,0.06)';
-      ctx.fillRect(0, 244, STAGE_W, 2);
+      ctx.fillStyle = light ? 'rgba(92,66,38,0.18)' : 'rgba(255,255,255,0.06)'; ctx.fillRect(0, 244, STAGE_W, 2);
       for (const py of [266, 288, 310]) ctx.fillRect(0, py, STAGE_W, 1);
       if (hasPoly && isFn(ctx.stroke)) {
-        ctx.save();
-        ctx.strokeStyle = light ? 'rgba(92,66,38,0.14)' : 'rgba(255,255,255,0.045)';
-        ctx.lineWidth = 1;
+        ctx.save(); ctx.strokeStyle = light ? 'rgba(92,66,38,0.14)' : 'rgba(255,255,255,0.045)'; ctx.lineWidth = 1;
         for (let i = 0; i <= 10; i++) {
-          const topX = 32 + i * 57.6;
-          const botX = (topX - STAGE_W / 2) * 1.26 + STAGE_W / 2;
-          ctx.beginPath();
-          ctx.moveTo(Math.round(topX), 245);
-          ctx.lineTo(Math.round(botX), 328);
-          ctx.stroke();
+          const topX = 32 + i * 57.6, botX = (topX - STAGE_W / 2) * 1.26 + STAGE_W / 2;
+          ctx.beginPath(); ctx.moveTo(Math.round(topX), 245); ctx.lineTo(Math.round(botX), 328); ctx.stroke();
         }
         ctx.restore();
       }
-
-      // 立体舞台前缘与台阶深影
-      ctx.fillStyle = light ? '#b59971' : '#322b3e';
-      ctx.fillRect(0, 328, STAGE_W, 4);
-      ctx.fillStyle = light ? '#8d704c' : '#120f18';
-      ctx.fillRect(0, 332, STAGE_W, 16);
-      ctx.fillStyle = light ? 'rgba(72,52,32,0.22)' : 'rgba(0,0,0,0.55)';
-      ctx.fillRect(0, 348, STAGE_W, 12);
-
-      // 第 5 站位（右侧抬高苔藓迷你蟹专属双层石台）
-      const mPlatX = 502;
-      const mPlatW = 126;
-      const mPlatY = 232;
-      ctx.fillStyle = light ? 'rgba(78,56,34,0.18)' : 'rgba(0,0,0,0.46)';
-      ctx.fillRect(mPlatX - 6, mPlatY + 12, mPlatW + 10, 68);
-      ctx.fillStyle = light ? '#e2d0b2' : '#312b3d';
-      ctx.fillRect(mPlatX, mPlatY, mPlatW, 66);
-      ctx.fillStyle = light ? '#79a878' : '#3a7d5c';
-      ctx.fillRect(mPlatX, mPlatY, mPlatW, 4);
-      ctx.fillStyle = light ? '#9d7f57' : '#181421';
-      ctx.fillRect(mPlatX, mPlatY + 66, mPlatW, 10);
-      ctx.fillStyle = light ? '#cfb791' : '#2a2436';
-      ctx.fillRect(mPlatX - 12, mPlatY + 26, 12, 44);
-      ctx.fillStyle = light ? '#9d7f57' : '#181421';
-      ctx.fillRect(mPlatX - 12, mPlatY + 70, 12, 6);
-
-      // 3c) 逐站位绘制地板光环/涟漪、单只主角像素精灵与体积聚光灯（零分身！）
+      ctx.fillStyle = light ? '#b59971' : '#322b3e'; ctx.fillRect(0, 328, STAGE_W, 4);
+      ctx.fillStyle = light ? '#8d704c' : '#120f18'; ctx.fillRect(0, 332, STAGE_W, 16);
+      ctx.fillStyle = light ? 'rgba(72,52,32,0.22)' : 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 348, STAGE_W, 12);
+      const mPlatX = 502, mPlatW = 126, mPlatY = 232;
+      ctx.fillStyle = light ? 'rgba(78,56,34,0.18)' : 'rgba(0,0,0,0.46)'; ctx.fillRect(mPlatX - 6, mPlatY + 12, mPlatW + 10, 68);
+      ctx.fillStyle = light ? '#e2d0b2' : '#312b3d'; ctx.fillRect(mPlatX, mPlatY, mPlatW, 66);
+      ctx.fillStyle = light ? '#79a878' : '#3a7d5c'; ctx.fillRect(mPlatX, mPlatY, mPlatW, 4);
+      ctx.fillStyle = light ? '#9d7f57' : '#181421'; ctx.fillRect(mPlatX, mPlatY + 66, mPlatW, 10);
+      ctx.fillStyle = light ? '#cfb791' : '#2a2436'; ctx.fillRect(mPlatX - 12, mPlatY + 26, 12, 44);
+      ctx.fillStyle = light ? '#9d7f57' : '#181421'; ctx.fillRect(mPlatX - 12, mPlatY + 70, 12, 6);
       for (let i = 0; i < slotInfos.length; i++) {
-        const info = slotInfos[i];
-        const { sl, st, cnt, isHov, cheering, farewell, pose, sym, jumpPx, breath, blink, clipTick } = info;
-        const floorY = sl.key === 'm' ? 276 : 292;
-
-        // 顶梁聚光灯罩
-        ctx.fillStyle = light ? '#5e4934' : '#283148';
-        ctx.fillRect(sl.cx - 10, 14, 20, 6);
-        ctx.fillStyle = st.light > 0.05 ? `rgba(${sl.rayB}, ${0.35 + st.light * 0.65})` : (light ? '#9c8a74' : '#1b2030');
-        ctx.fillRect(sl.cx - 7, 20, 14, 4);
-
-        // 地板柔边投影 + 阵营光环
-        if (hasRad) {
-          const sh = ctx.createRadialGradient(sl.cx, floorY + 2, 5, sl.cx, floorY + 2, 44);
-          sh.addColorStop(0, light ? 'rgba(72,52,32,0.22)' : 'rgba(0,0,0,0.52)');
-          sh.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = sh;
-          ctx.fillRect(sl.cx - 46, floorY - 14, 92, 34);
-        }
-        if (st.light > 0.03 && hasRad) {
-          const glowR = 36 + st.light * 20;
-          const gl = ctx.createRadialGradient(sl.cx, floorY + 1, 2, sl.cx, floorY + 1, glowR);
-          const aBase = light ? 0.28 : 0.44;
-          gl.addColorStop(0, `rgba(${sl.rayB}, ${(aBase * st.light).toFixed(3)})`);
-          gl.addColorStop(0.55, `rgba(${sl.rayA}, ${(aBase * 0.48 * st.light).toFixed(3)})`);
-          gl.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.save();
-          ctx.translate(sl.cx, floorY + 1);
-          ctx.scale(1, 0.38);
-          ctx.fillStyle = gl;
-          ctx.fillRect(-glowR, -glowR, glowR * 2, glowR * 2);
-          ctx.restore();
-        }
-
-        // 激活瞬间地板扩散双光环涟漪
+        const info = slotInfos[i], { sl, st, cnt, isHov, cheering, farewell, pose, sym, jumpPx, breath, blink, clipTick } = info, floorY = sl.key === 'm' ? 276 : 292;
+        ctx.fillStyle = light ? '#5e4934' : '#283148'; ctx.fillRect(sl.cx - 10, 14, 20, 6);
+        ctx.fillStyle = st.light > 0.05 ? `rgba(${sl.rayB}, ${0.35 + st.light * 0.65})` : (light ? '#9c8a74' : '#1b2030'); ctx.fillRect(sl.cx - 7, 20, 14, 4);
+        if (hasRad) { const sh = ctx.createRadialGradient(sl.cx, floorY + 2, 5, sl.cx, floorY + 2, 44); sh.addColorStop(0, light ? 'rgba(72,52,32,0.22)' : 'rgba(0,0,0,0.52)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = sh; ctx.fillRect(sl.cx - 46, floorY - 14, 92, 34); }
+        if (st.light > 0.03 && hasRad) { const glowR = 36 + st.light * 20, gl = ctx.createRadialGradient(sl.cx, floorY + 1, 2, sl.cx, floorY + 1, glowR), aBase = light ? 0.28 : 0.44; gl.addColorStop(0, `rgba(${sl.rayB}, ${(aBase * st.light).toFixed(3)})`); gl.addColorStop(0.55, `rgba(${sl.rayA}, ${(aBase * 0.48 * st.light).toFixed(3)})`); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.save(); ctx.translate(sl.cx, floorY + 1); ctx.scale(1, 0.38); ctx.fillStyle = gl; ctx.fillRect(-glowR, -glowR, glowR * 2, glowR * 2); ctx.restore(); }
         if (info.rippleProg > 0 && info.rippleProg < 1 && isFn(ctx.ellipse) && isFn(ctx.stroke)) {
-          const rp = info.rippleProg;
-          ctx.save();
-          ctx.strokeStyle = `rgba(${sl.rayB}, ${((1 - rp) * 0.78).toFixed(3)})`;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(sl.cx, floorY + 1, 18 + rp * 42, 6 + rp * 15, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          if (rp > 0.16) {
-            const rp2 = (rp - 0.16) / 0.84;
-            ctx.strokeStyle = `rgba(${sl.rayA}, ${((1 - rp2) * 0.45).toFixed(3)})`;
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.ellipse(sl.cx, floorY + 1, 12 + rp2 * 32, 5 + rp2 * 11, 0, 0, Math.PI * 2);
-            ctx.stroke();
-          }
+          const rp = info.rippleProg; ctx.save(); ctx.strokeStyle = `rgba(${sl.rayB}, ${((1 - rp) * 0.78).toFixed(3)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(sl.cx, floorY + 1, 18 + rp * 42, 6 + rp * 15, 0, 0, Math.PI * 2); ctx.stroke();
+          if (rp > 0.16) { const rp2 = (rp - 0.16) / 0.84; ctx.strokeStyle = `rgba(${sl.rayA}, ${((1 - rp2) * 0.45).toFixed(3)})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(sl.cx, floorY + 1, 12 + rp2 * 32, 5 + rp2 * 11, 0, 0, Math.PI * 2); ctx.stroke(); }
           ctx.restore();
         }
-
         const shadeAlpha = cnt === 0 && !isHov && !farewell ? (light ? 0.56 : 0.46) : 1;
-        ctx.save();
-        if (shadeAlpha < 1) ctx.globalAlpha = shadeAlpha;
-
+        ctx.save(); if (shadeAlpha < 1) ctx.globalAlpha = shadeAlpha;
         if (sl.key !== 'm') {
-          // 单只高清主角 (PX = 4)，无多只分身
-          const mainPx = 4;
-          const oxGrid = Math.round(sl.cx / mainPx) - 8;
-          const oyGrid = Math.round((floorY + jumpPx) / mainPx) - 10;
-          art.drawMainActor(ctx, sl.kind, pose, tickIdx + i, oxGrid, oyGrid, mainPx, {
-            clipTick,
-            sym,
-            breath,
-            blink,
-            noShadow: true,
-          });
+          art.drawMainActor(ctx, sl.kind, pose, tickIdx + i, Math.round(sl.cx / 4) - 8, Math.round((floorY + jumpPx) / 4) - 10, 4, { clipTick, sym, breath, blink, noShadow: true });
         } else {
-          // 站位 5：3 只迷你小蟹立于苔藓石台（pxSize = 2.5 -> 整格 2）
-          const mPx = 2;
-          const crabDefs = [
-            { id: 'cowboy', dx: -26, dy: 0, phase: 0 },
-            { id: 'shades', dx: 26, dy: 0, phase: 1 },
-            { id: 'wizard', dx: 0, dy: cnt > 0 ? -16 : 2, phase: 2 },
-          ];
-          for (const cd of crabDefs) {
-            const cJump = cheering
-              ? -Math.round(Math.abs(Math.sin((info.cheerProg + cd.phase * 0.18) * Math.PI * 2)) * 12)
-              : cnt > 0 && !reduced
-                ? -Math.round(Math.max(0, Math.sin(now / 420 + cd.phase * 1.6)) * 3)
-                : 0;
-            const gx = Math.round((sl.cx + cd.dx) / mPx) - 8;
-            const gy = Math.round((floorY + cd.dy + cJump) / mPx) - 8;
-            art.drawMiniCrab(ctx, cd.id, cheering || isHov ? 'trick' : 'idle', gx, gy, mPx);
+          for (const cd of [{ id: 'cowboy', dx: -26, dy: 0, phase: 0 }, { id: 'shades', dx: 26, dy: 0, phase: 1 }, { id: 'wizard', dx: 0, dy: cnt > 0 ? -16 : 2, phase: 2 }]) {
+            const cJump = cheering ? -Math.round(Math.abs(Math.sin((info.cheerProg + cd.phase * 0.18) * Math.PI * 2)) * 12) : cnt > 0 && !reduced ? -Math.round(Math.max(0, Math.sin(now / 420 + cd.phase * 1.6)) * 3) : 0;
+            art.drawMiniCrab(ctx, cd.id, cheering || isHov ? 'trick' : 'idle', Math.round((sl.cx + cd.dx) / 2) - 8, Math.round((floorY + cd.dy + cJump) / 2) - 8, 2);
           }
-          if (cnt === 0 && !isHov && !farewell) {
-            ctx.fillStyle = light ? '#6d6258' : '#a8a194';
-            const zy = floorY - 38 - ((tickIdx % 4) < 2 ? 0 : 2);
-            ctx.fillRect(sl.cx + 14, zy, 6, 2);
-            ctx.fillRect(sl.cx + 16, zy + 2, 2, 2);
-            ctx.fillRect(sl.cx + 14, zy + 4, 6, 2);
-          }
+          if (cnt === 0 && !isHov && !farewell) { ctx.fillStyle = light ? '#6d6258' : '#a8a194'; const zy = floorY - 38 - ((tickIdx % 4) < 2 ? 0 : 2); ctx.fillRect(sl.cx + 14, zy, 6, 2); ctx.fillRect(sl.cx + 16, zy + 2, 2, 2); ctx.fillRect(sl.cx + 14, zy + 4, 6, 2); }
         }
         ctx.restore();
-
-        // 体积感丁达尔聚光灯 + 上升星尘
         if (st.light > 0.03 && hasPoly) {
-          ctx.save();
-          if (!light) ctx.globalCompositeOperation = 'lighter';
-          const coneTopW = 12;
-          const coneBotW = 58;
-          if (hasGrad) {
-            const rayG = ctx.createLinearGradient(sl.cx, 22, sl.cx, floorY + 10);
-            const topA = (light ? 0.24 : 0.36) * st.light;
-            const midA = (light ? 0.11 : 0.17) * st.light;
-            rayG.addColorStop(0, `rgba(${sl.rayB}, ${topA.toFixed(3)})`);
-            rayG.addColorStop(0.55, `rgba(${sl.rayA}, ${midA.toFixed(3)})`);
-            rayG.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = rayG;
-          } else {
-            ctx.fillStyle = `rgba(${sl.rayA}, ${(0.15 * st.light).toFixed(3)})`;
-          }
-          ctx.beginPath();
-          ctx.moveTo(sl.cx - coneTopW, 22);
-          ctx.lineTo(sl.cx + coneTopW, 22);
-          ctx.lineTo(sl.cx + coneBotW, floorY + 10);
-          ctx.lineTo(sl.cx - coneBotW, floorY + 10);
-          ctx.closePath();
-          ctx.fill();
-
-          if (hasGrad) {
-            const coreG = ctx.createLinearGradient(sl.cx, 22, sl.cx, floorY);
-            coreG.addColorStop(0, `rgba(${sl.rayB}, ${((light ? 0.18 : 0.28) * st.light).toFixed(3)})`);
-            coreG.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = coreG;
-            ctx.beginPath();
-            ctx.moveTo(sl.cx - 5, 22);
-            ctx.lineTo(sl.cx + 5, 22);
-            ctx.lineTo(sl.cx + 28, floorY + 2);
-            ctx.lineTo(sl.cx - 28, floorY + 2);
-            ctx.closePath();
-            ctx.fill();
-          }
-
+          ctx.save(); if (!light) ctx.globalCompositeOperation = 'lighter';
+          if (hasGrad) { const rayG = ctx.createLinearGradient(sl.cx, 22, sl.cx, floorY + 10); rayG.addColorStop(0, `rgba(${sl.rayB}, ${((light ? 0.24 : 0.36) * st.light).toFixed(3)})`); rayG.addColorStop(0.55, `rgba(${sl.rayA}, ${((light ? 0.11 : 0.17) * st.light).toFixed(3)})`); rayG.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = rayG; }
+          else ctx.fillStyle = `rgba(${sl.rayA}, ${(0.15 * st.light).toFixed(3)})`;
+          ctx.beginPath(); ctx.moveTo(sl.cx - 12, 22); ctx.lineTo(sl.cx + 12, 22); ctx.lineTo(sl.cx + 58, floorY + 10); ctx.lineTo(sl.cx - 58, floorY + 10); ctx.closePath(); ctx.fill();
+          if (hasGrad) { const coreG = ctx.createLinearGradient(sl.cx, 22, sl.cx, floorY); coreG.addColorStop(0, `rgba(${sl.rayB}, ${((light ? 0.18 : 0.28) * st.light).toFixed(3)})`); coreG.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = coreG; ctx.beginPath(); ctx.moveTo(sl.cx - 5, 22); ctx.lineTo(sl.cx + 5, 22); ctx.lineTo(sl.cx + 28, floorY + 2); ctx.lineTo(sl.cx - 28, floorY + 2); ctx.closePath(); ctx.fill(); }
           for (const mt of st.motes) {
             if (!reduced) mt.y -= mt.spd * (dt / 16);
             if (mt.y < 0) mt.y = 210;
-            const prog = mt.y / 210;
-            const mx = Math.round(sl.cx + mt.x * (0.28 + prog * 0.72) + Math.sin(now / 900 + mt.ph) * 4);
-            const my = Math.round(32 + mt.y);
-            const tw = 0.45 + 0.55 * Math.sin(now / 450 + mt.ph);
-            ctx.fillStyle = `rgba(${sl.rayB}, ${(tw * st.light * (light ? 0.65 : 0.84)).toFixed(3)})`;
-            ctx.fillRect(mx, my, 2, 2);
+            ctx.fillStyle = `rgba(${sl.rayB}, ${((0.45 + 0.55 * Math.sin(now / 450 + mt.ph)) * st.light * (light ? 0.65 : 0.84)).toFixed(3)})`;
+            ctx.fillRect(Math.round(sl.cx + mt.x * (0.28 + (mt.y / 210) * 0.72) + Math.sin(now / 900 + mt.ph) * 4), Math.round(32 + mt.y), 2, 2);
           }
-
           for (let bi = st.burst.length - 1; bi >= 0; bi--) {
-            const b = st.burst[bi];
-            b.t += dt / 750;
+            const b = st.burst[bi]; b.t += dt / 750;
             if (b.t >= 1) { st.burst.splice(bi, 1); continue; }
-            const bx = Math.round(sl.cx + b.dx * (0.7 + b.t * 1.2));
-            const by = Math.round(floorY - 24 - b.t * 62 * b.vy);
             ctx.fillStyle = `rgba(${sl.rayB}, ${((1 - b.t) * 0.92).toFixed(3)})`;
-            ctx.fillRect(bx, by, 2, 2);
+            ctx.fillRect(Math.round(sl.cx + b.dx * (0.7 + b.t * 1.2)), Math.round(floorY - 24 - b.t * 62 * b.vy), 2, 2);
           }
           ctx.restore();
         }
@@ -1429,71 +954,65 @@
       }
     };
 
-    let detachMo = null;
+    let detachMos = [];
     const stopDetachObserver = () => {
-      if (!detachMo) return;
-      try { detachMo.disconnect(); } catch {}
-      detachMo = null;
+      if (!detachMos.length) return;
+      const list = detachMos; detachMos = [];
+      for (let i = 0; i < list.length; i++) try { list[i].disconnect(); } catch {}
     };
     const startDetachObserver = () => {
       stopDetachObserver();
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
-      const watchRoot = doc.body || sec.closest?.('[role="dialog"]')?.parentNode || sec.parentNode;
-      if (!MO || !watchRoot) return;
-      try {
-        detachMo = new MO(() => {
-          if (isOpen && view.isConnected === false) closeStage();
-        });
-        detachMo.observe(watchRoot, { childList: true, subtree: true });
-      } catch {
-        detachMo = null;
+      if (!MO) return;
+      const targets = new Set();
+      for (let cur = view.parentNode || sec.parentNode, d = 0; cur && d < 24; cur = cur.parentNode, d++) {
+        if (cur.nodeType === 1 || cur === doc.body) targets.add(cur);
+        if (cur === doc.body) break;
       }
+      if (doc.body) targets.add(doc.body);
+      if (!targets.size) return;
+      const onMut = () => { if (isOpen && view.isConnected === false) closeStage(); };
+      for (const t of targets) try { const mo = new MO(onMut); mo.observe(t, { childList: true }); detachMos.push(mo); } catch {}
     };
 
     const openStage = () => {
       if (disposed || isOpen) return;
       isOpen = true;
+      clrRect();
+      win?.addEventListener?.('resize', clrRect, { passive: true });
       for (const blk of getMainBlocks()) {
         if (!blk) continue;
-        blk.hidden = true;
-        sa(blk, 'hidden', '');
+        blk.hidden = true; sa(blk, 'hidden', '');
         if (blk.style) blk.style.display = 'none';
       }
-      view.hidden = false;
-      ra(view, 'hidden');
+      view.hidden = false; ra(view, 'hidden');
       if (view.style) view.style.display = 'flex';
       const r = readRoster();
       STAGE_SLOTS.forEach((sl, idx) => {
         slotStates[idx].light = slotCountOf(r, sl.key) > 0 ? 1 : 0;
-        slotStates[idx].cheerUntil = 0;
-        slotStates[idx].farewellUntil = 0;
+        slotStates[idx].cheerUntil = slotStates[idx].farewellUntil = 0;
       });
       syncStageControls();
       doc.addEventListener?.('keydown', onDocKeyDown, true);
       doc.addEventListener?.('visibilitychange', onDocVisChange);
       startDetachObserver();
-      if (!doc.hidden) {
-        drawStageFrame(nowMs(), true);
-        if (!isReducedMotion()) rafId = reqAF(stepLoop);
-      }
+      if (!doc.hidden) { drawStageFrame(nowMs(), true); if (!isReducedMotion()) rafId = reqAF(stepLoop); }
     };
 
     const closeStage = () => {
       if (!isOpen) return;
-      isOpen = false;
-      hoveredSlot = -1;
-      ptrInside = false;
+      isOpen = false; hoveredSlot = -1; ptrInside = false;
+      clrRect();
+      win?.removeEventListener?.('resize', clrRect);
       stopDetachObserver();
       reclaimStageVram();
       doc.removeEventListener?.('keydown', onDocKeyDown, true);
       doc.removeEventListener?.('visibilitychange', onDocVisChange);
-      view.hidden = true;
-      sa(view, 'hidden', '');
+      view.hidden = true; sa(view, 'hidden', '');
       if (view.style) view.style.display = 'none';
       for (const blk of getMainBlocks()) {
         if (!blk) continue;
-        blk.hidden = false;
-        ra(blk, 'hidden');
+        blk.hidden = false; ra(blk, 'hidden');
         if (blk.style) blk.style.display = '';
       }
       if (sec.isConnected !== false) syncRoot();
@@ -1502,6 +1021,7 @@
     const disposeStage = () => {
       if (disposed) return;
       closeStage();
+      win?.removeEventListener?.('resize', clrRect);
       stopDetachObserver();
       disposed = true;
       unbindCanvasEvents(canvas);
@@ -1548,41 +1068,37 @@
       const parsed = parseMascotSpec(rawVal);
       return parsed ? { valid: true, value: encodeMascotSpec(parsed) } : { valid: false };
     }
-    let val = typeof rawVal === 'string' && spec.aliases && hasOwn(spec.aliases, rawVal) ? spec.aliases[rawVal] : rawVal;
+    if (spec.type === 'string') {
+      return typeof rawVal === 'string'
+        ? { valid: true, value: rawVal.replace(/[\0\r\n]/g, '').slice(0, spec.maxLength || 160) }
+        : { valid: false };
+    }
+    let val = key === 'periodicModelPicker' && typeof rawVal === 'string' ? rawVal.trim().toLowerCase() : rawVal;
+    if (typeof val === 'string' && spec.aliases && hasOwn(spec.aliases, val)) val = spec.aliases[val];
     if (key === 'language' && val === 'auto') {
-      const nav =
-        typeof navigator !== 'undefined' && (navigator?.languages?.[0] || navigator?.language)
-          ? navigator.languages?.[0] || navigator.language
-          : '';
+      const nav = typeof navigator !== 'undefined' ? navigator?.languages?.[0] || navigator?.language || '' : '';
       const normFn = G.__agCsI18nCore?.normalizeLanguage || G.__agCsI18n?.normalizeLanguage;
-      if (typeof normFn === 'function' && nav) {
-        val = normFn(nav, 'en');
-      } else {
-        const low = String(nav || '').toLowerCase().replace(/_/g, '-');
-        val = /^ja\b/.test(low)
-          ? 'ja'
-          : /^ko\b/.test(low)
-            ? 'ko'
-            : /^es\b/.test(low)
-              ? 'es'
-              : /^fr\b/.test(low)
-                ? 'fr'
-                : /^de\b/.test(low)
-                  ? 'de'
-                  : /^zh-(?:tw|hk|mo|hant)\b/.test(low)
-                    ? 'zh-TW'
-                    : /^zh\b/.test(low)
-                      ? 'zh-CN'
-                      : 'en';
+      if (isFn(normFn) && nav) val = normFn(nav, 'en');
+      else {
+        const low = String(nav).toLowerCase().replace(/_/g, '-'), m = /^(ja|ko|es|fr|de)\b/.exec(low);
+        val = m ? m[1] : /^zh-(?:tw|hk|mo|hant)\b/.test(low) ? 'zh-TW' : /^zh\b/.test(low) ? 'zh-CN' : 'en';
       }
     }
-    if ((key === 'periodicModelPicker' || key === 'omniModule' || key === 'sidebarStudio' || key === 'autoUpdate' || key === 'sidebarNavFold') && typeof val === 'boolean') val = val ? 'on' : 'off';
-    if (key === 'convRipple' && typeof val === 'boolean') val = val ? 'medium' : 'off';
+    if (key === 'ignoreReducedMotion' && typeof val === 'string') {
+      const low = val.trim().toLowerCase();
+      if (low === 'on' || low === 'true') val = true;
+      else if (low === 'off' || low === 'false') val = false;
+    }
+    if (typeof val === 'boolean') {
+      if (key === 'periodicModelPicker') val = val ? 'standard' : 'off';
+      else if (key === 'convRipple') val = val ? 'medium' : 'off';
+      else if (spec.allowed.includes('on')) val = val ? 'on' : 'off';
+    }
     if (typeof spec.default === 'string' && typeof val === 'number' && Number.isFinite(val)) val = String(val);
     return spec.allowed.includes(val) ? { valid: true, value: val } : { valid: false };
   };
 
-  const buildSanitizedConfigExport = (currentSettings = {}, rawThoughtCfg = null, version = '1.0.8-beta.3') => {
+  const buildSanitizedConfigExport = (currentSettings = {}, rawThoughtCfg = null, version = '1.0.9-beta.2') => {
     const settings = {};
     for (const [k, spec] of O.entries(PRISM_SETTINGS_SCHEMA)) {
       if (k === 'language' && String(currentSettings[k] ?? '').trim().toLowerCase() === 'auto') {
@@ -1592,7 +1108,7 @@
       const c = sanitizeKeyVal(k, currentSettings[k]);
       settings[k] = c.valid ? c.value : spec.default;
     }
-    const out = { schema: 'obsidian-prism-config-v1', version: String(version || '1.0.8-beta.3'), exportedAt: new Date().toISOString(), settings };
+    const out = { schema: 'obsidian-prism-config-v1', version: String(version || '1.0.9-beta.2'), exportedAt: new Date().toISOString(), settings };
     const tSrc = isObj(rawThoughtCfg) && isObj(rawThoughtCfg.config) ? rawThoughtCfg.config : rawThoughtCfg;
     if (isObj(tSrc) && !isArr(tSrc) && !isFn(tSrc.then) && tSrc.ok !== false) {
       out.thought = {
@@ -1679,7 +1195,7 @@
 
   const LICENSE_SUMMARY_TEXT = [
     'GNU General Public License v3.0 (GPL-3.0-only)',
-    'Custom Fork v0.0.2 based on Obsidian Prism by RMvdesi (https://github.com/RMvdesi/obsidian-prism)',
+    'Custom Fork v0.0.3 based on Obsidian Prism by RMvdesi (https://github.com/RMvdesi/obsidian-prism)',
     'Copyright (C) 2026 RMvdesi (https://github.com/RMvdesi/obsidian-prism)',
     '',
     'Obsidian Prism is free and open-source software licensed under GPL-3.0.',
@@ -1699,13 +1215,11 @@
     'See LICENSE, NOTICE, CITATION.cff, and THIRD_PARTY_NOTICES.md in the repository.',
   ].join('\n');
 
-  // Channel 9 内置 8 语种存储明细与归档工作台文案（0 B 进 Ch1，完整 8 语、无废弃 yue、未知语种回退 en）
   const STORAGE_WB_UI = O.freeze({
     'zh-CN': O.freeze({
       summary: '存储明细与无损归档工作台',
       oldMainBtn: '含 >14 天旧主对话',
-      oldMainConfirmDesc:
-        '确认后将生成独立的离线归档脚本（archive-old-main，不覆盖默认子代理脚本），除已结束子代理外还将移动超过 14 天且在最近 20 条之外的旧主对话（只移动不删除，随时可按批次无损还原）。请先退出 Antigravity 再运行脚本。',
+      oldMainConfirmDesc: '确认后将生成独立的离线归档脚本（archive-old-main，不覆盖默认子代理脚本），除已结束子代理外还将移动超过 14 天且在最近 20 条之外的旧主对话（只移动不删除，随时可按批次无损还原）。请先退出 Antigravity 再运行脚本。',
       oldMainConfirmBtn: '确认生成旧主对话脚本',
       oldMainReadyTpl: '旧主对话归档脚本就绪（可归档 {0} 项 / {1}），退出 Antigravity 后运行：{2}',
       refreshBtn: '刷新',
@@ -1714,22 +1228,11 @@
       restoreSelectedDescTpl: '将温和关闭 Antigravity，把所选批次（{0}）全部文件无损移回对话库并自动重启。',
       restoreScriptBtn: '生成离线还原脚本',
       restoreScriptReadyTpl: '还原脚本就绪（{0}），退出 Antigravity 后运行：{1}',
-      oldMainRestartBtn: '一键归档旧主对话并重启',
-      mainHeavyOk: '无待归档子代理（主对话占比较高）',
-      noSubarchHint: '当前可归档的已结束子代理为 0 项，无需重启。如需归档 >14 天旧主对话（保留最近 20 条），可展开下方「存储明细与无损归档工作台」。',
-      lastMovedTpl: '上次归档：已移动 {0} 项（{1}）',
-      lastRestoredTpl: '上次还原：已恢复 {0} 项',
-      lastErrTpl: '上次任务失败：{0}',
-      guardMuteTitle: '后台超限提醒弹窗',
-      guardMuteDesc: '仅在存在可归档子代理或后台内存 ≥ 4 GB 时提醒；关闭后永久静音不再弹出',
-      guardMuteOn: '开启提醒',
-      guardMuteOff: '永久关闭',
     }),
     'zh-TW': O.freeze({
       summary: '儲存明細與無損封存工作台',
       oldMainBtn: '含 >14 天舊主對話',
-      oldMainConfirmDesc:
-        '確認後將產生獨立的離線封存腳本（archive-old-main，不覆蓋預設子代理腳本），除已結束子代理外還會移動超過 14 天且在最近 20 筆之外的舊主對話（只移動不刪除，隨時可按批次無損還原）。請先退出 Antigravity 再執行腳本。',
+      oldMainConfirmDesc: '確認後將產生獨立的離線封存腳本（archive-old-main，不覆蓋預設子代理腳本），除已結束子代理外還會移動超過 14 天且在最近 20 筆之外的舊主對話（只移動不刪除，隨時可按批次無損還原）。請先退出 Antigravity 再執行腳本。',
       oldMainConfirmBtn: '確認產生舊主對話腳本',
       oldMainReadyTpl: '舊主對話封存腳本就緒（可封存 {0} 項 / {1}），退出 Antigravity 後執行：{2}',
       refreshBtn: '重新整理',
@@ -1738,22 +1241,11 @@
       restoreSelectedDescTpl: '將溫和關閉 Antigravity，把所選批次（{0}）全部檔案無損移回對話庫並自動重啟。',
       restoreScriptBtn: '產生離線還原腳本',
       restoreScriptReadyTpl: '還原腳本就緒（{0}），退出 Antigravity 後執行：{1}',
-      oldMainRestartBtn: '一鍵封存舊主對話並重啟',
-      mainHeavyOk: '無待封存子代理（主對話佔比較高）',
-      noSubarchHint: '目前可封存的已結束子代理為 0 項，無需重啟。如需封存 >14 天舊主對話（保留最近 20 筆），請展開下方「儲存明細與無損封存工作台」。',
-      lastMovedTpl: '上次封存：已移動 {0} 項（{1}）',
-      lastRestoredTpl: '上次還原：已恢復 {0} 項',
-      lastErrTpl: '上次任務失敗：{0}',
-      guardMuteTitle: '背景超限提醒彈窗',
-      guardMuteDesc: '僅在有可封存子代理或背景記憶體 ≥ 4 GB 時提醒；關閉後永久靜音不再彈出',
-      guardMuteOn: '開啟提醒',
-      guardMuteOff: '永久關閉',
     }),
     en: O.freeze({
       summary: 'Storage Details & Lossless Archive Workbench',
       oldMainBtn: 'Include >14d Main',
-      oldMainConfirmDesc:
-        'This writes a separate offline script (archive-old-main, leaving the default subagent script intact) that moves finished subagents plus main chats older than 14 days outside the latest 20 (move-only, zero deletion, restorable per batch). Quit Antigravity before running it.',
+      oldMainConfirmDesc: 'This writes a separate offline script (archive-old-main, leaving the default subagent script intact) that moves finished subagents plus main chats older than 14 days outside the latest 20 (move-only, zero deletion, restorable per batch). Quit Antigravity before running it.',
       oldMainConfirmBtn: 'Confirm Old-Main Script',
       oldMainReadyTpl: 'Old-main archive script ready ({0} items / {1}). Quit Antigravity & run: {2}',
       refreshBtn: 'Refresh',
@@ -1762,22 +1254,11 @@
       restoreSelectedDescTpl: 'Will close Antigravity gracefully, restore the selected batch ({0}) losslessly, and relaunch.',
       restoreScriptBtn: 'Offline Restore Script',
       restoreScriptReadyTpl: 'Restore script ready ({0}). Quit Antigravity & run: {1}',
-      oldMainRestartBtn: 'Archive >14d Main & Restart',
-      mainHeavyOk: '0 archivable subagents (mostly main chats)',
-      noSubarchHint: 'No finished subagents (>2h) are ready to archive right now. To archive main chats older than 14 days (keeping the latest 20), open the Storage Details drawer below.',
-      lastMovedTpl: 'Last archive: moved {0} ({1})',
-      lastRestoredTpl: 'Last restore: recovered {0}',
-      lastErrTpl: 'Last task failed: {0}',
-      guardMuteTitle: 'Storage Guard Reminder Banner',
-      guardMuteDesc: 'Only prompts when archivable subagents exist or background RAM >= 4 GB; mute to disable permanently',
-      guardMuteOn: 'Reminders On',
-      guardMuteOff: 'Mute Forever',
     }),
     ja: O.freeze({
       summary: 'ストレージ詳細・無損失アーカイブ管理',
       oldMainBtn: '>14日前の主会話も含む',
-      oldMainConfirmDesc:
-        '専用のオフラインスクリプト（archive-old-main、既定のサブエージェント用スクリプトは上書きしません）を生成します。完了済みサブエージェントに加え、最新20件を除く14日超の主会話を削除せず移動します（バッチ別復元可）。Antigravity 終了後に実行してください。',
+      oldMainConfirmDesc: '専用のオフラインスクリプト（archive-old-main、既定のサブエージェント用スクリプトは上書きしません）を生成します。完了済みサブエージェントに加え、最新20件を除く14日超の主会話を削除せず移動します（バッチ別復元可）。Antigravity 終了後に実行してください。',
       oldMainConfirmBtn: '旧主会話スクリプトを生成',
       oldMainReadyTpl: '旧主会話アーカイブスクリプト準備完了（{0} 件 / {1}）。Antigravity 終了後に実行：{2}',
       refreshBtn: '更新',
@@ -1786,22 +1267,11 @@
       restoreSelectedDescTpl: 'Antigravity を安全終了し、選択したバッチ（{0}）を無損失で復元して再起動します。',
       restoreScriptBtn: 'オフライン復元スクリプト',
       restoreScriptReadyTpl: '復元スクリプト準備完了（{0}）。Antigravity 終了後に実行：{1}',
-      oldMainRestartBtn: '>14日主会話を退避して再起動',
-      mainHeavyOk: '退避対象のサブエージェントなし（主会話中心）',
-      noSubarchHint: '退避対象の完了済みサブエージェントは 0 件です。14日超の主会話を退避するには下の「ストレージ詳細」を開いてください。',
-      lastMovedTpl: '前回アーカイブ：{0} 件移動（{1}）',
-      lastRestoredTpl: '前回復元：{0} 件復元',
-      lastErrTpl: '前回エラー：{0}',
-      guardMuteTitle: '容量・メモリ警告バナー',
-      guardMuteDesc: '退避可能サブエージェントがあるかメモリ 4 GB 超のときのみ表示；永久ミュート可',
-      guardMuteOn: '通知オン',
-      guardMuteOff: '永久オフ',
     }),
     ko: O.freeze({
       summary: '저장소 상세 및 무손실 아카이브 작업대',
       oldMainBtn: '14일 초과 기본 대화 포함',
-      oldMainConfirmDesc:
-        '별도의 오프라인 스크립트(archive-old-main, 기본 서브에이전트 스크립트를 덮어쓰지 않음)를 생성합니다. 종료된 서브에이전트와 함께 최근 20개를 제외한 14일 초과 기본 대화를 삭제 없이 이동합니다(배치별 무손실 복원 가능). Antigravity 종료 후 실행하세요.',
+      oldMainConfirmDesc: '별도의 오프라인 스크립트(archive-old-main, 기본 서브에이전트 스크립트를 덮어쓰지 않음)를 생성합니다. 종료된 서브에이전트와 함께 최근 20개를 제외한 14일 초과 기본 대화를 삭제 없이 이동합니다(배치별 무손실 복원 가능). Antigravity 종료 후 실행하세요.',
       oldMainConfirmBtn: '이전 기본 대화 스크립트 생성',
       oldMainReadyTpl: '이전 기본 대화 스크립트 준비됨 ({0}건 / {1}). Antigravity 종료 후 실행: {2}',
       refreshBtn: '새로고침',
@@ -1810,22 +1280,11 @@
       restoreSelectedDescTpl: 'Antigravity를 정상 종료하고 선택한 배치({0})를 무손실 복원한 뒤 자동 재시작합니다.',
       restoreScriptBtn: '오프라인 복원 스크립트',
       restoreScriptReadyTpl: '복원 스크립트 준비됨 ({0}). Antigravity 종료 후 실행: {1}',
-      oldMainRestartBtn: '14일 초과 대화 아카이브 후 재시작',
-      mainHeavyOk: '아카이브할 서브에이전트 없음 (기본 대화 중심)',
-      noSubarchHint: '아카이브 가능한 종료 서브에이전트가 0건입니다. 14일 초과 기본 대화를 정리하려면 아래 저장소 상세를 여세요.',
-      lastMovedTpl: '최근 아카이브: {0}건 이동 ({1})',
-      lastRestoredTpl: '최근 복원: {0}건 복원',
-      lastErrTpl: '최근 작업 실패: {0}',
-      guardMuteTitle: '저장소 가드 알림 배너',
-      guardMuteDesc: '아카이브 대상이 있거나 백그라운드 RAM >= 4 GB일 때만 표시; 영구 끄기 가능',
-      guardMuteOn: '알림 켜기',
-      guardMuteOff: '영구 끄기',
     }),
     es: O.freeze({
       summary: 'Detalles de almacenamiento y archivo sin pérdida',
       oldMainBtn: 'Incluir chats >14 d',
-      oldMainConfirmDesc:
-        'Genera un script sin conexión independiente (archive-old-main, sin sobrescribir el script predeterminado de subagentes) para mover subagentes finalizados y chats principales de más de 14 días fuera de los 20 más recientes (solo mover, sin borrar y restaurable por lote). Cierra Antigravity antes de ejecutarlo.',
+      oldMainConfirmDesc: 'Genera un script sin conexión independiente (archive-old-main, sin sobrescribir el script predeterminado de subagentes) para mover subagentes finalizados y chats principales de más de 14 días fuera de los 20 más recientes (solo mover, sin borrar y restaurable por lote). Cierra Antigravity antes de ejecutarlo.',
       oldMainConfirmBtn: 'Confirmar script (>14 d)',
       oldMainReadyTpl: 'Script para chats >14 d listo ({0} elem. / {1}). Cierra Antigravity y ejecuta: {2}',
       refreshBtn: 'Actualizar',
@@ -1834,22 +1293,11 @@
       restoreSelectedDescTpl: 'Cerrará Antigravity de forma segura, restaurará el lote seleccionado ({0}) sin pérdidas y reiniciará.',
       restoreScriptBtn: 'Script de restauración',
       restoreScriptReadyTpl: 'Script de restauración listo ({0}). Cierra Antigravity y ejecuta: {1}',
-      oldMainRestartBtn: 'Archivar >14 d y reiniciar',
-      mainHeavyOk: '0 subagentes archivables (principalmente chats)',
-      noSubarchHint: 'No hay subagentes finalizados (>2 h) listos para archivar. Para archivar chats principales >14 d (manteniendo los 20 recientes), abre los detalles abajo.',
-      lastMovedTpl: 'Último archivo: {0} movidos ({1})',
-      lastRestoredTpl: 'Última restauración: {0} recuperados',
-      lastErrTpl: 'Último error: {0}',
-      guardMuteTitle: 'Aviso emergente de almacenamiento',
-      guardMuteDesc: 'Solo avisa con subagentes archivables o RAM >= 4 GB; silenciar para desactivar',
-      guardMuteOn: 'Avisos activos',
-      guardMuteOff: 'Silenciar siempre',
     }),
     fr: O.freeze({
       summary: 'Détails de stockage et archivage sans perte',
       oldMainBtn: 'Inclure chats >14 j',
-      oldMainConfirmDesc:
-        'Génère un script hors ligne distinct (archive-old-main, sans écraser le script sous-agents par défaut) qui déplace les sous-agents terminés ainsi que les discussions principales de plus de 14 jours hors des 20 plus récentes (déplacement seul, sans suppression, restaurable par lot). Fermez Antigravity avant exécution.',
+      oldMainConfirmDesc: 'Génère un script hors ligne distinct (archive-old-main, sans écraser le script sous-agents par défaut) qui déplace les sous-agents terminés ainsi que les discussions principales de plus de 14 jours hors des 20 plus récentes (déplacement seul, sans suppression, restaurable par lot). Fermez Antigravity avant exécution.',
       oldMainConfirmBtn: 'Confirmer le script (>14 j)',
       oldMainReadyTpl: 'Script chats >14 j prêt ({0} élém. / {1}). Fermez Antigravity puis exécutez : {2}',
       refreshBtn: 'Actualiser',
@@ -1858,22 +1306,11 @@
       restoreSelectedDescTpl: 'Fermera Antigravity proprement, restaurera le lot sélectionné ({0}) sans perte puis redémarrera.',
       restoreScriptBtn: 'Script de restauration',
       restoreScriptReadyTpl: 'Script de restauration prêt ({0}). Fermez Antigravity puis exécutez : {1}',
-      oldMainRestartBtn: 'Archiver >14 j et redémarrer',
-      mainHeavyOk: '0 sous-agent archivable (surtout chats principaux)',
-      noSubarchHint: 'Aucun sous-agent terminé (>2 h) à archiver. Pour archiver les chats principaux >14 j (en gardant les 20 derniers), ouvrez les détails ci-dessous.',
-      lastMovedTpl: 'Dernier archivage : {0} déplacés ({1})',
-      lastRestoredTpl: 'Dernière restauration : {0} restaurés',
-      lastErrTpl: 'Dernière erreur : {0}',
-      guardMuteTitle: 'Bannière de rappel stockage',
-      guardMuteDesc: 'Avertit uniquement si des sous-agents sont archivables ou RAM >= 4 Go ; muet permanent possible',
-      guardMuteOn: 'Rappels actifs',
-      guardMuteOff: 'Couper toujours',
     }),
     de: O.freeze({
       summary: 'Speicherdetails & verlustfreie Archiv-Werkbank',
       oldMainBtn: 'Hauptchats >14 T. einschließen',
-      oldMainConfirmDesc:
-        'Erstellt ein separates Offline-Skript (archive-old-main, überschreibt nicht das Standard-Subagenten-Skript), das beendete Subagenten sowie Hauptchats älter als 14 Tage außerhalb der letzten 20 verschiebt (kein Löschen, stapelweise wiederherstellbar). Vor dem Ausführen Antigravity schließen.',
+      oldMainConfirmDesc: 'Erstellt ein separates Offline-Skript (archive-old-main, überschreibt nicht das Standard-Subagenten-Skript), das beendete Subagenten sowie Hauptchats älter als 14 Tage außerhalb der letzten 20 verschiebt (kein Löschen, stapelweise wiederherstellbar). Vor dem Ausführen Antigravity schließen.',
       oldMainConfirmBtn: 'Skript (>14 T.) erstellen',
       oldMainReadyTpl: 'Archivskript >14 T. bereit ({0} Einträge / {1}). Antigravity schließen & ausführen: {2}',
       refreshBtn: 'Aktualisieren',
@@ -1882,16 +1319,19 @@
       restoreSelectedDescTpl: 'Beendet Antigravity sauber, stellt den ausgewählten Stapel ({0}) verlustfrei wieder her und startet neu.',
       restoreScriptBtn: 'Offline-Wiederherstellungsskript',
       restoreScriptReadyTpl: 'Wiederherstellungsskript bereit ({0}). Antigravity schließen & ausführen: {1}',
-      oldMainRestartBtn: '>14 T. archivieren & neu starten',
-      mainHeavyOk: '0 archivierbare Subagenten (meist Hauptchats)',
-      noSubarchHint: 'Aktuell sind 0 beendete Subagenten (>2 Std.) archivierbar. Um Hauptchats >14 T. (behält letzte 20) zu archivieren, öffne unten die Speicherdetails.',
-      lastMovedTpl: 'Letztes Archiv: {0} verschoben ({1})',
-      lastRestoredTpl: 'Letzte Wiederherstellung: {0} zurückgeholt',
-      lastErrTpl: 'Letzter Fehler: {0}',
-      guardMuteTitle: 'Speicher-Erinnerungsbanner',
-      guardMuteDesc: 'Meldet sich nur bei archivierbaren Subagenten oder RAM >= 4 GB; dauerhaft stummschaltbar',
-      guardMuteOn: 'Erinnerung ein',
-      guardMuteOff: 'Dauerhaft aus',
+    }),
+    tr: O.freeze({
+      summary: 'Depolama Ayrıntıları ve Kayıpsız Arşiv Çalışma Alanı',
+      oldMainBtn: '>14 gün eski ana sohbetleri dahil et',
+      oldMainConfirmDesc: 'Ayrı bir çevrimdışı betik oluşturur (archive-old-main; varsayılan alt ajan betiğini bozmaz). Biten alt ajanlara ek olarak son 20 dışındaki 14 günden eski ana sohbetleri silmeden taşır (paket bazlı kayıpsız geri yüklenebilir). Çalıştırmadan önce Antigravity’yi kapatın.',
+      oldMainConfirmBtn: 'Eski Ana Sohbet Betiğini Oluştur',
+      oldMainReadyTpl: 'Eski ana sohbet arşiv betiği hazır ({0} öğe / {1}). Antigravity’yi kapatıp çalıştırın: {2}',
+      refreshBtn: 'Yenile',
+      loading: 'Depolama ayrıntıları taranıyor…',
+      batchSelectLabel: 'Geri yükleme paketi:',
+      restoreSelectedDescTpl: 'Antigravity’yi güvenle kapatır, seçili paketi ({0}) kayıpsız geri yükler ve yeniden başlatır.',
+      restoreScriptBtn: 'Çevrimdışı Geri Yükleme Betiği',
+      restoreScriptReadyTpl: 'Geri yükleme betiği hazır ({0}). Antigravity’yi kapatıp çalıştırın: {1}',
     }),
   });
 
@@ -1904,6 +1344,7 @@
     if (s === 'es' || s.startsWith('es-')) return STORAGE_WB_UI.es;
     if (s === 'fr' || s.startsWith('fr-')) return STORAGE_WB_UI.fr;
     if (s === 'de' || s.startsWith('de-')) return STORAGE_WB_UI.de;
+    if (s === 'tr' || s.startsWith('tr-') || s === 'turkish' || s === 'türkçe' || s === 'turkce') return STORAGE_WB_UI.tr;
     return STORAGE_WB_UI.en;
   };
 
@@ -1979,17 +1420,27 @@
 
     const doc = typeof document !== 'undefined' ? document : null;
     if (!doc) return;
-    const displayVersion = '0.0.2';
+    const displayVersion = '0.0.3';
     const syncChrome = G.__agPrismHostEnhancer?.syncSettingsDialogChrome;
     if (isFn(syncChrome)) syncChrome(doc, runGuardedMut);
     const lang = getLang();
     const ui = uiText(lang);
-    const targetTitles = ['Appearance', '外观', '外觀', '外観', '외관', '모양', 'Apariencia', 'Apparence', 'Darstellung', 'Erscheinungsbild'];
+    const targetTitles = ['Appearance', '外观', '外觀', '外観', '외관', '모양', 'Apariencia', 'Apparence', 'Darstellung', 'Erscheinungsbild', 'Görünüm'];
     let panel = null;
-    for (const h2 of doc.querySelectorAll('[role="dialog"] h2')) {
-      if (targetTitles.includes((h2.textContent || '').trim())) {
-        panel = h2.closest('div.p-6') || h2.parentElement?.parentElement;
-        if (panel) break;
+    const h2List = Array.from(doc.querySelectorAll('[role="dialog"] h2') || []);
+    const anchorEl =
+      h2List.find((h2) => h2.getAttribute?.('data-prism-anchor') === 'appearance') ||
+      doc.querySelector?.('[role="dialog"] [data-prism-anchor="appearance"]') ||
+      null;
+    if (anchorEl) {
+      panel = anchorEl.closest('div.p-6') || anchorEl.parentElement?.parentElement;
+    }
+    if (!panel) {
+      for (const h2 of h2List) {
+        if (targetTitles.includes((h2.textContent || '').trim())) {
+          panel = h2.closest('div.p-6') || h2.parentElement?.parentElement;
+          if (panel) break;
+        }
       }
     }
     if (!panel) return;
@@ -2006,10 +1457,8 @@
         const p = parseMascotSpec(v);
         return p ? encodeMascotSpec(p) : PRISM_SETTINGS_SCHEMA.mascot.default;
       }
-      if (k === 'convRipple') {
-        if (v === true || v === 'true' || v === 'on') return 'medium';
-        if (v === false || v === 'false') return 'off';
-      }
+      if (k === 'convRipple') { if (v === true || v === 'true' || v === 'on') return 'medium'; if (v === false || v === 'false') return 'off'; }
+      if (k === 'periodicModelPicker') return v === false || v === 'false' || v === 'off' ? 'off' : v === 'keyboard3d' || v === '3d' ? 'keyboard3d' : 'standard';
       return v !== undefined && v !== null && v !== '' ? v : PRISM_SETTINGS_SCHEMA[k]?.default;
     };
     const matchBtn = (k, valJson, cur) => {
@@ -2046,9 +1495,8 @@
       const ns = formatSettingsSummary(l, u);
       if (sumEl && sumEl[K_TC] !== ns) sumEl[K_TC] = ns;
       if (ga(rootEl, 'data-body-built') !== '1') return;
-      if (typeof rootEl.__prismMountThoughtUi === 'function') {
-        try { rootEl.__prismMountThoughtUi(); } catch {}
-      }
+      try { rootEl.__prismMountThoughtUi?.(); } catch {}
+      try { G.__agPrismSettingsExtBeta4?.sync?.(rootEl, { doc, lang: l, ui: u, effVal, saveSetting, saveSettingsBatch, runGuardedMut }); } catch {}
 
       const de = doc.documentElement;
       const themeAttr = de?.getAttribute?.('data-ag-cs-theme') || '';
@@ -2433,7 +1881,7 @@
       const foldLeft = mkEl('span', 'ag-cs-settings-fold-left');
       const brandMark = mkEl('span', 'ag-cs-settings-brand-mark');
       sa(brandMark, 'aria-hidden', 'true');
-      brandMark.innerHTML = renderObsidianPrismBrandSvg(20);
+      mountSvgMarkup(doc, brandMark, renderObsidianPrismBrandSvg(20));
       const brandTitle = ui.sectionTitle && /Obsidian Prism/i.test(ui.sectionTitle) ? ui.sectionTitle : 'Obsidian Prism';
       const updBadge = mkEl('span', 'ag-cs-update-badge', '');
       sa(updBadge, 'data-ag-cs-update-badge', '1');
@@ -2443,7 +1891,7 @@
       const chevron = mkEl('span', 'ag-cs-settings-fold-chevron');
       sa(chevron, 'data-ag-cs-chevron');
       sa(chevron, 'aria-hidden', 'true');
-      chevron.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
+      ap(chevron, mkSvgNode(doc, 'svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [mkSvgNode(doc, 'path', { d: 'M4 6l4 4 4-4' })]));
       const foldRight = ap(mkEl('span', 'ag-cs-settings-fold-right'), foldSummaryEl, chevron);
       ap(foldHead, foldLeft, foldRight);
 
@@ -2563,10 +2011,14 @@
               { id: 'es', label: 'Español' },
               { id: 'fr', label: 'Français' },
               { id: 'de', label: 'Deutsch' },
+              { id: 'tr', label: 'Türkçe' },
             ]
           ).map((o) => [o.id, o.label]);
 
-          const U = (k, d = '') => ui[k] || d;
+          const _extMod = G.__agPrismI18nExtBeta4 || (typeof require === 'function' ? (() => { try { return require('./src/runtime/i18n-ext-beta4.js'); } catch { return null; } })() : null);
+          const uiExtOf = (l) => { const b = uiText(l) || ui; return _extMod?.mergeIntoUiStrings ? _extMod.mergeIntoUiStrings(b, l) : b; };
+          const uiExt = uiExtOf(lang);
+          const U = (k, d = '') => uiExt[k] || d;
           const onOff = [[true, U('onLabel', 'On')], [false, U('offLabel', 'Off')]];
           const autoOnOff = [['auto', U('optAutoCoexist', 'Auto')], ['on', U('onLabel', 'On')], ['off', U('offLabel', 'Off')]];
           const onOffStr = autoOnOff.slice(1);
@@ -2617,7 +2069,7 @@
             RS('effortSliderModule', autoOnOff, 'EffortSlider'),
             RS('effortPanelLayout', [['codex', U('optEffortLayoutCodex', 'Codex Compact')], ['classic', U('optEffortLayoutClassic', 'Classic')]], 'EffortLayout'),
             RS('effortMemory', onOffStr, 'EffortMemory'),
-            RS('periodicModelPicker', onOffStr, 'PeriodicPicker'),
+            RS('periodicModelPicker', [['off', U('optPeriodicOff', 'Off')], ['standard', U('optPeriodicStandard', 'Standard 2D')], ['keyboard3d', U('optPeriodic3d', '3D Keyboard')]], 'PeriodicPicker'),
             RS('omniModule', onOffStr, 'Omni'),
             RS('linkTarget', [['builtin', U('optLinkBuiltin')], ['external', U('optLinkExternal')]]),
             RS('sidebarStudio', onOffStr),
@@ -2756,25 +2208,10 @@
               ap(leftMeta, countBadge, chipsWrap);
 
               const openStageBtn = mkB(BTN, undefined, 'data-ag-mascot-stage-open', '1');
-              if (openStageBtn.style) {
-                O.assign(openStageBtn.style, {
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '5px 11px',
-                  borderRadius: '8px',
-                  fontSize: '11.5px',
-                  fontWeight: '600',
-                  border: '1px solid var(--ag-cs-accent, rgba(96,165,250,0.55))',
-                  background: 'color-mix(in srgb, var(--ag-cs-accent, #60a5fa) 14%, transparent)',
-                  cursor: 'pointer',
-                  flexShrink: '0',
-                });
-              }
-              const iconWrap = mkEl('span');
-              sa(iconWrap, 'aria-hidden', 'true');
+              if (openStageBtn.style) O.assign(openStageBtn.style, { display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 11px', borderRadius: '8px', fontSize: '11.5px', fontWeight: '600', border: '1px solid var(--ag-cs-accent, rgba(96,165,250,0.55))', background: 'color-mix(in srgb, var(--ag-cs-accent, #60a5fa) 14%, transparent)', cursor: 'pointer', flexShrink: '0' });
+              const iconWrap = mkEl('span'); sa(iconWrap, 'aria-hidden', 'true');
               if (iconWrap.style) O.assign(iconWrap.style, { display: 'inline-flex', alignItems: 'center', lineHeight: '0' });
-              iconWrap.innerHTML = SPOTLIGHT_ICON_SVG;
+              ap(iconWrap, mkSvgNode(doc, 'svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' }, [mkSvgNode(doc, 'path', { d: 'M5.5 2.5h5l-.8 2.6H6.3L5.5 2.5Z', fill: 'currentColor' }), mkSvgNode(doc, 'path', { d: 'M6.2 5.4h3.6L13.5 14h-11L6.2 5.4Z', fill: 'currentColor', opacity: '0.28' }), mkSvgNode(doc, 'path', { d: 'M7.2 5.4h1.6L10.4 14H5.6L7.2 5.4Z', fill: 'currentColor', opacity: '0.55' }), mkSvgNode(doc, 'ellipse', { cx: 8, cy: 14, rx: '5.2', ry: '1.1', fill: 'currentColor', opacity: '0.45' })]));
               const openLbl = mkEl('span', '', U('mascotStageOpenBtn', 'Open Casting Stage'));
               sa(openLbl, 'data-ag-mascot-stage-open-label', '1');
               ap(openStageBtn, iconWrap, openLbl);
@@ -3037,170 +2474,75 @@
 
           const wbInitUi = getStorageWbUi(lang);
           const storageChip = mkChip(U('storageHealthIdle', 'DB'), 'data-ag-cs-storage-status');
-          const archiveBtn = mkB('ag-cs-repo-sync-btn', U('storageArchiveBtn', 'Archive'), 'data-ag-cs-storage-archive');
-          sa(archiveBtn, 'data-tone', 'secondary');
-          const archRestartBtn = mkB('ag-cs-repo-sync-btn', U('storageArchiveRestartBtn', 'Archive & Restart'), 'data-ag-cs-archive-restart');
-          sa(archRestartBtn, 'data-tone', 'amber');
-          const restoreBtn = mkB('ag-cs-repo-sync-btn', U('storageRestoreBtn', 'Restore Archive'), 'data-ag-cs-storage-restore');
-          sa(restoreBtn, 'data-tone', 'secondary');
-          const autoExitOffBtn = mkB('ag-cs-repo-sync-btn', U('storageAutoExitOff', 'Off'), 'data-ag-cs-auto-archive-exit', 'off');
-          sa(autoExitOffBtn, 'data-tone', 'secondary');
-          const autoExitOnBtn = mkB('ag-cs-repo-sync-btn', U('storageAutoExitOn', 'On'), 'data-ag-cs-auto-archive-exit', 'on');
-          sa(autoExitOnBtn, 'data-tone', 'secondary');
-          const guardMuteOffBtn = mkB('ag-cs-repo-sync-btn', wbInitUi.guardMuteOn, 'data-ag-cs-guard-mute', 'off');
-          sa(guardMuteOffBtn, 'data-tone', 'secondary');
-          const guardMuteOnBtn = mkB('ag-cs-repo-sync-btn', wbInitUi.guardMuteOff, 'data-ag-cs-guard-mute', 'on');
-          sa(guardMuteOnBtn, 'data-tone', 'secondary');
-          const archActionChip = mkEl('span', 'ag-cs-repo-chip', '');
-          setVis(archActionChip, false);
-          sa(archActionChip, 'data-ag-cs-archive-action-status');
-          const archConfirmBox = mkEl('div', 'ag-cs-thought-cfg-box');
-          setVis(archConfirmBox, false);
-          sa(archConfirmBox, 'data-ag-cs-archive-restart-box', '1');
+          const mkSB = (txt, attr, val, tone = 'secondary') => { const b = mkB('ag-cs-repo-sync-btn', txt, attr, val); sa(b, 'data-tone', tone); return b; };
+          const archiveBtn = mkSB(U('storageArchiveBtn', 'Archive'), 'data-ag-cs-storage-archive');
+          const archRestartBtn = mkSB(U('storageArchiveRestartBtn', 'Archive & Restart'), 'data-ag-cs-archive-restart', undefined, 'amber');
+          const restoreBtn = mkSB(U('storageRestoreBtn', 'Restore Archive'), 'data-ag-cs-storage-restore');
+          const autoExitOffBtn = mkSB(U('storageAutoExitOff', 'Off'), 'data-ag-cs-auto-archive-exit', 'off');
+          const autoExitOnBtn = mkSB(U('storageAutoExitOn', 'On'), 'data-ag-cs-auto-archive-exit', 'on');
+          const guardMuteOffBtn = mkSB(U('stWbGuardMuteOn', 'Reminders On'), 'data-ag-cs-guard-mute', 'off');
+          const guardMuteOnBtn = mkSB(U('stWbGuardMuteOff', 'Mute Forever'), 'data-ag-cs-guard-mute', 'on');
+          const archActionChip = mkEl('span', 'ag-cs-repo-chip', ''); setVis(archActionChip, false); sa(archActionChip, 'data-ag-cs-archive-action-status');
+          const archConfirmBox = mkEl('div', 'ag-cs-thought-cfg-box'); setVis(archConfirmBox, false); sa(archConfirmBox, 'data-ag-cs-archive-restart-box', '1');
           const archConfirmDescEl = mkEl('p', 'ag-cs-thought-hint', U('storageArchiveRestartConfirmDesc'));
           const archConfirmCancel = mkB('ag-cs-thought-btn', U('uninstallCancelBtn', 'Cancel'), 'data-ag-cs-archive-restart-cancel');
           const archConfirmOk = mkB('ag-cs-thought-btn', U('storageArchiveRestartConfirmBtn', 'Confirm & Restart'), 'data-ag-cs-archive-restart-confirm');
-          ap(
-            archConfirmBox,
-            archConfirmDescEl,
-            ap(mkEl('div', 'ag-cs-thought-actions'), ap(mkEl('div', 'ag-cs-thought-btn-group'), archConfirmCancel, archConfirmOk))
-          );
-
-          const restoreConfirmBox = mkEl('div', 'ag-cs-thought-cfg-box');
-          setVis(restoreConfirmBox, false);
-          sa(restoreConfirmBox, 'data-ag-cs-storage-restore-box', '1');
-          const restoreBatchSelect = mkEl('select', 'ag-cs-home-ws-select');
-          sa(restoreBatchSelect, 'data-ag-cs-storage-batch-select', '1');
-          const restoreBatchRow = ap(
-            mkEl('div', 'ag-cs-about-repo-row'),
-            mkEl('span', 'ag-cs-thought-hint', wbInitUi.batchSelectLabel),
-            restoreBatchSelect
-          );
-          setVis(restoreBatchRow, false);
+          ap(archConfirmBox, archConfirmDescEl, ap(mkEl('div', 'ag-cs-thought-actions'), ap(mkEl('div', 'ag-cs-thought-btn-group'), archConfirmCancel, archConfirmOk)));
+          const restoreConfirmBox = mkEl('div', 'ag-cs-thought-cfg-box'); setVis(restoreConfirmBox, false); sa(restoreConfirmBox, 'data-ag-cs-storage-restore-box', '1');
+          const restoreBatchSelect = mkEl('select', 'ag-cs-home-ws-select'); sa(restoreBatchSelect, 'data-ag-cs-storage-batch-select', '1');
+          const restoreBatchRow = ap(mkEl('div', 'ag-cs-about-repo-row'), mkEl('span', 'ag-cs-thought-hint', wbInitUi.batchSelectLabel), restoreBatchSelect); setVis(restoreBatchRow, false);
           const restoreDescEl = mkEl('p', 'ag-cs-thought-hint', U('storageRestoreEmpty'));
           const restoreCancel = mkB('ag-cs-thought-btn', U('uninstallCancelBtn', 'Cancel'), 'data-ag-cs-storage-restore-cancel');
-          const restoreScriptBtn = mkB('ag-cs-thought-btn', wbInitUi.restoreScriptBtn, 'data-ag-cs-storage-res');
-          restoreScriptBtn.disabled = true;
-          const restoreConfirmOk = mkB('ag-cs-thought-btn', U('storageRestoreConfirmBtn', 'Confirm Restore'), 'data-ag-cs-storage-restore-confirm');
-          restoreConfirmOk.disabled = true;
-          ap(
-            restoreConfirmBox,
-            restoreBatchRow,
-            restoreDescEl,
-            ap(mkEl('div', 'ag-cs-thought-actions'), ap(mkEl('div', 'ag-cs-thought-btn-group'), restoreCancel, restoreScriptBtn, restoreConfirmOk))
-          );
+          const restoreScriptBtn = mkB('ag-cs-thought-btn', wbInitUi.restoreScriptBtn, 'data-ag-cs-storage-res'); restoreScriptBtn.disabled = true;
+          const restoreConfirmOk = mkB('ag-cs-thought-btn', U('storageRestoreConfirmBtn', 'Confirm Restore'), 'data-ag-cs-storage-restore-confirm'); restoreConfirmOk.disabled = true;
+          ap(restoreConfirmBox, restoreBatchRow, restoreDescEl, ap(mkEl('div', 'ag-cs-thought-actions'), ap(mkEl('div', 'ag-cs-thought-btn-group'), restoreCancel, restoreScriptBtn, restoreConfirmOk)));
 
-          // 懒加载存储明细与归档工作台抽屉（展开前 0 storage-detail 请求；>14d 预设必须经二次确认且与其它确认框互斥）
+          // 存储明细与归档工作台抽屉
           const stWb = mkEl('details', 'ag-cs-thought-cfg-box');
           sa(stWb, 'data-ag-cs-storage-wb', '1');
-          const stSum = mkEl('summary', '', wbInitUi.summary);
-          const stPre = mkEl('pre', 'ag-cs-license-pre', '');
-          sa(stPre, 'data-ag-cs-storage-detail', '1');
-          const stOldBtn = mkB('ag-cs-repo-sync-btn', wbInitUi.oldMainBtn, 'data-ag-cs-storage-old');
-          sa(stOldBtn, 'data-tone', 'secondary');
-          const stRefBtn = mkB('ag-cs-repo-sync-btn', wbInitUi.refreshBtn, 'data-ag-cs-storage-ref');
-          sa(stRefBtn, 'data-tone', 'secondary');
-          const oldMainConfirmBox = mkEl('div', 'ag-cs-thought-cfg-box');
-          setVis(oldMainConfirmBox, false);
-          sa(oldMainConfirmBox, 'data-ag-cs-storage-old-box', '1');
-          const oldMainConfirmCancel = mkB('ag-cs-thought-btn', U('uninstallCancelBtn', 'Cancel'), 'data-ag-cs-storage-old-cancel');
-          const oldMainConfirmOk = mkB('ag-cs-thought-btn', wbInitUi.oldMainConfirmBtn, 'data-ag-cs-storage-old-confirm');
-          const oldMainRestartOk = mkB('ag-cs-thought-btn', wbInitUi.oldMainRestartBtn, 'data-ag-cs-storage-old-restart');
-          ap(
-            oldMainConfirmBox,
-            mkEl('p', 'ag-cs-thought-hint', wbInitUi.oldMainConfirmDesc),
-            ap(mkEl('div', 'ag-cs-thought-actions'), ap(mkEl('div', 'ag-cs-thought-btn-group'), oldMainConfirmCancel, oldMainConfirmOk, oldMainRestartOk))
-          );
-          ap(
-            stWb,
-            stSum,
-            stPre,
-            ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-thought-btn-group'), stOldBtn, stRefBtn)),
-            oldMainConfirmBox
-          );
+          const stSum = mkEl('summary', '', wbInitUi.summary), stPre = mkEl('pre', 'ag-cs-license-pre', ''); sa(stPre, 'data-ag-cs-storage-detail', '1');
+          const stOldBtn = mkB('ag-cs-repo-sync-btn', wbInitUi.oldMainBtn, 'data-ag-cs-storage-old'), stRefBtn = mkB('ag-cs-repo-sync-btn', wbInitUi.refreshBtn, 'data-ag-cs-storage-ref');
+          sa(stOldBtn, 'data-tone', 'secondary'); sa(stRefBtn, 'data-tone', 'secondary');
+          const oldMainConfirmBox = mkEl('div', 'ag-cs-thought-cfg-box'); setVis(oldMainConfirmBox, false); sa(oldMainConfirmBox, 'data-ag-cs-storage-old-box', '1');
+          const oldMainConfirmCancel = mkB('ag-cs-thought-btn', U('uninstallCancelBtn', 'Cancel'), 'data-ag-cs-storage-old-cancel'), oldMainConfirmOk = mkB('ag-cs-thought-btn', wbInitUi.oldMainConfirmBtn, 'data-ag-cs-storage-old-confirm'), oldMainRestartOk = mkB('ag-cs-thought-btn', U('stWbOldMainRestartBtn', 'Archive >14d Main & Restart'), 'data-ag-cs-storage-old-restart');
+          ap(oldMainConfirmBox, mkEl('p', 'ag-cs-thought-hint', wbInitUi.oldMainConfirmDesc), ap(mkEl('div', 'ag-cs-thought-actions'), ap(mkEl('div', 'ag-cs-thought-btn-group'), oldMainConfirmCancel, oldMainConfirmOk, oldMainRestartOk)));
+          ap(stWb, stSum, stPre, ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-thought-btn-group'), stOldBtn, stRefBtn)), oldMainConfirmBox);
 
-          const goMemChip = mkChip(U('goMemLimitUnset', 'Not set'), 'data-ag-cs-gomemlimit-status');
-          const goMemSel = mkEl('select', 'ag-cs-home-ws-select');
+          const goMemChip = mkChip(U('goMemLimitUnset', 'Not set'), 'data-ag-cs-gomemlimit-status'), goMemSel = mkEl('select', 'ag-cs-home-ws-select');
           sa(goMemSel, 'data-ag-cs-gomemlimit-select', '1');
-          for (const pv of ['2GiB', '2500MiB', '3GiB', '4GiB']) {
-            const opt = mkEl('option', '', pv === '2GiB' ? '2GiB ★' : pv);
-            opt.value = pv;
-            ap(goMemSel, opt);
-          }
+          for (const pv of ['2GiB', '2500MiB', '3GiB', '4GiB']) { const opt = mkEl('option', '', pv === '2GiB' ? '2GiB ★' : pv); opt.value = pv; ap(goMemSel, opt); }
           goMemSel.value = '2GiB';
-          const goMemApplyBtn = mkB('ag-cs-repo-sync-btn', U('goMemLimitApplyBtn', 'Apply'), 'data-ag-cs-gomemlimit-apply');
-          const goMemClearBtn = mkB('ag-cs-repo-sync-btn', U('goMemLimitClearBtn', 'Clear'), 'data-ag-cs-gomemlimit-clear');
+          const goMemApplyBtn = mkB('ag-cs-repo-sync-btn', U('goMemLimitApplyBtn', 'Apply'), 'data-ag-cs-gomemlimit-apply'), goMemClearBtn = mkB('ag-cs-repo-sync-btn', U('goMemLimitClearBtn', 'Clear'), 'data-ag-cs-gomemlimit-clear');
           sa(goMemClearBtn, 'data-tone', 'secondary');
 
-          let storageBusy = false;
-          let goMemBusy = false;
-          let detailLoaded = false;
-          let selectedBatchName = '';
-          let cachedBatches = [];
+          let storageBusy = false, goMemBusy = false, detailLoaded = false, selectedBatchName = '', cachedBatches = [];
           const fmtMbShort = (v) => (Number(v) >= 1024 ? `${(Number(v) / 1024).toFixed(2)} GB` : `${Math.round(Number(v) || 0)} MB`);
           const toggleConfirmBox = (targetBox) => {
-            const boxes = [archConfirmBox, restoreConfirmBox, oldMainConfirmBox];
-            const shouldOpen = Boolean(targetBox && targetBox.hidden);
-            runGuardedMut(() => {
-              for (const box of boxes) setVis(box, box === targetBox ? shouldOpen : false);
-            });
+            const boxes = [archConfirmBox, restoreConfirmBox, oldMainConfirmBox], shouldOpen = Boolean(targetBox && targetBox.hidden);
+            runGuardedMut(() => { for (const box of boxes) setVis(box, box === targetBox ? shouldOpen : false); });
             return shouldOpen;
           };
           const syncRestoreDesc = () => {
-            const uNow = uiText(getLang()) || ui;
-            const wl = getStorageWbUi(getLang());
-            if (selectedBatchName) {
-              restoreDescEl[K_TC] = fmtTpl(wl.restoreSelectedDescTpl || uNow.storageRestoreConfirmDesc || '{0}', [selectedBatchName]);
-              restoreConfirmOk.disabled = false;
-              restoreScriptBtn.disabled = false;
-            } else {
-              restoreDescEl[K_TC] = uNow.storageRestoreEmpty || 'No archive batches yet';
-              restoreConfirmOk.disabled = true;
-              restoreScriptBtn.disabled = true;
-            }
+            const uNow = uiText(getLang()) || ui, wl = getStorageWbUi(getLang()), hasSel = Boolean(selectedBatchName);
+            restoreDescEl[K_TC] = hasSel ? fmtTpl(wl.restoreSelectedDescTpl || uNow.storageRestoreConfirmDesc || '{0}', [selectedBatchName]) : (uNow.storageRestoreEmpty || 'No archive batches yet');
+            restoreConfirmOk.disabled = !hasSel; restoreScriptBtn.disabled = !hasSel;
           };
           const syncRestoreBatches = (batches, latestBatch) => {
             const list = [];
-            if (isArr(batches)) {
-              for (const b of batches) {
-                if (b && typeof b.batchName === 'string' && b.batchName) list.push(b);
-              }
-            }
-            if (list.length === 0 && latestBatch && typeof latestBatch.batchName === 'string' && latestBatch.batchName) {
-              list.push(latestBatch);
-            }
-            cachedBatches = list;
-            const prevSelected = selectedBatchName;
-            restoreBatchSelect[K_TC] = '';
+            if (isArr(batches)) for (const b of batches) if (b && typeof b.batchName === 'string' && b.batchName) list.push(b);
+            if (!list.length && latestBatch && typeof latestBatch.batchName === 'string' && latestBatch.batchName) list.push(latestBatch);
+            cachedBatches = list; const prevSel = selectedBatchName; restoreBatchSelect[K_TC] = '';
             for (const b of list) {
-              const label =
-                b.movedCount !== undefined || b.movedMb !== undefined
-                  ? `${b.batchName} (${b.movedCount || 0}/${fmtMbShort(b.movedMb)})`
-                  : b.batchName;
-              const opt = mkEl('option', '', label);
-              opt.value = b.batchName;
-              ap(restoreBatchSelect, opt);
+              const opt = mkEl('option', '', b.movedCount !== undefined || b.movedMb !== undefined ? `${b.batchName} (${b.movedCount || 0}/${fmtMbShort(b.movedMb)})` : b.batchName);
+              opt.value = b.batchName; ap(restoreBatchSelect, opt);
             }
-            if (list.length > 0) {
-              const kept = list.some((b) => b.batchName === prevSelected) ? prevSelected : list[0].batchName;
-              selectedBatchName = kept;
-              restoreBatchSelect.value = kept;
-              setVis(restoreBatchRow, true);
-            } else {
-              selectedBatchName = '';
-              restoreBatchSelect.value = '';
-              setVis(restoreBatchRow, false);
-            }
+            const kept = list.length ? (list.some((b) => b.batchName === prevSel) ? prevSel : list[0].batchName) : '';
+            selectedBatchName = kept; restoreBatchSelect.value = kept; setVis(restoreBatchRow, list.length > 0);
             syncRestoreDesc();
           };
-          const syncAutoExitButtons = (enabled) => {
-            const on = Boolean(enabled);
-            runGuardedMut(() => {
-              if (!on) sa(autoExitOffBtn, 'data-active', '1');
-              else ra(autoExitOffBtn, 'data-active');
-              if (on) sa(autoExitOnBtn, 'data-active', '1');
-              else ra(autoExitOnBtn, 'data-active');
-            });
+          const syncAutoExitButtons = (en) => {
+            const on = Boolean(en);
+            runGuardedMut(() => { on ? ra(autoExitOffBtn, 'data-active') : sa(autoExitOffBtn, 'data-active', '1'); on ? sa(autoExitOnBtn, 'data-active', '1') : ra(autoExitOnBtn, 'data-active'); });
           };
           const syncGuardMuteButtons = (muted) => {
             const isMuted = Boolean(muted);
@@ -3217,38 +2559,26 @@
 
           const applyStorageView = (st, prepared) => {
             if (!storageChip[K_IC] || !st || st.offline || st.timeout) return;
-            const u = uiText(getLang()) || ui;
-            const wl = getStorageWbUi(getLang());
+            const u = uiExtOf(getLang()), wl = getStorageWbUi(getLang());
             runGuardedMut(() => {
-              if (typeof st.detailText === 'string') {
-                stPre[K_TC] = st.detailText;
-                detailLoaded = true;
-              }
-              if (isArr(st.batches) || st.latestBatch) {
-                syncRestoreBatches(st.batches, st.latestBatch);
-              }
-              if (st.ok === false && st.error) {
-                setChip(storageChip, 'error', st.error);
-                return;
-              }
+              if (typeof st.detailText === 'string') { stPre[K_TC] = st.detailText; detailLoaded = true; }
+              if (isArr(st.batches) || st.latestBatch) syncRestoreBatches(st.batches, st.latestBatch);
+              if (st.ok === false && st.error) { setChip(storageChip, 'error', st.error); return; }
               if (typeof st.autoArchiveOnExit === 'boolean') syncAutoExitButtons(st.autoArchiveOnExit);
               if (typeof st.guardMuted === 'boolean') syncGuardMuteButtons(st.guardMuted);
               if (typeof st.archivableSubagentCount === 'number' && st.archivableSubagentCount === 0) {
-                archConfirmDescEl[K_TC] = wl.noSubarchHint || u.storageArchiveRestartConfirmDesc || '';
+                archConfirmDescEl[K_TC] = u.stWbNoSubarchHint || u.storageArchiveRestartConfirmDesc || '';
               } else if (typeof st.archivableSubagentCount === 'number' && st.archivableSubagentCount > 0) {
                 archConfirmDescEl[K_TC] = u.storageArchiveRestartConfirmDesc || '';
               }
               if (!hasUserActionChip && st.lastArchiveResult && typeof st.lastArchiveResult === 'object') {
                 const lr = st.lastArchiveResult;
                 if (lr.ok === false && lr.error) {
-                  setVis(archActionChip, true);
-                  setChip(archActionChip, 'error', fmtTpl(wl.lastErrTpl || '{0}', [lr.error]));
+                  setVis(archActionChip, true); setChip(archActionChip, 'error', fmtTpl(u.stWbLastErrTpl || 'Last task failed: {0}', [lr.error]));
                 } else if (lr.ok === true && Number(lr.movedCount) > 0) {
-                  setVis(archActionChip, true);
-                  setChip(archActionChip, 'ok', fmtTpl(wl.lastMovedTpl || '{0}/{1}', [lr.movedCount, fmtMbShort(lr.movedMb)]));
+                  setVis(archActionChip, true); setChip(archActionChip, 'ok', fmtTpl(u.stWbLastMovedTpl || 'Last archive: moved {0} ({1})', [lr.movedCount, fmtMbShort(lr.movedMb)]));
                 } else if (lr.ok === true && Number(lr.restoredCount) > 0) {
-                  setVis(archActionChip, true);
-                  setChip(archActionChip, 'ok', fmtTpl(wl.lastRestoredTpl || '{0}', [lr.restoredCount]));
+                  setVis(archActionChip, true); setChip(archActionChip, 'ok', fmtTpl(u.stWbLastRestoredTpl || 'Last restore: recovered {0}', [lr.restoredCount]));
                 }
               }
               const clipPath = st.clipPath || st.archiveScriptPath || st.restoreScriptPath;
@@ -3264,28 +2594,14 @@
                   chipMsg = fmtTpl(u.storageReadyTpl || '{0}/{1}:{2}', [st.archivableSubagentCount || 0, fmtMbShort(st.archivableSubagentMb), st.archiveScriptPath]);
                 }
                 setChip(storageChip, 'updated', chipMsg || clipPath);
-                try { if (clipPath) navigator?.clipboard?.writeText?.(clipPath)?.catch?.(() => {}); } catch {}
+                if (clipPath) navigator?.clipboard?.writeText?.(clipPath)?.catch?.(() => {});
               } else if (st.action !== 'storage-detail') {
                 const memSuffix = Number(st.lsMemoryMb) > 0 ? ` · ${fmtTpl(u.storageLsMemTpl || 'LS {0}', [fmtMbShort(st.lsMemoryMb)])}` : '';
                 const hasHighLsMem = isArr(st.warnReasons) ? st.warnReasons.includes('ls-memory') : Number(st.lsMemoryMb) >= 4096;
                 const archSubCnt = typeof st.archivableSubagentCount === 'number' ? st.archivableSubagentCount : null;
                 const effectiveWarn = Boolean(st.warn) && (hasHighLsMem || archSubCnt === null || archSubCnt > 0);
-                const statusWord = effectiveWarn
-                  ? u.storageWarn || '!'
-                  : st.warn && archSubCnt === 0
-                    ? wl.mainHeavyOk || u.storageOk || 'OK'
-                    : u.storageOk || 'OK';
-                setChip(
-                  storageChip,
-                  effectiveWarn ? 'warn' : 'ok',
-                  fmtTpl(u.storageSummaryTpl || '{0}({1}/{2}/{3}){4}', [
-                    fmtMbShort(st.totalMb),
-                    st.mainCount || 0,
-                    st.subagentCount || 0,
-                    fmtMbShort(st.subagentMb),
-                    statusWord,
-                  ]) + memSuffix
-                );
+                const statusWord = effectiveWarn ? u.storageWarn || '!' : st.warn && archSubCnt === 0 ? u.stWbMainHeavyOk || '0 archivable subagents' : u.storageOk || 'OK';
+                setChip(storageChip, effectiveWarn ? 'warn' : 'ok', fmtTpl(u.storageSummaryTpl || '{0}({1}/{2}/{3}){4}', [fmtMbShort(st.totalMb), st.mainCount || 0, st.subagentCount || 0, fmtMbShort(st.subagentMb), statusWord]) + memSuffix);
               }
             });
           };
@@ -3320,105 +2636,60 @@
               .then((st) => st && applyGoMemView(st))
               .catch(() => {});
           };
-          const loadStorageDetail = (force) => {
+          const runStorage = (btn, action, payload, onOk, keepDis) => {
             if (storageBusy) return;
             storageBusy = true;
-            const wl = getStorageWbUi(getLang());
-            runGuardedMut(() => {
-              stRefBtn.disabled = true;
-              if (!detailLoaded) stPre[K_TC] = wl.loading;
-            });
-            void invokePrismRepoAction('storage-detail', version, { lang: getLang(), ...(force ? { force: true } : null) })
-              .then((st) => st && applyStorageView(st, false))
+            runGuardedMut(() => { btn.disabled = true; });
+            void invokePrismRepoAction(action, version, payload)
+              .then(onOk)
               .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false))
               .finally(() => {
                 storageBusy = false;
-                runGuardedMut(() => { if (stRefBtn[K_IC]) stRefBtn.disabled = false; });
+                runGuardedMut(() => { if (btn[K_IC]) btn.disabled = Boolean(keepDis?.()); });
               });
           };
-          on(stWb, 'toggle', () => {
-            if (stWb.open && !detailLoaded) loadStorageDetail(false);
-          });
+          const handleConfirmRes = (r, okKey, box) => {
+            if (!archActionChip[K_IC]) return;
+            const uNow = uiText(getLang()) || ui;
+            runGuardedMut(() => {
+              setVis(archActionChip, true);
+              if (r && r.ok) {
+                setChip(archActionChip, 'updated', uNow[okKey] || 'OK');
+                setVis(box, false);
+              } else {
+                setChip(archActionChip, 'error', r?.code === 'HOST_BUSY' ? (uNow.storageGuardBusyMsg || r.error) : (r?.error || 'Err'));
+              }
+            });
+          };
+          const loadStorageDetail = (force) => {
+            if (storageBusy) return;
+            const wl = getStorageWbUi(getLang());
+            if (!detailLoaded) runGuardedMut(() => { stPre[K_TC] = wl.loading; });
+            runStorage(stRefBtn, 'storage-detail', { lang: getLang(), ...(force ? { force: true } : null) }, (st) => st && applyStorageView(st, false));
+          };
+          on(stWb, 'toggle', () => { if (stWb.open && !detailLoaded) loadStorageDetail(false); });
           onClk(stRefBtn, () => loadStorageDetail(true));
-          onClk(stOldBtn, () => { toggleConfirmBox(oldMainConfirmBox); });
+          onClk(stOldBtn, () => toggleConfirmBox(oldMainConfirmBox));
           onClk(oldMainConfirmCancel, () => runGuardedMut(() => setVis(oldMainConfirmBox, false)));
           onClk(oldMainConfirmOk, () => {
-            if (storageBusy) return;
-            storageBusy = true;
-            runGuardedMut(() => { oldMainConfirmOk.disabled = true; oldMainRestartOk.disabled = true; });
-            void invokePrismRepoAction('prepare-archive', version, {
-              mode: 'subagents+old-main',
-              oldMain: true,
-              confirm: true,
-              lang: getLang(),
-            })
-              .then((st) => {
-                if (!st) return;
-                applyStorageView(st, true);
-                if (st.ok !== false) runGuardedMut(() => setVis(oldMainConfirmBox, false));
-              })
-              .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false))
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => {
-                  if (oldMainConfirmOk[K_IC]) oldMainConfirmOk.disabled = false;
-                  if (oldMainRestartOk[K_IC]) oldMainRestartOk.disabled = false;
-                });
-              });
+            runStorage(oldMainConfirmOk, 'prepare-archive', { mode: 'subagents+old-main', oldMain: true, confirm: true, lang: getLang() }, (st) => {
+              if (!st) return;
+              applyStorageView(st, true);
+              if (st.ok !== false) runGuardedMut(() => setVis(oldMainConfirmBox, false));
+            });
           });
           onClk(oldMainRestartOk, () => {
             if (storageBusy) return;
-            storageBusy = true;
             hasUserActionChip = true;
             const u = uiText(getLang()) || ui;
-            runGuardedMut(() => {
-              oldMainConfirmOk.disabled = true;
-              oldMainRestartOk.disabled = true;
-              setVis(archActionChip, true);
-              setChip(archActionChip, 'idle', u.storageArchiveRestartRunning || '...');
-            });
-            void invokePrismRepoAction('archive-and-restart', version, {
-              mode: 'subagents+old-main',
-              oldMain: true,
-              confirm: true,
-            })
-              .then((r) => {
-                if (!archActionChip[K_IC]) return;
-                const uNow = uiText(getLang()) || ui;
-                runGuardedMut(() => {
-                  setVis(archActionChip, true);
-                  if (r && r.ok) {
-                    setChip(archActionChip, 'updated', uNow.storageArchiveRestartScheduled || 'OK');
-                    setVis(oldMainConfirmBox, false);
-                  } else {
-                    setChip(archActionChip, 'error', r?.code === 'HOST_BUSY' ? (uNow.storageGuardBusyMsg || r.error) : (r?.error || 'Err'));
-                  }
-                });
-              })
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => {
-                  if (oldMainConfirmOk[K_IC]) oldMainConfirmOk.disabled = false;
-                  if (oldMainRestartOk[K_IC]) oldMainRestartOk.disabled = false;
-                });
-              });
+            runGuardedMut(() => { setVis(archActionChip, true); setChip(archActionChip, 'idle', u.storageArchiveRestartRunning || '...'); });
+            runStorage(oldMainRestartOk, 'archive-and-restart', { mode: 'subagents+old-main', oldMain: true, confirm: true, lang: getLang() }, (r) => handleConfirmRes(r, 'storageArchiveRestartScheduled', oldMainConfirmBox));
           });
           on(restoreBatchSelect, 'change', () => {
             selectedBatchName = restoreBatchSelect.value || '';
             runGuardedMut(() => syncRestoreDesc());
           });
-          onClk(archiveBtn, () => {
-            if (storageBusy) return;
-            storageBusy = true;
-            runGuardedMut(() => { archiveBtn.disabled = true; });
-            void invokePrismRepoAction('prepare-archive', version, { lang: getLang() })
-              .then((st) => st && applyStorageView(st, true))
-              .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false))
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => { if (archiveBtn[K_IC]) archiveBtn.disabled = false; });
-              });
-          });
+          onClk(archiveBtn, () => runStorage(archiveBtn, 'prepare-archive', { lang: getLang() }, (st) => st && applyStorageView(st, true)));
           const toggleAutoExit = (enabled) => {
             syncAutoExitButtons(enabled);
             const win = getWin();
@@ -3429,7 +2700,6 @@
               try { saveSetting('autoArchiveOnExit', enabled); } catch {}
               return;
             }
-            // 无 CDP setting 绑定（纯内存状态/单测环境）时同步本地状态；真运行态仅走 storage-auto-exit 单路写盘与广播
             if (!hasSettingBinding) {
               try { saveSetting('autoArchiveOnExit', enabled); } catch {}
             }
@@ -3454,98 +2724,44 @@
             hasUserActionChip = true;
             void invokePrismRepoAction('storage-snooze', version, { muted: Boolean(muted) }).then((r) => {
               if (r && r.ok !== false && !r.offline && archActionChip[K_IC]) {
-                const wlNow = getStorageWbUi(getLang());
-                runGuardedMut(() => {
-                  setVis(archActionChip, true);
-                  setChip(archActionChip, 'ok', muted ? wlNow.guardMuteOff : wlNow.guardMuteOn);
-                });
+                const uNow = uiExtOf(getLang());
+                runGuardedMut(() => { setVis(archActionChip, true); setChip(archActionChip, 'ok', muted ? (uNow.stWbGuardMuteOff || 'Mute Forever') : (uNow.stWbGuardMuteOn || 'Reminders On')); });
               }
             });
           };
           onClk(guardMuteOffBtn, () => toggleGuardMute(false));
           onClk(guardMuteOnBtn, () => toggleGuardMute(true));
-          onClk(archRestartBtn, () => { toggleConfirmBox(archConfirmBox); });
+          onClk(archRestartBtn, () => toggleConfirmBox(archConfirmBox));
           onClk(archConfirmCancel, () => runGuardedMut(() => setVis(archConfirmBox, false)));
           onClk(archConfirmOk, () => {
             if (storageBusy) return;
-            storageBusy = true;
             hasUserActionChip = true;
             const u = uiText(getLang()) || ui;
-            runGuardedMut(() => {
-              archConfirmOk.disabled = true;
-              setVis(archActionChip, true);
-              setChip(archActionChip, 'idle', u.storageArchiveRestartRunning || '...');
-            });
-            void invokePrismRepoAction('archive-and-restart', version, { confirm: true })
-              .then((r) => {
-                if (!archActionChip[K_IC]) return;
-                const uNow = uiText(getLang()) || ui;
-                runGuardedMut(() => {
-                  setVis(archActionChip, true);
-                  if (r && r.ok) {
-                    setChip(archActionChip, 'updated', uNow.storageArchiveRestartScheduled || 'OK');
-                    setVis(archConfirmBox, false);
-                  } else {
-                    setChip(archActionChip, 'error', r?.code === 'HOST_BUSY' ? (uNow.storageGuardBusyMsg || r.error) : (r?.error || 'Err'));
-                  }
-                });
-              })
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => { if (archConfirmOk[K_IC]) archConfirmOk.disabled = false; });
-              });
+            runGuardedMut(() => { setVis(archActionChip, true); setChip(archActionChip, 'idle', u.storageArchiveRestartRunning || '...'); });
+            runStorage(archConfirmOk, 'archive-and-restart', { confirm: true }, (r) => handleConfirmRes(r, 'storageArchiveRestartScheduled', archConfirmBox));
           });
           onClk(restoreBtn, () => {
-            const opened = toggleConfirmBox(restoreConfirmBox);
-            if (opened) {
+            if (toggleConfirmBox(restoreConfirmBox)) {
               void invokePrismRepoAction('restore-archive', version, { listOnly: true }).then((r) => {
-                if (!r || !r.ok || !Array.isArray(r.batches) || !restoreDescEl[K_IC]) return;
-                runGuardedMut(() => syncRestoreBatches(r.batches, r.batches[0] || null));
+                if (r?.ok && Array.isArray(r.batches) && restoreDescEl[K_IC]) runGuardedMut(() => syncRestoreBatches(r.batches, r.batches[0] || null));
               });
             }
           });
           onClk(restoreCancel, () => runGuardedMut(() => setVis(restoreConfirmBox, false)));
           onClk(restoreScriptBtn, () => {
-            if (storageBusy || !selectedBatchName) return;
-            storageBusy = true;
-            runGuardedMut(() => { restoreScriptBtn.disabled = true; });
-            void invokePrismRepoAction('prepare-restore', version, { batchName: selectedBatchName, lang: getLang() })
-              .then((st) => st && applyStorageView(st, true))
-              .catch((err) => applyStorageView({ ok: false, error: String(err?.message || err) }, false))
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => { if (restoreScriptBtn[K_IC]) restoreScriptBtn.disabled = !selectedBatchName; });
-              });
+            if (!selectedBatchName) return;
+            runStorage(restoreScriptBtn, 'prepare-restore', { batchName: selectedBatchName, lang: getLang() }, (st) => st && applyStorageView(st, true), () => !selectedBatchName);
           });
           onClk(restoreConfirmOk, () => {
-            if (storageBusy || !selectedBatchName) return;
-            storageBusy = true;
+            if (!selectedBatchName) return;
             hasUserActionChip = true;
-            runGuardedMut(() => { restoreConfirmOk.disabled = true; });
-            void invokePrismRepoAction('restore-archive', version, { confirm: true, batchName: selectedBatchName })
-              .then((r) => {
-                if (!archActionChip[K_IC]) return;
-                const uNow = uiText(getLang()) || ui;
-                runGuardedMut(() => {
-                  setVis(archActionChip, true);
-                  if (r && r.ok) {
-                    setChip(archActionChip, 'updated', uNow.storageRestoreScheduled || 'OK');
-                    setVis(restoreConfirmBox, false);
-                  } else {
-                    setChip(archActionChip, 'error', r?.code === 'HOST_BUSY' ? (uNow.storageGuardBusyMsg || r.error) : (r?.error || 'Err'));
-                  }
-                });
-              })
-              .finally(() => {
-                storageBusy = false;
-                runGuardedMut(() => { if (restoreConfirmOk[K_IC]) restoreConfirmOk.disabled = !selectedBatchName; });
-              });
+            runStorage(restoreConfirmOk, 'restore-archive', { confirm: true, batchName: selectedBatchName }, (r) => handleConfirmRes(r, 'storageRestoreScheduled', restoreConfirmBox), () => !selectedBatchName);
           });
-          onClk(goMemApplyBtn, () => {
+          const runGoMem = (action, payload) => {
             if (goMemBusy) return;
             goMemBusy = true;
             runGuardedMut(() => { goMemApplyBtn.disabled = true; goMemClearBtn.disabled = true; });
-            void invokePrismRepoAction('gomemlimit-set', version, { value: goMemSel.value })
+            void invokePrismRepoAction(action, version, payload)
               .then((st) => st && applyGoMemView(st))
               .finally(() => {
                 goMemBusy = false;
@@ -3554,21 +2770,9 @@
                   if (goMemClearBtn[K_IC]) goMemClearBtn.disabled = false;
                 });
               });
-          });
-          onClk(goMemClearBtn, () => {
-            if (goMemBusy) return;
-            goMemBusy = true;
-            runGuardedMut(() => { goMemApplyBtn.disabled = true; goMemClearBtn.disabled = true; });
-            void invokePrismRepoAction('gomemlimit-clear', version)
-              .then((st) => st && applyGoMemView(st))
-              .finally(() => {
-                goMemBusy = false;
-                runGuardedMut(() => {
-                  if (goMemApplyBtn[K_IC]) goMemApplyBtn.disabled = false;
-                  if (goMemClearBtn[K_IC]) goMemClearBtn.disabled = false;
-                });
-              });
-          });
+          };
+          onClk(goMemApplyBtn, () => runGoMem('gomemlimit-set', { value: goMemSel.value }));
+          onClk(goMemClearBtn, () => runGoMem('gomemlimit-clear'));
 
           const goMemBox = mkEl('div', 'ag-cs-thought-cfg-box');
           sa(goMemBox, 'data-ag-cs-gomemlimit-box', '1');
@@ -3585,7 +2789,7 @@
             archConfirmBox,
             restoreConfirmBox,
             ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', U('storageAutoExitTitle', 'Auto-Archive')), mkEl('span', 'ag-cs-thought-hint', U('storageAutoExitDesc'))), ap(mkEl('div', 'ag-cs-thought-btn-group'), autoExitOffBtn, autoExitOnBtn)),
-            ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', wbInitUi.guardMuteTitle), mkEl('span', 'ag-cs-thought-hint', wbInitUi.guardMuteDesc)), ap(mkEl('div', 'ag-cs-thought-btn-group'), guardMuteOffBtn, guardMuteOnBtn)),
+            ap(mkEl('div', 'ag-cs-about-repo-row'), ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', U('stWbGuardMuteTitle', 'Storage Guard Reminder Banner')), mkEl('span', 'ag-cs-thought-hint', U('stWbGuardMuteDesc', 'Only prompts when archivable subagents exist or background RAM >= 4 GB'))), ap(mkEl('div', 'ag-cs-thought-btn-group'), guardMuteOffBtn, guardMuteOnBtn)),
             stWb,
             goMemBox
           );
@@ -3734,9 +2938,9 @@
                 dl.download = `obsidian-prism-settings-v${version}.json`;
                 dl.click?.();
                 setTimeout(() => URL.revokeObjectURL(url), 1500);
-              } else win?.navigator?.clipboard?.writeText?.(jsonStr);
+              } else win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});
             } catch {
-              try { win?.navigator?.clipboard?.writeText?.(jsonStr); } catch {}
+              win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});
             }
             setCfgStatus(uNow.cfgExportOk || 'OK', 'ok');
           });
@@ -3799,7 +3003,6 @@
           const resetBtn = mkB('ag-cs-cfg-btn', U('cfgResetBtn', 'Reset Defaults'), 'data-ag-cs-cfg-action', 'reset');
           onClk(resetBtn, () => {
             const defs = getDefaultSettingsPatch();
-            defs.language = 'auto';
             pendingCfgToast = { key: 'cfgResetOk', fallback: 'OK', tone: 'ok', exp: Date.now() + 2500 };
             applyBatch(defs);
             const curTh = getThoughtUiHandle();
@@ -3892,6 +3095,7 @@
     SETTINGS_SEC_ID,
     PRISM_SETTINGS_SCHEMA,
     PRISM_STORAGE_KEYS,
+    PRISM_STORAGE_PREFIXES,
     SCENE_PRESETS,
     UPSTREAM_CREDITS,
     parseMascotSpec,

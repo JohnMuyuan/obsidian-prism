@@ -1120,13 +1120,7 @@ test('Scenario 7 (R1~R5 防风控加固): 拖动松手单次提交 + 零原型�
   assert.equal(googleTransRe.test(expr), false, 'R4: compiled bundle must contain zero translate.googleapis.com');
   assert.ok(Buffer.byteLength(expr, 'utf8') <= 704000, 'Default bundle must stay <= 704,000 B (< 690 KiB)');
 
-  // R5: inline-widget.cjs QUOTA_HOVER_COOLDOWN >= 20000 & MANUAL_REFRESH_COOLDOWN >= 5000 + host-workbench-enhancer 分帧折叠
-  const iwSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'pulse-dashboard', 'compat', 'inline-widget.cjs'), 'utf8');
-  const qm = iwSrc.match(/QUOTA_HOVER_COOLDOWN=(\d+)/);
-  assert.ok(qm && Number(qm[1]) >= 20000, 'R5: QUOTA_HOVER_COOLDOWN must be >= 20000ms');
-  const mm = iwSrc.match(/MANUAL_REFRESH_COOLDOWN=(\d+)/);
-  assert.ok(mm && Number(mm[1]) >= 5000, 'R5: MANUAL_REFRESH_COOLDOWN must be >= 5000ms');
-
+  // R5: host-workbench-enhancer 分帧折叠（原 0 调用孤儿 compat/inline-widget.cjs 已物理移除）
   const hweSrc = fs.readFileSync(path.join(ROOT, 'host-workbench-enhancer.js'), 'utf8');
   const hweEnv = createSimEnv();
   const conv = hweEnv.makeEl('div', { attrs: { 'data-testid': 'conversation-view' } });
@@ -1798,16 +1792,17 @@ test('Scenario 12 (Issue #80 / v2.35.1 nested Orchestrator L3 inside L2): L2 nev
 
   const agObs = upstreamLib.installAntigravityObserver({ document: env.doc, window: env.win, MutationObserver: env.win.MutationObserver });
 
-  // 1) SLIDER_CSS keeps v108-i18n prefix intact while excluding L2 rows & data-ag-cs-orch-l2 on both [role='menu'] and div[role='presentation']
+  // 1) SLIDER_CSS has 0 :has() selectors and hides L3 via html[data-ces-slider-ready='1']-gated attribute hooks without touching L2
   const css = env.doc.getElementById('ag-codex-effort-slider-styles').textContent;
+  assert.equal(/:has\(/.test(css), false, 'SLIDER_CSS must contain 0 :has() selectors');
   assert.ok(
-    css.includes("html[data-ces-slider-ready='1'] [role='menu']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel'])):not(:has([data-testid='orchestrator-picker-row'])):not([data-ag-cs-orch-l2='1'])"),
-    'SLIDER_CSS [role=menu] L3 rule must preserve prefix and exclude L2 rows/marker'
+    css.includes("html[data-ces-slider-ready='1'] [data-ces-hide-panel='1'],html[data-ces-slider-ready='1'] [data-ag-cs-orch-l3='1']{display:none!important"),
+    'SLIDER_CSS must suppress effort/L3 submenus via data-ces-hide-panel and data-ag-cs-orch-l3'
   );
-  assert.ok(
-    css.includes("html[data-ces-slider-ready='1'] div[role='presentation']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel'])):not(:has([data-testid='orchestrator-picker-row'])):not(:has([data-ag-cs-orch-l2='1']))"),
-    'SLIDER_CSS div[role=presentation] L3 rule must exclude L2 positioner wrapper'
-  );
+  assert.equal(l2Menu.hasAttribute('data-ces-hide-panel'), false, 'L2 menu must NEVER be tagged data-ces-hide-panel');
+  assert.equal(l2Pos.hasAttribute('data-ces-hide-panel'), false, 'Outer L2 positioner must NEVER be tagged data-ces-hide-panel');
+  assert.equal(l3Menu.getAttribute('data-ces-hide-panel'), '1', 'Nested L3 menu must be tagged data-ces-hide-panel=1');
+  assert.equal(l3Pos.getAttribute('data-ces-hide-panel'), '1', 'Nested L3 positioner must be tagged data-ces-hide-panel=1');
 
   // 2) Cold-mounted L2 with 5 nested L3 effort items stays bound as L2 and NEVER gets tagged orch-l3
   assert.equal(l2Menu.getAttribute('data-ag-cs-orch-l2'), '1', 'L2 menu must stay bound despite 5 nested L3 effort items');
@@ -2140,7 +2135,7 @@ test('Gemini effort slider renders 4-point star knob/ticks/particles and Blue->D
     const styleText = env.head.querySelector('#ag-codex-effort-slider-styles')?.textContent || '';
     assert.ok(styleText.includes("width:calc(var(--ces-fill,14px) + 14px);max-width:100%;border-radius:999px"), 'Gemini fill layer must extend +14px with full pill radius so max tier leaves zero empty white gap');
     assert.ok(styleText.includes(".ces-knob-star-glint") && styleText.includes(".ces-knob-star-aura") && styleText.includes(".ces-claude-canvas{border-radius:999px}"), 'Gemini slider must use sleek chromatic-rim pearlescent 4-point sparkle knob and unified Direction A diamond-lattice canvas');
-    assert.ok(styleText.includes("& :is(.ces-stars,.ces-energy){display:none!important}"), 'Gemini Direction A must suppress cluttered CSS flying dots & energy bar');
+    assert.ok(styleText.includes(".ces-root[data-ces-brand='gemini'] :is(.ces-stars,.ces-energy){display:none!important}"), 'Gemini Direction A must suppress cluttered CSS flying dots & energy bar');
     assert.ok(host.querySelector('.ces-claude-canvas'), 'Gemini slider must reuse unified lazy canvas inside fill');
     assert.equal(typeof upstreamLib.paintGeminiAurora, 'function', 'upstreamLib must export paintGeminiAurora');
     assert.ok(styleText.includes("transform:rotate(45deg)"), 'Gemini detent ticks must use crisp 45-degree micro-diamonds');
@@ -2177,9 +2172,9 @@ test('Gemini effort slider renders 4-point star knob/ticks/particles and Blue->D
     assert.equal(root.hasAttribute('data-ces-brand'), false, 'Claude model must not keep data-ces-brand=gemini');
     m.unmount();
 
-    // Bundled cdp.js syncTriggerColor override must also forward isGemini to valueColorFor
-    const cdpSrc = fs.readFileSync(path.join(ROOT, 'cdp.js'), 'utf8');
-    assert.ok(cdpSrc.includes('isGeminiModel(tx)') && cdpSrc.includes('resolvePrismAccentTone(d,null),ig)'), 'cdp.js bundled syncTriggerColor must detect Gemini and pass isGemini to valueColorFor');
+    // Bundled Ch14 Effort Slider expression must include Gemini detection and pass isGemini to valueColorFor
+    const ch14Src = cdp.buildEffortSliderChannelExpression(cdp.DEFAULT_CONFIG);
+    assert.ok(ch14Src.includes('isGeminiModel') && ch14Src.includes('paintGeminiAurora') && ch14Src.includes('createGeminiTheme'), 'Ch14 Effort Slider bundle must detect Gemini and include Gemini Direction A renderer');
   } finally {
     globalThis.document = prevDoc;
   }
@@ -2187,14 +2182,14 @@ test('Gemini effort slider renders 4-point star knob/ticks/particles and Blue->D
 
 test('Model picker open/close spring-bloom CSS and Effort<->Models View Transition directional morph with cleanup & reduced-motion guards', async () => {
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
-  assert.ok(css.includes('--_oy:10px;--_ox:50%;--_ob:100%;transform-origin:var(--_ox) var(--_ob) !important;'), 'Popover must anchor transform-origin to trigger side/align');
-  assert.ok(css.includes('@keyframes ag-m{from{transform:translate3d(0,var(--_oy,10px),0) scale(.92);}}'), 'Popover entry keyframe must lift and scale smoothly');
-  assert.ok(css.includes('@starting-style{.agy-overlay:is([data-ag-cs-model-overlay="1"],[data-ces-ov]){opacity:0;transform:translate3d(0,var(--_oy,10px),0) scale(.92);}}'), 'Popover must provide top-level @starting-style entry state');
+  assert.ok(css.includes('--ag-prism-oy:10px;--ag-prism-ox:50%;--ag-prism-ob:100%;transform-origin:var(--ag-prism-ox) var(--ag-prism-ob) !important;'), 'Popover must anchor transform-origin to trigger side/align');
+  assert.ok(css.includes('@keyframes ag-m{from{transform:translate3d(0,var(--ag-prism-oy,10px),0) scale(.92);}}'), 'Popover entry keyframe must lift and scale smoothly');
+  assert.ok(css.includes('@starting-style{.agy-overlay:is([data-ag-cs-model-overlay="1"],[data-ces-ov]){opacity:0;transform:translate3d(0,var(--ag-prism-oy,10px),0) scale(.92);}}'), 'Popover must provide top-level @starting-style entry state');
   assert.ok(css.includes('animation:ag-m 235ms var(--ag-ease-out) backwards,ag-cs-subtle-in 150ms ease-out backwards;animation:ag-m 250ms linear(0,.38 14%,1.032 46%,.994 72%,1) backwards,ag-cs-subtle-in 150ms ease-out backwards;'), 'Popover entry must use backwards (never both/forwards) so transform containing block dissolves after open and never traps fixed View Usage submenus');
   assert.ok(css.includes('animation:cv 190ms var(--ag-ease-out) backwards;'), 'Fallback stage slide must use backwards (never both/forwards) so panel children never trap fixed submenus');
   assert.ok(css.includes('::view-transition-group(cm){animation-duration:240ms;animation-timing-function:cubic-bezier(.22,1,.36,1);overflow:clip;'), 'Effort<->Models card morph must use GPU View Transition group without squashing');
   assert.ok(css.includes('html:active-view-transition-type(cf,cb)::view-transition-old(cm)') && css.includes('html:active-view-transition-type(cf,cb)::view-transition-new(cm)'), 'View Transition must bind directional forward/backward types');
-  assert.ok(css.includes('@media (prefers-reduced-motion:reduce){html[data-ag-cs-style]{--_sa:none;}@starting-style{.agy-overlay:is([data-ag-cs-model-overlay="1"],[data-ces-ov]){transform:none;}}::view-transition-group(cm),::view-transition-old(cm),::view-transition-new(cm){animation:none !important;}'), 'Reduced motion must disable popover spatial travel and View Transition animations');
+  assert.ok(css.includes('::view-transition-group(cm),::view-transition-old(cm),::view-transition-new(cm){animation:none !important;}') && css.includes('@starting-style{& .agy-overlay:is([data-ag-cs-model-overlay="1"],[data-ces-ov]){transform:none;}}'), 'Reduced motion must disable popover spatial travel and View Transition animations');
 
   const env = createSimEnv();
   const prevDoc = globalThis.document;

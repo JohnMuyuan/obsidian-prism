@@ -39,6 +39,7 @@ const I18N_ROWS = {
   es: ['Revisión', 'Ligera', 'Pesada'],
   fr: ['Audit', 'Léger', 'Lourd'],
   de: ['Prüfung', 'Leicht', 'Schwer'],
+  tr: ['Denetim', 'Hafif', 'Ağır'],
 };
 
 /**
@@ -82,6 +83,7 @@ export function buildSafetyMonitorBootstrapExpression(initialSnapshot = null) {
         if (/^es/.test(s) || s === 'spanish') return 'es';
         if (/^fr/.test(s) || s === 'french') return 'fr';
         if (/^de/.test(s) || s === 'german') return 'de';
+        if (/^tr/.test(s) || s === 'turkish') return 'tr';
         return 'en';
       };
 
@@ -296,4 +298,20 @@ export function buildSafetyMonitorBootstrapExpression(initialSnapshot = null) {
 
 export function buildSafetyMonitorCleanupExpression() {
   return `(() => { try { window.${SAFETY_UI_GLOBAL}?.destroy?.(); return true; } catch { return false; } })()`;
+}
+
+export async function dispatchMetricsReplyWithSafetyMonitor({ entry, executionContextId, resolveExpr, rawSm, sendFireAndForgetEval }) {
+  if (rawSm && rawSm.available) {
+    const expr = `(() => { ${resolveExpr}; return ${buildSafetyMonitorApplyCallExpression(rawSm)}; })()`;
+    const evalParams = { expression: expr, returnByValue: true };
+    if (typeof executionContextId === 'number' && executionContextId > 0) evalParams.contextId = executionContextId;
+    const evalRes = await entry.session.send('Runtime.evaluate', evalParams).catch(() => null);
+    if (evalRes?.result?.value !== true && !entry.session?.closed) {
+      const bootParams = { expression: buildSafetyMonitorBootstrapExpression(rawSm), returnByValue: true };
+      if (typeof executionContextId === 'number' && executionContextId > 0) bootParams.contextId = executionContextId;
+      await entry.session.send('Runtime.evaluate', bootParams).catch(() => {});
+    }
+    return;
+  }
+  await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
 }
