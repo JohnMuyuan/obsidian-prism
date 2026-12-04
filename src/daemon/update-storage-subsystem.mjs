@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { isAutomatedTestRuntime } from './pid-lock.mjs';
 import { CHANNEL_STATIC_SPECS } from './channel-coordinator.mjs';
-import { UpdateService } from '../../sidecars/daemon/update-service.mjs';
+import { UpdateService, FORK_VERSION } from '../../sidecars/daemon/update-service.mjs';
 import { AddonRegistry } from '../../sidecars/daemon/addon-registry.mjs';
 import { PKG_VERSION, resolveStorageGuardStatePath } from './constants.mjs';
 import {
@@ -225,7 +225,7 @@ export class UpdateStorageSubsystem {
     this.updateService =
       _testUpdateService ||
       new UpdateService({
-        currentVersion: cdp?.PLUGIN_VERSION || PKG_VERSION,
+        currentVersion: FORK_VERSION,
         channel: initialUpdateChannel,
       });
     if (_testUpdateService && typeof _testUpdateService.setChannel === 'function') {

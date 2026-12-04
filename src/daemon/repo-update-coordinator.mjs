@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isBlockedUncPath } from '../../vendor/omni-viewer/omni-server.mjs';
-import { RELEASES_PAGE_URL } from '../../sidecars/daemon/update-service.mjs';
+import { RELEASES_PAGE_URL, FORK_VERSION } from '../../sidecars/daemon/update-service.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import { copyUpdatedRuntimeFromRepo } from '../platform/repo-sync.cjs';
 import { PKG_VERSION } from './constants.mjs';
@@ -326,7 +326,7 @@ export function buildCombinedUpdateStatus(
   { relState = null, gitState = null, action = 'update-status', channelOverride = null } = {}
 ) {
   const cdp = upd.getCdp();
-  const currentVersion = cdp?.PLUGIN_VERSION || upd.updateService?.currentVersion || PKG_VERSION;
+  const currentVersion = upd.updateService?.currentVersion || FORK_VERSION;
   const rel = relState || upd.updateService?.getStatus?.() || {};
   const autoUpdate = getAutoUpdateSetting(upd);
   const explicitChannel = channelOverride === 'beta' || channelOverride === 'stable' ? channelOverride : null;
@@ -628,7 +628,7 @@ export async function executeRepoAction(upd, rawInput = {}, secondArg = undefine
       ...(daemonRestartScheduled ? { daemonRestartScheduled } : {}),
       action: 'apply-update',
       channel,
-      currentVersion: cdp?.PLUGIN_VERSION || upd.updateService?.currentVersion || PKG_VERSION,
+      currentVersion: upd.updateService?.currentVersion || FORK_VERSION,
     };
   }
 

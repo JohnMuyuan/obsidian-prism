@@ -7,7 +7,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 
-export const GITHUB_REPO = 'RMvdesi/obsidian-prism';
+export const GITHUB_REPO = 'JohnMuyuan/obsidian-prism';
+export const FORK_VERSION = '0.0.3';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 export const RELEASES_LIST_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=15`;
 export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases`;
@@ -208,7 +209,7 @@ function readPackageVersion(fallback = '1.0.9-beta.2') {
   return fallback;
 }
 
-const DEFAULT_CURRENT_VERSION = readPackageVersion();
+const DEFAULT_CURRENT_VERSION = FORK_VERSION || readPackageVersion();
 
 function normalizeVersionStr(v) {
   return String(v || '').trim().replace(/^v/i, '');
@@ -303,30 +304,13 @@ export class UpdateService {
 
   _selectReleaseAssets(rel) {
     const assets = Array.isArray(rel?.assets) ? rel.assets : [];
-    const winAsset =
-      assets.find((a) => String(a?.name || '').toLowerCase() === 'obsidian-prism-installer.exe') || null;
-    const macAsset =
-      assets.find((a) => String(a?.name || '') === 'Obsidian-Prism-macOS-universal.dmg') ||
-      assets.find((a) => /\.dmg$/i.test(String(a?.name || ''))) ||
-      null;
-    const linuxAsset =
-      assets.find((a) => String(a?.name || '').toLowerCase() === 'obsidian-prism-linux-portable.tar.gz') ||
-      assets.find((a) => /linux.*\.tar\.gz$/i.test(String(a?.name || ''))) ||
-      null;
-    const rawShaAsset = assets.find((a) => String(a?.name || '') === 'SHA256SUMS.txt') || null;
-    const shaAsset =
-      rawShaAsset && isTrustedSelectedAssetUrl(rawShaAsset.browser_download_url)
-        ? rawShaAsset
-        : null;
-
-    const targetAsset =
-      this.platform === 'win32'
-        ? winAsset
-        : this.platform === 'darwin'
-          ? macAsset
-          : this.platform === 'linux'
-            ? linuxAsset
-            : null;
+    const nm = (a) => String(a?.name || '');
+    const winAsset = assets.find((a) => nm(a).toLowerCase() === 'obsidian-prism-installer.exe') || assets.find((a) => /^obsidian-prism-installer(?:-v[0-9a-z.-]+)?\.exe$/i.test(nm(a))) || null;
+    const macAsset = assets.find((a) => nm(a) === 'Obsidian-Prism-macOS-universal.dmg') || assets.find((a) => /\.dmg$/i.test(nm(a))) || null;
+    const linuxAsset = assets.find((a) => nm(a).toLowerCase() === 'obsidian-prism-linux-portable.tar.gz') || assets.find((a) => /linux.*\.tar\.gz$/i.test(nm(a))) || null;
+    const rawShaAsset = assets.find((a) => nm(a) === 'SHA256SUMS.txt') || null;
+    const shaAsset = rawShaAsset && isTrustedSelectedAssetUrl(rawShaAsset.browser_download_url) ? rawShaAsset : null;
+    const targetAsset = this.platform === 'win32' ? winAsset : this.platform === 'darwin' ? macAsset : this.platform === 'linux' ? linuxAsset : null;
     const mode = this.platform === 'win32' ? 'installer' : 'manual';
     const hotReloadCapable = this.platform === 'win32';
     const manualRequired = this.platform !== 'win32';
