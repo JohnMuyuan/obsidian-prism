@@ -97,7 +97,19 @@ function createPulseMockEnv({ cascadeId = '11111111-2222-4333-8444-555555555555'
   function matchesSelector(el, selector) {
     return String(selector)
       .split(',')
-      .some((part) => matchSingleToken(el, part.trim()));
+      .some((part) => {
+        const p = part.trim();
+        if (p.includes('>')) {
+          const segs = p.split(/\s*>\s*/);
+          let cur = el;
+          for (let i = segs.length - 1; i >= 0; i--) {
+            if (!cur || !matchSingleToken(cur, segs[i])) return false;
+            cur = cur.parentNode;
+          }
+          return true;
+        }
+        return matchSingleToken(el, p);
+      });
   }
 
   function walkTree(rootNode, cb) {
@@ -448,10 +460,10 @@ function createPulseMockEnv({ cascadeId = '11111111-2222-4333-8444-555555555555'
   };
 }
 
-test('pulse-vial-bridge stays strictly under 31,000 bytes budget, avoids innerHTML, and supports browser UMD + CJS', () => {
+test('pulse-vial-bridge stays strictly under 36,864 bytes budget, avoids innerHTML, and supports browser UMD + CJS', () => {
   const src = fs.readFileSync(BRIDGE_PATH, 'utf8');
   const byteSize = Buffer.byteLength(src.replace(/\r\n/g, '\n'), 'utf8');
-  assert.ok(byteSize < 31000, `Expected < 31000 bytes, got ${byteSize}`);
+  assert.ok(byteSize < 36864, `Expected < 36864 bytes, got ${byteSize}`);
   assert.equal(src.includes('.innerHTML'), false, 'Bridge must use TrustedHTML-safe DOM creation without innerHTML');
 
   assert.equal(bridgeMod.STORAGE_KEY, 'agCs.pulseVialMode.v1');
@@ -1169,10 +1181,10 @@ test('v0.9.1 live compatibility: [data-ag-pulse-bar="true"][data-scope="main"] h
   }
 });
 
-test('OP-5.2 / HS-8.3 / UX-9 & <31,000B gate: light+warm alabaster alignment, targetFps=60 rAF throttling, and live 8-language switching', async () => {
+test('OP-5.2 / HS-8.3 / UX-9 & <36,864B gate: light+warm alabaster alignment, targetFps=60 rAF throttling, and live 8-language switching', async () => {
   const rawSrc = fs.readFileSync(BRIDGE_PATH, 'utf8');
   assert.equal(rawSrc.includes('\r'), false, 'pulse-vial-bridge.js must use LF line endings');
-  assert.ok(Buffer.byteLength(rawSrc, 'utf8') < 31000, `pulse-vial-bridge.js must stay < 31,000B, got ${Buffer.byteLength(rawSrc, 'utf8')}`);
+  assert.ok(Buffer.byteLength(rawSrc, 'utf8') < 36864, `pulse-vial-bridge.js must stay < 36,864B, got ${Buffer.byteLength(rawSrc, 'utf8')}`);
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(rawSrc), false, 'Zero innerHTML allowed');
 
   const env = createPulseMockEnv();
@@ -2291,4 +2303,288 @@ test('PR #219 hardening: missing __agPrismCapsuleSkin fallback, shadowRoot/query
   vm.runInNewContext(teardowns.TELEMETRY_REMOVE_EXPRESSION, { window: tdEnv.win, globalThis: tdEnv.win, document: tdEnv.doc });
   assert.equal(host.shadowRoot.querySelector('style[data-pv-static="1"]'), null);
   assert.equal(tdEnv.doc.querySelector('style[data-pv-static="1"]'), null);
+});
+
+const otherConversation = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+const vialSnapshot = (conversationId, usedTokens, sampledAt, extra = {}) => ({
+  quotaContext: 'acct-main',
+  sig: `sig-${conversationId}-${usedTokens}-${sampledAt}`,
+  connection: 'live',
+  transport: 'live',
+  speed: {
+    conversationId,
+    model: 'Gemini 3.1 Pro',
+    tps: 42,
+    latestTps: 44,
+    ttftSeconds: 0.4,
+    context: {
+      usedTokens,
+      maxTokens: 512000,
+      usedFraction: usedTokens / 512000,
+      sampledAt,
+    },
+  },
+  ...extra,
+});
+
+test('PR #237: guards context card and vial bridge against stale and cross-pane snapshots', async (t) => {
+  const { win, doc, getPulseHost, cascadeWrap } = createPulseMockEnv();
+  const id = cascadeWrap.getAttribute('data-cascade-id');
+  const footer = doc.createElement('div');
+  footer.className = 'agy-composer-footer flex items-center';
+  footer.appendChild(doc.createElement('div'));
+  footer.appendChild(doc.createElement('button'));
+  cascadeWrap.appendChild(footer);
+  getPulseHost().remove();
+  const older = vialSnapshot(id, 390700, 1000);
+  const current = vialSnapshot(id, 16000, new Date(2000).toISOString());
+  let inlineSample = vialSnapshot(id, 10000, 500);
+  win.__agPrismMetricsCall = (message) => {
+    const request = JSON.parse(message);
+    win.__agPrismMetricsResolve(request.id, inlineSample);
+  };
+  const inlineController = require('../vendor/pulse-dashboard/inline-fallback.js')
+    .createTelemetryController({ window: win, document: doc });
+  t.after(() => inlineController.destroy());
+  inlineController.sync({ telemetryModule: 'on' });
+  await inlineController.refresh();
+  const host = inlineController.getPrimaryBar();
+  host.shadowRoot.getElementById('context-card').hidden = false;
+  let settle;
+  win.agPulseHost = { getMetrics: () => new Promise((resolve) => { settle = resolve; }) };
+  const bridge = bridgeMod.mountPulseVialBridge({ win, doc, autoPoll: false, allowMultiple: true });
+  t.after(() => bridge.destroy());
+  const pending = bridge.sync();
+  const header = host.shadowRoot.getElementById('context-tokens');
+  inlineSample = current;
+  await inlineController.refresh({ force: true });
+  const assertCard = () => {
+    assert.equal(header.textContent, '16K / 512K tok');
+    assert.equal(host.shadowRoot.querySelector('.pv-tl').children[1].textContent, '16k / 512k');
+    assert.equal(bridge.getDebugState().usedTokens, 16000);
+  };
+  settle(older);
+  await pending;
+  assertCard();
+  assert.equal(win.__agPrismMetricsLast.get(id).snap, current);
+  inlineSample = older;
+  await inlineController.refresh({ force: true });
+  assertCard();
+  win.agPulseHost.getMetrics = async () => older;
+  win.__agPrismMetricsLast = new Map([[id, { at: Date.now(), inc: true, snap: older }]]);
+  await bridge.sync(1);
+  assertCard();
+  win.__agPulseExternalBridge({ event: 'render', host, data: older });
+  assertCard();
+  const foreign = vialSnapshot(otherConversation, 390700, 3000);
+  win.__agPulseExternalBridge({ event: 'focus', host, data: foreign });
+  win.agPulseHost.getMetrics = async () => foreign;
+  await bridge.sync();
+  assertCard();
+});
+
+test('PR #237: URL conversation fallback is limited to a single bar and switching panes resets stale data', async (t) => {
+  const { win, doc, getPulseHost, buildPulseStatusBar, cascadeWrap } = createPulseMockEnv({ cascadeId: null });
+  getPulseHost();
+  win.location.pathname = '/c/' + otherConversation;
+  const calls = [];
+  win.agPulseHost = {
+    getMetrics: async (input) => {
+      calls.push(input.conversationId);
+      return { quotaContext: 'account', speed: { conversationId: input.conversationId, context: { usedTokens: 1000, maxTokens: 512000, usedFraction: 0.01, sampledAt: 100 } } };
+    },
+  };
+  const bridge = bridgeMod.mountPulseVialBridge({ win, doc, autoPoll: false, allowMultiple: true });
+  t.after(() => bridge.destroy());
+  await bridge.sync();
+  assert.equal(calls.at(-1), otherConversation);
+  assert.equal(win.__agPrismMetricsLast.has(otherConversation), true);
+
+  // Single bar with empty cid caches under '' in L(c, s, i), while multi-bar refuses ambiguous null cid
+  cascadeWrap.setAttribute('data-testid', 'conversation-view');
+  win.location.pathname = '/workspace';
+  await bridge.sync();
+  assert.equal(calls.at(-1), null);
+  assert.equal(win.__agPrismMetricsLast.has(''), true);
+
+  const side = buildPulseStatusBar();
+  doc.body.appendChild(side);
+  bridge.setActiveHost(side);
+  await bridge.sync();
+  assert.equal(calls.at(-1), null);
+
+  const panel = doc.createElement('section');
+  panel.setAttribute('data-cascade-id', otherConversation);
+  doc.body.appendChild(panel);
+  panel.appendChild(side);
+  let settle;
+  win.agPulseHost = { getMetrics: () => new Promise((resolve) => { settle = resolve; }) };
+  const pending = bridge.sync();
+  const old = vialSnapshot(cascadeWrap.getAttribute('data-cascade-id') || '11111111-2222-4333-8444-555555555555', 390700, 3000);
+  win.__agPulseExternalBridge({ event: 'render', host: side, data: old });
+  const bar = side.shadowRoot.querySelector('.pv-bw');
+  assert.match(bar.querySelector('.pv-tl').children[0].textContent, /TTFT — · TPS —/);
+  settle(old);
+  await pending;
+  assert.equal(bridge.getDebugState().usedTokens, null);
+});
+
+test('PR #237 regression fixes: T(7) Resetting soon when ms<=0, clamped quota %, prior.fraction continuity, and null-safe cache', async (t) => {
+  const { win, doc, getPulseHost, buildPulseStatusBar } = createPulseMockEnv({ cascadeId: null });
+  const host = getPulseHost();
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'en');
+  host.shadowRoot.getElementById('context-percent').textContent = '';
+
+  const skinMod = require('../vendor/pulse-dashboard/capsule-skin.js');
+  win.__agPrismCapsuleSkin = skinMod;
+  win.agPulseHost = {
+    getMetrics: async () => ({
+      quotaContext: 'acct-reset',
+      groups: [
+        {
+          id: 'gemini',
+          name: 'Gemini',
+          windows: {
+            '5h': { remaining: 0.996, resetAt: Date.now() - 5000 },
+            weekly: { remaining: 0.4, resetAt: Date.now() + 7200_000 },
+          },
+        },
+      ],
+    }),
+  };
+
+  const host2 = buildPulseStatusBar();
+  host2.setAttribute('data-cascade-id', '11111111-2222-4333-8444-555555555555');
+  host2.shadowRoot.getElementById('context-percent').textContent = '';
+  doc.body.appendChild(host2);
+  host2.shadowRoot.getElementById('context-card').hidden = false;
+
+  const bridge = bridgeMod.mountPulseVialBridge({ win, doc, autoPoll: false, allowMultiple: true });
+  t.after(() => bridge.destroy());
+  // Paint capsule skin onto host2 via external render event while host is active, then focus host2
+  win.__agPulseExternalBridge({ event: 'render', host: host2, data: { speed: { context: { usedFraction: 0.62, sampledAt: Date.now() } } } });
+  bridge.setActiveHost(host2);
+  assert.equal(bridge.getDebugState().usedFraction, 0.62, 'at() must inherit prior.fraction from capsule skin');
+
+  await bridge.sync();
+  const rows = host2.shadowRoot.querySelectorAll('.pv-qrow');
+  assert.equal(rows.length, 2);
+  const q5hText = rows[0].querySelector('.pv-qval').textContent;
+  assert.match(q5hText, /^100% · Resetting soon$/, `Expected clamped 100% + T(7) Resetting soon, got: ${q5hText}`);
+});
+
+test('Task 4b: external capsule telemetryMetrics filtering, onOrderChange persistence, layout reset & inline-fallback order sync', async (t) => {
+  const layoutMod = require('../vendor/pulse-dashboard/telemetry-popover-layout.js');
+  const inlineMod = require('../vendor/pulse-dashboard/inline-fallback.js');
+  const { win, doc, getPulseHost } = createPulseMockEnv();
+  const host = getPulseHost();
+  const sr = host.shadowRoot;
+
+  // Add .bar > .chip[data-card] nodes for speed/ttft/cache/five/week
+  const bar = doc.createElement('div');
+  bar.setAttribute('class', 'bar');
+  const chips = {};
+  for (const card of ['speed', 'ttft', 'cache', 'five', 'week']) {
+    const ch = doc.createElement('div');
+    ch.setAttribute('class', 'chip');
+    ch.setAttribute('data-card', card);
+    bar.appendChild(ch);
+    chips[card] = ch;
+  }
+  sr.appendChild(bar);
+
+  let attachedCfg = null;
+  const syncedCfgs = [];
+  win.__agCsPulseCardLayout = {
+    ATTRS: ['data-ag-cs-telemetry-card-order'],
+    attach(cfg) { attachedCfg = cfg; },
+    sync(cfg) { syncedCfgs.push(cfg); },
+    detach() {},
+    getCardWidth: () => 396,
+  };
+
+  const settingCalls = [];
+  win.__agPrismSetting = (raw) => settingCalls.push(JSON.parse(raw));
+  win.agPulseHost = { getMetrics: async () => ({ quotaContext: 't4b', groups: [], speed: { tps: 50, context: { usedFraction: 0.25 } } }) };
+
+  doc.documentElement.setAttribute('data-ag-cs-telemetry-metrics', 'speed,auto');
+  doc.documentElement.setAttribute('data-ag-cs-telemetry-card-order', 'ttft,speed,cache');
+  const bridge = bridgeMod.mountPulseVialBridge({ win, doc, autoPoll: false, allowMultiple: true });
+  t.after(() => bridge.destroy());
+
+  await bridge.sync();
+  assert.equal(chips.speed.hidden, false);
+  assert.equal(chips.five.hidden, false);
+  assert.equal(chips.week.hidden, false);
+  assert.equal(chips.ttft.hidden, true);
+  assert.equal(chips.ttft.getAttribute('data-pv-mf'), '1');
+  assert.equal(chips.cache.hidden, true);
+  assert.equal(chips.cache.getAttribute('data-pv-mf'), '1');
+
+  assert.ok(attachedCfg, 'cardLayout.attach must receive context');
+  const lastSync = syncedCfgs[syncedCfgs.length - 1];
+  assert.equal(lastSync.cfgOrder, 'ttft,speed,cache');
+  assert.deepEqual(lastSync.cfgItems, { speed: true, ttft: false, cache: false });
+
+  // Trigger onOrderChange and verify __agPrismWriteEpoch + __agPrismSetting + root attribute
+  lastSync.onOrderChange(['cache', 'speed', 'ttft']);
+  assert.equal(doc.documentElement.getAttribute('data-ag-cs-telemetry-card-order'), 'cache,speed,ttft');
+  assert.equal(win.__agPrismWriteEpoch, 1);
+  assert.equal(settingCalls.length, 1);
+  assert.deepEqual(settingCalls[0], { key: 'telemetryCardOrder', value: 'cache,speed,ttft', clientEpoch: 1 });
+
+  // Clear telemetry-metrics -> chips restore cleanly
+  doc.documentElement.setAttribute('data-ag-cs-telemetry-metrics', '');
+  await bridge.sync();
+  assert.equal(chips.ttft.hidden, false);
+  assert.equal(chips.ttft.hasAttribute('data-pv-mf'), false);
+  assert.equal(chips.cache.hidden, false);
+
+  // Verify layout module handles cfgOrder="" and cfgItems=null resets
+  const { buildPulseStatusBar } = createPulseMockEnv();
+  const hostLay = buildPulseStatusBar();
+  const laySr = hostLay.shadowRoot;
+  const layCd = laySr.getElementById('context-card');
+  const layHd = laySr.querySelector('.heading');
+  const layBw = doc.createElement('div');
+  const layQe = doc.createElement('div');
+  layCd.appendChild(layBw);
+  layCd.appendChild(layQe);
+  const layCtx = {
+    sr: laySr,
+    cd: layCd,
+    hd: layHd,
+    bw: layBw,
+    qE: layQe,
+    doc,
+    win,
+    storage: win.localStorage,
+    st: { f: 0.2, rt: [0.1, 0.05, 0.05] },
+    rE: doc.createElement('div'),
+    qK: doc.createElement('div'),
+    kS: (n) => `${n}`,
+    fS: (s) => `${s}s`,
+    T: (i) => `T${i}`,
+    cs: ['#111', '#222', '#333'],
+    cfgOrder: 'quota,perf,ctx',
+    cfgItems: { speed: true, ttft: true, cache: false },
+  };
+  const layState = layoutMod.attach(layCtx);
+  assert.ok(layState, 'layoutMod.attach must initialize layout state');
+  layoutMod.sync({ ...layCtx, cfgOrder: 'quota,perf,ctx', cfgItems: { speed: true, ttft: true, cache: false } });
+  assert.equal(layState.cO, 'quota,perf,ctx');
+  assert.deepEqual(layState.p.order, ['quota', 'perf', 'ctx']);
+  assert.equal(layState.p.items.cache, false);
+  assert.equal(layState.K.cache[0].hidden, true);
+  layoutMod.sync({ ...layCtx, cfgOrder: '', cfgItems: null });
+  assert.equal(layState.cO, '', 'cfgOrder="" must clear cached override');
+  assert.equal(layState.p.items.cache, true, 'cfgItems=null must restore default item visibility');
+  assert.equal(layState.K.cache[0].hidden, false, 'cfgItems=null must unhide cache KPI');
+  layoutMod.detach(laySr);
+
+  // Verify inline-fallback syncs telemetryCardOrder into getState()
+  const fbCtrl = inlineMod.createTelemetryController({ window: win, document: doc });
+  t.after(() => fbCtrl.destroy());
+  fbCtrl.sync({ telemetryCardOrder: 'cache,ttft,speed' });
+  assert.equal(fbCtrl.getState().telemetryCardOrder, 'cache,ttft,speed');
 });

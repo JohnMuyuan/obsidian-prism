@@ -269,10 +269,18 @@ test('v2.34.0 Telemetry adapter: enforces read-only allowlist, UUID guard, Proto
   const tm = trajectoryMetrics(normTraj);
   assert.equal(tm.rounds, 1);
   assert.equal(tm.model, 'Gemini 4 Carbon (High)');
-  assert.equal(tm.tps, 100);
+  assert.equal(tm.tps, 160);
+  assert.equal(tm.sessionTps, 160);
+  assert.equal(tm.windowTps, 160);
+  assert.equal(tm.responseTps, 100);
+  assert.equal(tm.rateBasis, 'total-output');
   assert.equal(tm.ttftSeconds, 2.5);
+  assert.equal(tm.latestTtftSeconds, 2.5);
   assert.equal(tm.toolSeconds, 5);
   assert.equal(tm.cache.hitRate, 0.9);
+  assert.equal(tm.cache.latestHitRate, 0.9);
+  assert.equal(tm.cache.breakCount, 0);
+  assert.equal(tm.cache.latestBreak, false);
   assert.equal(tm.cache.complete, true);
   assert.equal(tm.context.usedTokens, 128000);
   assert.equal(tm.context.maxTokens, 512000);
@@ -527,15 +535,12 @@ test('v2.34.0 Orchestrator patch: Claude planner shows Claude icon & tunable Orc
   assert.equal(cssSrc.includes('.ces-tick.is-on'), true);
   assert.equal(cssSrc.includes('.ces-knob-notch'), true);
 
-  // 5) ZCode / GLM / Z.ai & DeepSeek brand vector marks & row matching (PR #96)
-  assert.equal(typeof mgc.BRAND_PATHS.zcode, 'string');
-  assert.ok(mgc.BRAND_PATHS.zcode.length > 20);
+  // 5) Legacy BRAND_PATHS is retired in 2.38.0+ while ZCode / GLM / Z.ai & DeepSeek label classification stays intact
+  assert.equal(mgc.BRAND_PATHS, undefined);
   const glmRow = mgc.parseModelLabelInfo('GLM 5.3 · Mistral');
   assert.deepEqual(glmRow, { brand: 'zcode', tier: 'medium', isOrchestrator: false, camp: 'gemini' });
   const zcodeRow = mgc.parseModelLabelInfo('GLM-5.4 · ZCode (高)');
   assert.deepEqual(zcodeRow, { brand: 'zcode', tier: 'high', isOrchestrator: false, camp: 'gemini' });
-  assert.equal(typeof mgc.BRAND_PATHS.deepseek, 'string');
-  assert.ok(mgc.BRAND_PATHS.deepseek.length > 100);
   const dsRow = mgc.parseModelLabelInfo('DeepSeek V4.1 Flash · routing group Max');
   assert.deepEqual(dsRow, { brand: 'deepseek', tier: 'high', isOrchestrator: false, camp: 'gemini' });
 });

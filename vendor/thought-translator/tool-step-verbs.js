@@ -6,35 +6,17 @@
   if (!W) return;
 
   // Exact standalone Antigravity tool-step action verb prefixes (0 API cost, 0ms replace, full undo tracking)
-  const TOOL_STEP_VERB_KEYS = Object.freeze([
-    'Analyzed',
-    'Searched',
-    'Ran',
-    'Running',
-    'Edited',
-    'Viewed',
-    'Explored',
-    'Created',
-    'Updated',
-    'Deleted',
-    'Listed',
-    'Checked',
-    'Read',
-    'Killed',
-    'Posted',
-    'Waiting',
-    'Asking',
-  ]);
+  const TOOL_STEP_VERB_KEYS = Object.freeze('Analyzed|Searched|Ran|Running|Edited|Viewed|Explored|Created|Updated|Deleted|Listed|Checked|Read|Killed|Posted|Waiting|Asking|Spawned|Spawning|Wrote|Fetched|Stopped|Cancelled|Canceled'.split('|'));
 
   const TOOL_STEP_VERB_LOCALES = Object.freeze({
-    'zh-CN': '已分析|已搜索|已运行|正在运行|已编辑|已查看|已探索|已创建|已更新|已删除|已列出|已检查|已读取|已终止|已发布|等待中|正在询问',
-    'zh-TW': '已分析|已搜尋|已執行|執行中|已編輯|已檢視|已探索|已建立|已更新|已刪除|已列出|已檢查|已讀取|已終止|已發佈|等待中|正在詢問',
-    ja: '分析済み|検索済み|実行済み|実行中|編集済み|閲覧済み|探索済み|作成済み|更新済み|削除済み|一覧取得|確認済み|読込済み|終了済み|投稿済み|待機中|質問中',
-    ko: '분석함|검색함|실행함|실행 중|편집함|조회함|탐색함|생성함|업데이트함|삭제함|목록 조회|확인함|읽음|종료함|게시함|대기 중|질문 중',
-    es: 'Analizado|Buscado|Ejecutado|Ejecutando|Editado|Visto|Explorado|Creado|Actualizado|Eliminado|Listado|Verificado|Leído|Detenido|Publicado|Esperando|Preguntando',
-    fr: 'Analysé|Recherché|Exécuté|Exécution|Modifié|Consulté|Exploré|Créé|Mis à jour|Supprimé|Listé|Vérifié|Lu|Arrêté|Publié|En attente|Demande',
-    de: 'Analysiert|Gesucht|Ausgeführt|Läuft|Bearbeitet|Angesehen|Erkundet|Erstellt|Aktualisiert|Gelöscht|Aufgelistet|Geprüft|Gelesen|Beendet|Gepostet|Wartet|Fragt',
-    tr: 'İncelendi|Arandı|Çalıştırıldı|Çalışıyor|Düzenlendi|Görüntülendi|Keşfedildi|Oluşturuldu|Güncellendi|Silindi|Listelendi|Kontrol edildi|Okundu|Sonlandırıldı|Gönderildi|Bekleniyor|Soruluyor',
+    'zh-CN': '已分析|已搜索|已运行|正在运行|已编辑|已查看|已探索|已创建|已更新|已删除|已列出|已检查|已读取|已终止|已发布|等待中|正在询问|已派生|正在派生|已写入|已获取|已停止|已取消|已取消',
+    'zh-TW': '已分析|已搜尋|已執行|執行中|已編輯|已檢視|已探索|已建立|已更新|已刪除|已列出|已檢查|已讀取|已終止|已發佈|等待中|正在詢問|已派生|正在派生|已寫入|已取得|已停止|已取消|已取消',
+    ja: '分析済み|検索済み|実行済み|実行中|編集済み|閲覧済み|探索済み|作成済み|更新済み|削除済み|一覧取得|確認済み|読込済み|終了済み|投稿済み|待機中|質問中|生成済み|生成中|書込済み|取得済み|停止済み|キャンセル済|キャンセル済',
+    ko: '분석함|검색함|실행함|실행 중|편집함|조회함|탐색함|생성함|업데이트함|삭제함|목록 조회|확인함|읽음|종료함|게시함|대기 중|질문 중|생성됨|생성 중|작성됨|가져옴|중지됨|취소됨|취소됨',
+    es: 'Analizado|Buscado|Ejecutado|Ejecutando|Editado|Visto|Explorado|Creado|Actualizado|Eliminado|Listado|Verificado|Leído|Detenido|Publicado|Esperando|Preguntando|Iniciado|Iniciando|Escrito|Obtenido|Detenido|Cancelado|Cancelado',
+    fr: 'Analysé|Recherché|Exécuté|Exécution|Modifié|Consulté|Exploré|Créé|Mis à jour|Supprimé|Listé|Vérifié|Lu|Arrêté|Publié|En attente|Demande|Lancé|Lancement|Écrit|Récupéré|Arrêté|Annulé|Annulé',
+    de: 'Analysiert|Gesucht|Ausgeführt|Läuft|Bearbeitet|Angesehen|Erkundet|Erstellt|Aktualisiert|Gelöscht|Aufgelistet|Geprüft|Gelesen|Beendet|Gepostet|Wartet|Fragt|Gestartet|Wird gestartet|Geschrieben|Abgerufen|Gestoppt|Abgebrochen|Abgebrochen',
+    tr: 'İncelendi|Arandı|Çalıştırıldı|Çalışıyor|Düzenlendi|Görüntülendi|Keşfedildi|Oluşturuldu|Güncellendi|Silindi|Listelendi|Kontrol edildi|Okundu|Sonlandırıldı|Gönderildi|Bekleniyor|Soruluyor|Başlatıldı|Başlatılıyor|Yazıldı|Alındı|Durduruldu|İptal edildi|İptal edildi',
   });
 
   const TOOL_STEP_VERB_MAP = Object.create(null);
@@ -125,222 +107,215 @@
   const RICH_PROSE_SKIP_TAGS = new Set('PRE,TABLE,IMG,IFRAME,FORM,INPUT,TEXTAREA,SELECT,VIDEO,AUDIO,CANVAS'.split(','));
 
   function createClientExt(a) {
-    const [
-      win, K_ST, K_CN, A_EXP, A_PRP, A_RDY, A_SIG, FINISH_GATE_MS, QUIET_GATE_MS, INFLIGHT_TTL_MS,
-      getA, setA, pEl, nSib, isConn, nowMs, getRafFn, getCafFn, getMode, getTrTool, getConvRoot,
-      setOffscreen, trackedStreamingTriggers, panelMeta, inflightBySig, getBridge, queryTriggers,
-      resolveActiveLang, normalizeLangCode, countScripts, isOvOrIgn, isHiddenByAnc, probeVpBand,
-      extractPanelInfo, cleanPanelAttrs, sigFromBody, scheduleScan, findCachedByBody,
-      renderTranslatedText, isSigInCooldown, bindPanelToInflight, startOrJoinTranslation,
-    ] = a;
+    const w=a[0],ks=a[1],kn=a[2],ae=a[3],ap=a[4],ar=a[5],as=a[6],fg=a[7],qg=a[8],it=a[9],gA=a[10],sA=a[11],pE=a[12],nS=a[13],iC=a[14],nw=a[15],gR=a[16],gC=a[17],gM=a[18],gT=a[19],gV=a[20],sO=a[21],ts=a[22],pM=a[23],iB=a[24],gB=a[25],qT=a[26],rL=a[27],nL=a[28],cS=a[29],iO=a[30],iH=a[31],pB=a[32],eP=a[33],cP=a[34],sB=a[35],sS=a[36],fC=a[37],rT=a[38],iQ=a[39],bI=a[40],sJ=a[41];
     const S_VP = '[data-testid="autoscroll-viewport"]', S_CV = '[data-testid="conversation-view"]', D_TID = 'data-testid';
-    let vpFollowMap = new WeakMap(), followGuardBound = false, vpPointerDrag = false, lastVpUserGestureAt = -1e9, lastThoughtCollapseAt = -1e9, autoFollowHealCount = 0;
-    const vpFollowRafs = new Set(), vpFollowTimers = new Set();
-    const getVpMaxScroll = (vp) => Math.max(0, (vp?.scrollHeight || 0) - (vp?.clientHeight || 0));
-    const findVpFromEl = (el) => {
-      if (!el) return null;
-      if (el.nodeType === 1 && getA(el, D_TID) === 'autoscroll-viewport') return el;
-      const t = el.nodeType === 1 ? el : pEl(el);
+    let vpMap = new WeakMap(), bound = false, pDrag = false, lastUG = -1e9, lastTC = -1e9, heals = 0;
+    const rafs = new Set(), tms = new Set();
+    const maxS = (v) => Math.max(0, (v?.scrollHeight || 0) - (v?.clientHeight || 0));
+    const vpOf = (e) => {
+      if (!e) return null;
+      if (e.nodeType === 1 && gA(e, D_TID) === 'autoscroll-viewport') return e;
+      const t = e.nodeType === 1 ? e : pE(e);
       return t?.closest ? (t.closest(S_VP) || t.closest(S_CV)?.querySelector?.(S_VP) || null) : null;
     };
-    const findActiveVp = (h) => {
-      const f = findVpFromEl(h); if (f) return f;
-      const r = getConvRoot();
-      return (isConn(r) && r.querySelector?.(S_VP)) || (typeof document !== 'undefined' && document.querySelector?.(S_VP)) || null;
+    const actVp = (h) => {
+      const f = vpOf(h); if (f) return f;
+      const r = gV();
+      return (iC(r) && r.querySelector?.(S_VP)) || (typeof document !== 'undefined' && document.querySelector?.(S_VP)) || null;
     };
-    const getVpFollowRec = (vp) => {
-      let rec = vpFollowMap.get(vp);
-      if (!rec) {
-        const max = getVpMaxScroll(vp), top = typeof vp.scrollTop === 'number' ? vp.scrollTop : 0, near = max - top <= 72;
-        rec = { pinned: near, detached: !near, prevTop: top, prevMax: max, lastNearAt: near ? nowMs() : -1e9, rafId: 0, timerId: null };
-        vpFollowMap.set(vp, rec);
+    const recOf = (v) => {
+      let r = vpMap.get(v);
+      if (!r) {
+        const m = maxS(v), t = typeof v.scrollTop === 'number' ? v.scrollTop : 0, nr = m - t <= 72;
+        r = { p: nr, d: !nr, t, m, n: nr ? nw() : -1e9, r: 0, i: null };
+        vpMap.set(v, r);
       }
-      return rec;
+      return r;
     };
-    const isConvActivelyRunning = (vp) => {
-      if (trackedStreamingTriggers.size > 0 || nowMs() - lastThoughtCollapseAt <= 2500) return true;
-      const cr = getConvRoot(), root = vp?.closest?.(S_CV) || (isConn(cr) ? cr : null) || vp;
-      try { return Boolean(root?.querySelector?.(VP_RUN_SEL)); } catch (_) { return false; }
+    const isRun = (v) => {
+      if (ts.size > 0 || nw() - lastTC <= 2500) return true;
+      const cr = gV(), rt = v?.closest?.(S_CV) || (iC(cr) ? cr : null) || v;
+      try { return Boolean(rt?.querySelector?.(VP_RUN_SEL)); } catch (_) { return false; }
     };
-    const isInsideInnerScrollable = (el, vp, dy) => {
-      let cur = el?.nodeType === 1 ? el : pEl(el);
-      while (cur && cur !== vp) {
-        const prev = cur.previousElementSibling;
-        if (prev && getA(prev, D_TID) === 'thinking-collapsible-trigger' && getA(prev, A_EXP) === 'true') return true;
-        const sh = cur.scrollHeight || 0, ch = cur.clientHeight || 0;
+    const inScroll = (e, v, dy) => {
+      let c = e?.nodeType === 1 ? e : pE(e);
+      while (c && c !== v) {
+        const pv = c.previousElementSibling;
+        if (pv && gA(pv, D_TID) === 'thinking-collapsible-trigger' && gA(pv, ae) === 'true') return true;
+        const sh = c.scrollHeight || 0, ch = c.clientHeight || 0;
         if (sh > ch + 2) {
           let sc = false;
           try {
-            const cls = String(getA(cur, 'class') || cur.className || '');
-            sc = cls.includes('overflow-y-auto') || cls.includes('overflow-y-scroll') || cls.includes('overflow-auto') || /^(?:auto|scroll|overlay)$/.test(win.getComputedStyle?.(cur)?.overflowY || '');
+            const cl = String(gA(c, 'class') || c.className || '');
+            sc = cl.includes('overflow-y-auto') || cl.includes('overflow-y-scroll') || cl.includes('overflow-auto') || /^(?:auto|scroll|overlay)$/.test(w.getComputedStyle?.(c)?.overflowY || '');
           } catch (_) {}
-          if (sc) { const st = cur.scrollTop || 0; if ((dy < 0 && st > 1) || (dy > 0 && st < sh - ch - 1)) return true; }
+          if (sc) { const st = c.scrollTop || 0; if ((dy < 0 && st > 1) || (dy > 0 && st < sh - ch - 1)) return true; }
         }
-        cur = pEl(cur);
+        c = pE(c);
       }
       return false;
     };
-    const setDetached = (el, det) => {
-      const vp = findActiveVp(el); if (!vp) return;
-      const rec = getVpFollowRec(vp); rec.detached = det; rec.pinned = !det; if (!det) rec.lastNearAt = nowMs();
+    const setDet = (e, d) => {
+      const v = actVp(e); if (!v) return;
+      const r = recOf(v); r.d = d; r.p = !d; if (!d) r.n = nw();
     };
-    const scheduleVpFollowHeal = (vp, rec) => {
-      if (!vp || !rec || rec.rafId || rec.timerId) return;
-      const runHeal = () => {
-        if (rec.rafId) { vpFollowRafs.delete(rec.rafId); rec.rafId = 0; }
-        if (rec.timerId) { vpFollowTimers.delete(rec.timerId); rec.timerId = null; }
-        if (getMode() === 'off' || !isConn(vp)) return;
-        const now = nowMs();
-        if (rec.detached || !rec.pinned || vpPointerDrag || now - lastVpUserGestureAt <= USER_SCROLL_GRACE_MS || !isConvActivelyRunning(vp)) return;
-        const nextMax = getVpMaxScroll(vp), curTop = typeof vp.scrollTop === 'number' ? vp.scrollTop : 0;
-        if (nextMax - curTop > 2) { vp.scrollTop = rec.prevTop = rec.prevMax = nextMax; rec.lastNearAt = now; autoFollowHealCount += 1; }
+    const schedHeal = (v, r) => {
+      if (!v || !r || r.r || r.i) return;
+      const run = () => {
+        if (r.r) { rafs.delete(r.r); r.r = 0; }
+        if (r.i) { tms.delete(r.i); r.i = null; }
+        if (gM() === 'off' || !iC(v)) return;
+        const t = nw();
+        if (r.d || !r.p || pDrag || t - lastUG <= USER_SCROLL_GRACE_MS || !isRun(v)) return;
+        const nm = maxS(v), ct = typeof v.scrollTop === 'number' ? v.scrollTop : 0;
+        if (nm - ct > 2) { v.scrollTop = r.t = r.m = nm; r.n = t; heals += 1; }
       };
-      const raf = getRafFn();
-      if (raf) { const id = raf(runHeal); rec.rafId = id; vpFollowRafs.add(id); }
-      else { const t = setTimeout(runHeal, 16); t?.unref?.(); rec.timerId = t; vpFollowTimers.add(t); }
+      const rf = gR();
+      if (rf) { const id = rf(run); r.r = id; rafs.add(id); }
+      else { const tm = setTimeout(run, 16); tm?.unref?.(); r.i = tm; tms.add(tm); }
     };
-    const reconcileVpFollow = (hintEl, forceCheck = false) => {
-      const vp = findActiveVp(hintEl); if (!vp || !isConn(vp) || typeof vp.scrollTop !== 'number') return;
-      const rec = getVpFollowRec(vp), now = nowMs(), top = vp.scrollTop || 0, max = getVpMaxScroll(vp), gap = max - top;
-      if (vpPointerDrag || now - lastVpUserGestureAt <= USER_SCROLL_GRACE_MS) { rec.prevTop = top; rec.prevMax = max; return; }
-      if (rec.pinned && !rec.detached && isConvActivelyRunning(vp)) {
-        if (gap > 4 || (forceCheck && (gap > 2 || vp[K_ST]?.overflowAnchor === 'auto'))) scheduleVpFollowHeal(vp, rec);
-        else if (gap <= 56) rec.lastNearAt = now;
-      } else if (gap <= 56 && !rec.detached) { rec.pinned = true; rec.lastNearAt = now; }
-      rec.prevTop = top; rec.prevMax = max;
+    const recVp = (h, fc = false) => {
+      const v = actVp(h); if (!v || !iC(v) || typeof v.scrollTop !== 'number') return;
+      const r = recOf(v), t = nw(), tp = v.scrollTop || 0, m = maxS(v), g = m - tp;
+      if (pDrag || t - lastUG <= USER_SCROLL_GRACE_MS) { r.t = tp; r.m = m; return; }
+      if (r.p && !r.d && isRun(v)) {
+        if (g > 4 || (fc && (g > 2 || v[ks]?.overflowAnchor === 'auto'))) schedHeal(v, r);
+        else if (g <= 56) r.n = t;
+      } else if (g <= 56 && !r.d) { r.p = true; r.n = t; }
+      r.t = tp; r.m = m;
     };
-    const onVpWheel = (ev) => {
-      if (getMode() === 'off') return;
+    const onWh = (ev) => {
+      if (gM() === 'off') return;
       const dy = Number(ev?.deltaY || 0); if (!dy) return;
-      const el = ev?.target?.nodeType === 1 ? ev.target : pEl(ev?.target), vp = findVpFromEl(el);
-      if (!vp || isInsideInnerScrollable(el, vp, dy)) return;
-      const now = nowMs(); lastVpUserGestureAt = now;
-      const rec = getVpFollowRec(vp);
-      if (dy < 0) { rec.detached = true; rec.pinned = false; }
-      else if (getVpMaxScroll(vp) - (vp.scrollTop || 0) <= 72 + dy) { rec.detached = false; rec.pinned = true; rec.lastNearAt = now; }
+      const e = ev?.target?.nodeType === 1 ? ev.target : pE(ev?.target), v = vpOf(e);
+      if (!v || inScroll(e, v, dy)) return;
+      const t = nw(); lastUG = t;
+      const r = recOf(v);
+      if (dy < 0) { r.d = true; r.p = false; }
+      else if (maxS(v) - (v.scrollTop || 0) <= 72 + dy) { r.d = false; r.p = true; r.n = t; }
     };
-    const onVpPointerDown = (ev) => {
-      if (getMode() === 'off') return;
-      const el = ev?.target?.nodeType === 1 ? ev.target : pEl(ev?.target), vp = findVpFromEl(el);
-      if (vp && (ev?.pointerType === 'touch' || el === vp || el?.closest?.('[data-testid="overlay-scrollbar"],[data-overlay-scrollbar-track]'))) { vpPointerDrag = true; lastVpUserGestureAt = nowMs(); }
+    const onPd = (ev) => {
+      if (gM() === 'off') return;
+      const e = ev?.target?.nodeType === 1 ? ev.target : pE(ev?.target), v = vpOf(e);
+      if (v && (ev?.pointerType === 'touch' || e === v || e?.closest?.('[data-testid="overlay-scrollbar"],[data-overlay-scrollbar-track]'))) { pDrag = true; lastUG = nw(); }
     };
-    const onVpPointerUp = () => { if (vpPointerDrag) { vpPointerDrag = false; lastVpUserGestureAt = nowMs(); } };
-    const onVpClick = (ev) => {
-      if (getMode() === 'off') return;
-      const el = ev?.target?.nodeType === 1 ? ev.target : pEl(ev?.target);
-      if (!el?.closest) return;
-      if (el.closest('.ag-cs-nav-outline-item,[data-testid="conversation-navigator-turn"],[data-testid="conversation-navigator-group"],[data-testid="load-more-status-pill"]')) { setDetached(el, true); lastVpUserGestureAt = nowMs(); }
-      else if (el.closest('.agy-scroll-bottom,[data-testid="scroll-to-bottom"],[data-testid="input-send-button"],[data-testid="send-button"]')) setDetached(el, false);
+    const onPu = () => { if (pDrag) { pDrag = false; lastUG = nw(); } };
+    const onCk = (ev) => {
+      if (gM() === 'off') return;
+      const e = ev?.target?.nodeType === 1 ? ev.target : pE(ev?.target);
+      if (!e?.closest) return;
+      if (e.closest('.ag-cs-nav-outline-item,[data-testid="conversation-navigator-turn"],[data-testid="conversation-navigator-group"],[data-testid="load-more-status-pill"]')) { setDet(e, true); lastUG = nw(); }
+      else if (e.closest('.agy-scroll-bottom,[data-testid="scroll-to-bottom"],[data-testid="input-send-button"],[data-testid="send-button"]')) setDet(e, false);
     };
-    const onVpKeyDown = (ev) => {
-      if (getMode() === 'off' || !ev?.key) return;
-      const key = ev.key, el = ev?.target?.nodeType === 1 ? ev.target : pEl(ev?.target);
-      if (ev.altKey && (key === 'ArrowUp' || key === 'ArrowDown')) { setDetached(el, true); lastVpUserGestureAt = nowMs(); return; }
-      const tag = el?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || el?.isContentEditable || el?.closest?.('[contenteditable="true"],[role="textbox"]')) {
-        if (key === 'Enter' && !ev.shiftKey && !ev.isComposing && el?.closest?.('[data-testid="agent-input-box"]')) setDetached(el, false);
+    const onKd = (ev) => {
+      if (gM() === 'off' || !ev?.key) return;
+      const k = ev.key, e = ev?.target?.nodeType === 1 ? ev.target : pE(ev?.target);
+      if (ev.altKey && (k === 'ArrowUp' || k === 'ArrowDown')) { setDet(e, true); lastUG = nw(); return; }
+      const tg = e?.tagName;
+      if (tg === 'INPUT' || tg === 'TEXTAREA' || e?.isContentEditable || e?.closest?.('[contenteditable="true"],[role="textbox"]')) {
+        if (k === 'Enter' && !ev.shiftKey && !ev.isComposing && e?.closest?.('[data-testid="agent-input-box"]')) setDet(e, false);
         return;
       }
-      if (key === 'ArrowUp' || key === 'PageUp' || key === 'Home' || (key === ' ' && ev.shiftKey)) { setDetached(el, true); lastVpUserGestureAt = nowMs(); }
-      else if (key === 'End') setDetached(el, false);
+      if (k === 'ArrowUp' || k === 'PageUp' || k === 'Home' || (k === ' ' && ev.shiftKey)) { setDet(e, true); lastUG = nw(); }
+      else if (k === 'End') setDet(e, false);
     };
-    const onVpScroll = (ev) => {
-      if (getMode() === 'off') return;
-      const vp = ev?.target; if (!vp || vp.nodeType !== 1 || getA(vp, D_TID) !== 'autoscroll-viewport' || typeof vp.scrollTop !== 'number') return;
-      const rec = getVpFollowRec(vp), now = nowMs(), top = vp.scrollTop || 0, max = getVpMaxScroll(vp), gap = max - top;
-      if (vpPointerDrag || now - lastVpUserGestureAt <= USER_SCROLL_GRACE_MS) {
-        if (top < rec.prevTop - 2 && gap > 72) { rec.detached = true; rec.pinned = false; }
-        else if (gap <= 56) { rec.detached = false; rec.pinned = true; rec.lastNearAt = now; }
-        rec.prevTop = top; rec.prevMax = max; return;
+    const onSc = (ev) => {
+      if (gM() === 'off') return;
+      const v = ev?.target; if (!v || v.nodeType !== 1 || gA(v, D_TID) !== 'autoscroll-viewport' || typeof v.scrollTop !== 'number') return;
+      const r = recOf(v), t = nw(), tp = v.scrollTop || 0, m = maxS(v), g = m - tp;
+      if (pDrag || t - lastUG <= USER_SCROLL_GRACE_MS) {
+        if (tp < r.t - 2 && g > 72) { r.d = true; r.p = false; }
+        else if (g <= 56) { r.d = false; r.p = true; r.n = t; }
+        r.t = tp; r.m = m; return;
       }
-      if (rec.pinned && !rec.detached && isConvActivelyRunning(vp) && (gap > 4 || (vp[K_ST]?.overflowAnchor === 'auto' && (gap > 2 || top < rec.prevTop - 2)))) scheduleVpFollowHeal(vp, rec);
-      else if (gap <= 56 && !rec.detached) { rec.pinned = true; rec.lastNearAt = now; }
-      rec.prevTop = top; rec.prevMax = max;
+      if (r.p && !r.d && isRun(v) && (g > 4 || (v[ks]?.overflowAnchor === 'auto' && (g > 2 || tp < r.t - 2)))) schedHeal(v, r);
+      else if (g <= 56 && !r.d) { r.p = true; r.n = t; }
+      r.t = tp; r.m = m;
     };
-    const EV_LIST = [['wheel', onVpWheel], ['pointerdown', onVpPointerDown], ['pointerup', onVpPointerUp], ['pointercancel', onVpPointerUp], ['click', onVpClick], ['keydown', onVpKeyDown], ['scroll', onVpScroll]];
-    const bindFollowGuard = () => {
-      if (followGuardBound || typeof win.addEventListener !== 'function') return;
-      for (const [k, f] of EV_LIST) win.addEventListener(k, f, { capture: true, passive: true });
-      followGuardBound = true;
+    const EV_LIST = [['wheel', onWh], ['pointerdown', onPd], ['pointerup', onPu], ['pointercancel', onPu], ['click', onCk], ['keydown', onKd], ['scroll', onSc]];
+    const bindFG = () => {
+      if (bound || typeof w.addEventListener !== 'function') return;
+      for (const [k, f] of EV_LIST) w.addEventListener(k, f, { capture: true, passive: true });
+      bound = true;
     };
-    const unbindFollowGuard = () => {
-      if (followGuardBound && typeof win.removeEventListener === 'function') for (const [k, f] of EV_LIST) win.removeEventListener(k, f, { capture: true });
-      followGuardBound = vpPointerDrag = false; lastVpUserGestureAt = lastThoughtCollapseAt = -1e9;
-      const caf = getCafFn();
-      for (const id of vpFollowRafs) try { caf?.(id); } catch (_) {}
-      vpFollowRafs.clear();
-      for (const t of vpFollowTimers) try { clearTimeout(t); } catch (_) {}
-      vpFollowTimers.clear(); vpFollowMap = new WeakMap();
+    const unbindFG = () => {
+      if (bound && typeof w.removeEventListener === 'function') for (const [k, f] of EV_LIST) w.removeEventListener(k, f, { capture: true });
+      bound = pDrag = false; lastUG = lastTC = -1e9;
+      const cf = gC();
+      for (const id of rafs) try { cf?.(id); } catch (_) {}
+      rafs.clear();
+      for (const tm of tms) try { clearTimeout(tm); } catch (_) {}
+      tms.clear(); vpMap = new WeakMap();
     };
-    const preserveOuterViewportAround = (el, fn) => {
-      const vp = el?.closest?.(S_VP); if (!vp || typeof vp.scrollTop !== 'number') return fn();
-      const rec = vpFollowMap.get(vp), prevTop = vp.scrollTop, prevSH = vp.scrollHeight || 0, prevCH = vp.clientHeight || 0;
-      const wasPinned = Math.max(0, prevSH - prevCH) - prevTop <= 56 && !rec?.detached;
-      const er = !wasPinned && el.getBoundingClientRect?.(), vr = !wasPinned && vp.getBoundingClientRect?.();
-      const wasAbove = Boolean(er && vr && er.bottom <= vr.top + 8), out = fn();
-      const nextSH = vp.scrollHeight || 0, nextMax = Math.max(0, nextSH - (vp.clientHeight || 0));
-      if (wasPinned) {
-        if (Math.abs(vp.scrollTop - nextMax) > 1) vp.scrollTop = nextMax;
-        if (rec) { rec.prevTop = vp.scrollTop; rec.prevMax = nextMax; rec.pinned = true; rec.detached = false; rec.lastNearAt = nowMs(); }
-      } else if (wasAbove && nextSH !== prevSH) {
-        const exp = Math.max(0, prevTop + (nextSH - prevSH));
-        if (Math.abs(vp.scrollTop - prevTop) <= 1 && Math.abs(exp - vp.scrollTop) > 2) { vp.scrollTop = exp; if (rec) { rec.prevTop = exp; rec.prevMax = nextMax; } }
+    const presVp = (e, fn) => {
+      const v = e?.closest?.(S_VP); if (!v || typeof v.scrollTop !== 'number') return fn();
+      const r = vpMap.get(v), pT = v.scrollTop, pS = v.scrollHeight || 0, pC = v.clientHeight || 0;
+      const pin = Math.max(0, pS - pC) - pT <= 56 && !r?.d;
+      const er = !pin && e.getBoundingClientRect?.(), vr = !pin && v.getBoundingClientRect?.();
+      const abv = Boolean(er && vr && er.bottom <= vr.top + 8), out = fn();
+      const nS = v.scrollHeight || 0, nM = Math.max(0, nS - (v.clientHeight || 0));
+      if (pin) {
+        if (Math.abs(v.scrollTop - nM) > 1) v.scrollTop = nM;
+        if (r) { r.t = v.scrollTop; r.m = nM; r.p = true; r.d = false; r.n = nw(); }
+      } else if (abv && nS !== pS) {
+        const ex = Math.max(0, pT + (nS - pS));
+        if (Math.abs(v.scrollTop - pT) <= 1 && Math.abs(ex - v.scrollTop) > 2) { v.scrollTop = ex; if (r) { r.t = ex; r.m = nM; } }
       }
       return out;
     };
-    const isForeignProse = (norm, tl0) => {
-      if (!norm || norm.length < 16 || norm.length > 4000) return false;
-      const tl = normalizeLangCode(tl0) || resolveActiveLang(); if (tl === 'en') return false;
-      const prose = norm.replace(/```[\s\S]*?```|`[^`\n]+`|https?:\/\/\S+|[A-Za-z]:[\\/][^\s"'<>|]+|(?:\/[A-Za-z0-9._-]+){2,}/g, ' ');
-      if (!prose.trim()) return false;
-      const s = countScripts(prose);
+    const isFP = (nm, t0) => {
+      if (!nm || nm.length < 16 || nm.length > 4000) return false;
+      const tl = nL(t0) || rL(); if (tl === 'en') return false;
+      const pr = nm.replace(/```[\s\S]*?```|`[^`\n]+`|https?:\/\/\S+|[A-Za-z]:[\\/][^\s"'<>|]+|(?:\/[A-Za-z0-9._-]+){2,}/g, ' ');
+      if (!pr.trim()) return false;
+      const s = cS(pr);
       return (tl === 'zh-CN' || tl === 'zh-TW') ? s.lw >= 5 && (s.cjk < 4 || (s.lw >= 8 && s.cjk < s.lw * 0.25)) : tl === 'ja' ? s.lw >= 6 && s.kana < 4 : tl === 'ko' ? s.lw >= 6 && s.han < 4 : false;
     };
-    const hasRichNode = (n) => {
+    const hasRN = (n) => {
       if (!n || n.nodeType !== 1) return false;
       if (RICH_PROSE_SKIP_TAGS.has(n.tagName ? String(n.tagName).toUpperCase() : '')) return true;
-      const ch = n.children || n[K_CN];
-      if (ch) for (let i = 0; i < ch.length; i++) if (ch[i]?.nodeType === 1 && hasRichNode(ch[i])) return true;
+      const ch = n.children || n[kn];
+      if (ch) for (let i = 0; i < ch.length; i++) if (ch[i]?.nodeType === 1 && hasRN(ch[i])) return true;
       return false;
     };
-    const scanAssistantProseBlocks = () => {
-      const mode = getMode(); if (!getTrTool() || mode === 'off' || typeof document === 'undefined') return;
-      if (typeof getBridge()?.translateStream !== 'function') return;
-      const cr = getConvRoot(), scope = isConn(cr) && cr.querySelectorAll ? cr : document, mdNodes = scope.querySelectorAll?.('[data-markdown-root]') || [];
-      if (!mdNodes.length) return;
-      const tpSet = new Set(); for (const b of queryTriggers()) { const tp = nSib(b); if (tp) tpSet.add(tp); }
-      const activeLang = resolveActiveLang(), now = nowMs();
-      for (let i = 0; i < mdNodes.length; i++) {
-        const md = mdNodes[i]; if (!md || !isConn(md) || isOvOrIgn(md)) continue;
-        let skip = false, respEl = null, cur = pEl(md);
-        while (cur) {
-          if (tpSet.has(cur) || isOvOrIgn(cur)) { skip = true; break; }
-          const tid = getA(cur, D_TID);
-          if (tid === 'user-message' || tid === 'user-message-bubble' || (cur.previousElementSibling && getA(cur.previousElementSibling, D_TID) === 'thinking-collapsible-trigger')) { skip = true; break; }
-          if (tid === 'agent-response') { respEl = cur; break; }
-          if (cur === scope) break;
-          cur = pEl(cur);
+    const scanPr = () => {
+      const md = gM(); if (!gT() || md === 'off' || typeof document === 'undefined') return;
+      if (typeof gB()?.translateStream !== 'function') return;
+      const cr = gV(), sc = iC(cr) && cr.querySelectorAll ? cr : document, ns = sc.querySelectorAll?.('[data-markdown-root]') || [];
+      if (!ns.length) return;
+      const tps = new Set(); for (const b of qT()) { const tp = nS(b); if (tp) tps.add(tp); }
+      const al = rL(), t = nw();
+      for (let i = 0; i < ns.length; i++) {
+        const m = ns[i]; if (!m || !iC(m) || iO(m)) continue;
+        let sk = false, rs = null, c = pE(m);
+        while (c) {
+          if (tps.has(c) || iO(c)) { sk = true; break; }
+          const td = gA(c, D_TID);
+          if (td === 'user-message' || td === 'user-message-bubble' || (c.previousElementSibling && gA(c.previousElementSibling, D_TID) === 'thinking-collapsible-trigger')) { sk = true; break; }
+          if (td === 'agent-response') { rs = c; break; }
+          if (c === sc) break;
+          c = pE(c);
         }
-        if (skip || !respEl || hasRichNode(md) || isHiddenByAnc(null, md)) continue;
-        if (probeVpBand(md) === 0) { setOffscreen(); continue; }
-        const inf = extractPanelInfo(md, true);
-        if (!inf.t || !isForeignProse(inf.t, activeLang)) { if (getA(md, A_PRP) === '1') cleanPanelAttrs(md); continue; }
-        const sk = `sig${inf.k}`, sig = sigFromBody(inf.k, mode);
-        if (getA(md, A_RDY) === '1' && getA(md, A_SIG) === sig) continue;
-        let meta = panelMeta.get(md);
-        if (!meta) { meta = { h: sk, c: now, s: false, m: Boolean(i === mdNodes.length - 1 && respEl.querySelector?.('[data-testid="status-loading-spinner"],.animate-shimmer-text')), f: now - FINISH_GATE_MS, ds: '', ps: '', rs: inf.s }; panelMeta.set(md, meta); }
-        else if (meta.h !== sk) { meta.h = sk; meta.c = now; meta.m = true; meta.rs = inf.s; panelMeta.set(md, meta); }
-        if (meta.m && now - meta.c < QUIET_GATE_MS) { scheduleScan(QUIET_GATE_MS - (now - meta.c) + 40); continue; }
-        setA(md, A_PRP, '1');
-        const cached = findCachedByBody(inf.k, mode);
-        if (cached) { renderTranslatedText(md, cached, false, sig, mode === 'machine' ? 'machine' : 'ai'); continue; }
-        if (isSigInCooldown(sig)) continue;
-        const af = inflightBySig.get(sig);
-        if (af && !af.x && now - af.at <= INFLIGHT_TTL_MS) { bindPanelToInflight(af, md, true); continue; }
-        startOrJoinTranslation(md, inf.t, mode, sig, sk, true, { priority: 6000 });
+        if (sk || !rs || hasRN(m) || iH(null, m)) continue;
+        if (pB(m) === 0) { sO(); continue; }
+        const inf = eP(m, true);
+        if (!inf.t || !isFP(inf.t, al)) { if (gA(m, ap) === '1') cP(m); continue; }
+        const skey = `sig${inf.k}`, sg = sB(inf.k, md);
+        if (gA(m, ar) === '1' && gA(m, as) === sg) continue;
+        let mt = pM.get(m);
+        if (!mt) { mt = { h: skey, c: t, s: false, m: Boolean(i === ns.length - 1 && rs.querySelector?.('[data-testid="status-loading-spinner"],.animate-shimmer-text')), f: t - fg, ds: '', ps: '', rs: inf.s }; pM.set(m, mt); }
+        else if (mt.h !== skey) { mt.h = skey; mt.c = t; mt.m = true; mt.rs = inf.s; pM.set(m, mt); }
+        if (mt.m && t - mt.c < qg) { sS(qg - (t - mt.c) + 40); continue; }
+        sA(m, ap, '1');
+        const cd = fC(inf.k, md);
+        if (cd) { rT(m, cd, false, sg, md === 'machine' ? 'machine' : 'ai'); continue; }
+        if (iQ(sg)) continue;
+        const af = iB.get(sg);
+        if (af && !af.x && t - af.at <= it) { bI(af, m, true); continue; }
+        sJ(m, inf.t, md, sg, skey, true, { priority: 6000 });
       }
     };
-    return [bindFollowGuard, unbindFollowGuard, reconcileVpFollow, (b) => { lastThoughtCollapseAt = nowMs(); reconcileVpFollow(b, true); }, preserveOuterViewportAround, scanAssistantProseBlocks, () => ({ bound: followGuardBound, healCount: autoFollowHealCount })];
+    return [bindFG, unbindFG, recVp, (b) => { lastTC = nw(); recVp(b, true); }, presVp, scanPr, () => ({ bound, healCount: heals })];
   }
 
   const api = Object.freeze({

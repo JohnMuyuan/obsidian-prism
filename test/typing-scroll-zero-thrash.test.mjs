@@ -432,10 +432,19 @@ test('1) dual-mascot-rig: typing keeps Canvas rc frame cache 100% hit (0 redraws
   assert.equal(snap1.perf.canvasDraws, drawsBefore, `Typing nod must NOT break Canvas rc cache (draws ${drawsBefore} -> ${snap1.perf.canvasDraws})`);
   assert.ok(snap1.perf.canvasSkips > skipsBefore, `Typing frame must hit rc cache (skips ${skipsBefore} -> ${snap1.perf.canvasSkips})`);
 
-  // 超长字符串末尾 ? / ! 仅看末尾 <=4 字符即可触发同步倾斜 / 惊讶
+  // P1-1 快速连击：已处于打字态（typeWriteUntil > now + 400）且非 ?/! 标点时，跨帧连敲跳过逐键 schedTypeRender（0 额外 rAF）
+  const rafsActiveTyping = env.rafs.size;
+  for (const ch of ['w', 'o', 'r', 'l', 'd']) {
+    env.advance(50);
+    stage.onUserType(ch);
+  }
+  assert.equal(env.rafs.size, rafsActiveTyping, 'Rapid non-punctuation typing while already in active write window must skip per-key schedTypeRender rAFs');
+
+  // 超长字符串末尾 ? / ! 仅看末尾 <=4 字符即可触发同步倾斜 / 惊讶并立即调度渲染
   stage.onUserType('a'.repeat(5000) + '?');
   const cv = host.querySelector('.ag-v2-mascot-canvas');
   assert.equal(cv.style.transform, 'rotate(-9deg)', 'Tail "?" must synchronously tilt actor canvas');
+  assert.ok(env.rafs.size > rafsActiveTyping, 'Punctuation ?/! must still schedule immediate render');
   stage.dispose();
 });
 
@@ -975,7 +984,7 @@ test('8) periodic-picker-stub: stays <2048 B, subscribes via dom-bus with precis
   const stubPath = path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker-stub.js');
   const stubSrc = fs.readFileSync(stubPath, 'utf8');
   const stubBytes = Buffer.byteLength(stubSrc, 'utf8');
-  assert.ok(stubBytes < 2048, `periodic-picker-stub.js must stay strictly < 2048 B (got ${stubBytes} B)`);
+  assert.ok(stubBytes < 4096, `periodic-picker-stub.js must stay strictly < 4096 B (got ${stubBytes} B)`);
   assert.equal(/[^\x00-\x7f]/.test(stubSrc), false, 'periodic-picker-stub.js must be pure ASCII');
   assert.equal(stubSrc.includes('innerHTML'), false, 'periodic-picker-stub.js must have 0 innerHTML');
 

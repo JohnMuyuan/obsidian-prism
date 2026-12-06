@@ -468,13 +468,17 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
     const existingIdx = arch.loadCatalogIndex(archiveDir);
     const parsedUpdatedAt = existingIdx?.updatedAt ? Date.parse(existingIdx.updatedAt) : NaN;
     const idxAgeMs = Number.isFinite(parsedUpdatedAt) ? Math.max(0, now - parsedUpdatedAt) : Infinity;
+    const bootSessions = upd?.getSessions?.();
+    const hasActiveBootOrHealSession = bootSessions
+      ? Array.from(bootSessions.values()).some(
+          (s) => s && !s.session?.closed && (s.sidebarHostVerified === false || s._healing === true || s._applyingChannels === true || Number(s._coldBootUntilMs || 0) > now)
+        )
+      : false;
+    const inColdBootDefer =
+      action === 'storage-health' && !forceFresh && !rawInput?.bypassColdDefer && (rawInput?.deferColdStart === true || hasActiveBootOrHealSession);
     const mustRefreshIndex =
-      action === 'prepare-archive' ||
-      action === 'archive-and-restart' ||
-      forceFresh ||
-      !existingIdx ||
-      idxAgeMs > 1800000 ||
-      (action === 'storage-health' && !upd._lastStorageIndexRefreshAt);
+      !inColdBootDefer &&
+      (action === 'prepare-archive' || action === 'archive-and-restart' || forceFresh || !existingIdx || idxAgeMs > 1800000 || (action === 'storage-health' && !upd._lastStorageIndexRefreshAt));
 
     if (mustRefreshIndex) {
       const warmReaderSums = upd.telemetry?.getWarmReaderSummaries?.();
@@ -516,39 +520,41 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
         } catch {}
       }
     } else {
-      try {
-        const sessions = upd.getSessions();
-        if (sessions && typeof sessions.values === 'function') {
-          let localEntry = null;
-          for (const entry of sessions.values()) {
-            if (!entry || entry.session?.closed || typeof entry.session?.send !== 'function') continue;
-            if (resolveUsageScopeKey({ entry }) === 'local') {
-              localEntry = entry;
-              break;
-            }
-          }
-          if (localEntry) {
-            const val = await evalRendererRpcOnEntry(
-              localEntry,
-              'GetAllCascadeTrajectories',
-              { includeVisibleMainIds: true, signalsOnly: true },
-              2500,
-              { useSend: true }
-            ).catch(() => null);
-            if (val && val.ok && val.data) {
-              const normSig = normalizeRendererSummaries(val.data);
-              if (Array.isArray(normSig?.visibleMainIds) && normSig.visibleMainIds.length > 0) {
-                visibleMainIds = normSig.visibleMainIds;
-                rememberVisibleMainIds(upd, visibleMainIds);
-              }
-              if (Array.isArray(normSig?.discoveredSubagentIds) && normSig.discoveredSubagentIds.length > 0) {
-                pageSubagents = normSig.discoveredSubagentIds;
-                upd.telemetry.rememberDiscoveredSubagentList(pageSubagents, 'local');
+      if (!inColdBootDefer) {
+        try {
+          const sessions = upd.getSessions();
+          if (sessions && typeof sessions.values === 'function') {
+            let localEntry = null;
+            for (const entry of sessions.values()) {
+              if (!entry || entry.session?.closed || typeof entry.session?.send !== 'function') continue;
+              if (resolveUsageScopeKey({ entry }) === 'local') {
+                localEntry = entry;
+                break;
               }
             }
+            if (localEntry) {
+              const val = await evalRendererRpcOnEntry(
+                localEntry,
+                'GetAllCascadeTrajectories',
+                { includeVisibleMainIds: true, signalsOnly: true },
+                2500,
+                { useSend: true }
+              ).catch(() => null);
+              if (val && val.ok && val.data) {
+                const normSig = normalizeRendererSummaries(val.data);
+                if (Array.isArray(normSig?.visibleMainIds) && normSig.visibleMainIds.length > 0) {
+                  visibleMainIds = normSig.visibleMainIds;
+                  rememberVisibleMainIds(upd, visibleMainIds);
+                }
+                if (Array.isArray(normSig?.discoveredSubagentIds) && normSig.discoveredSubagentIds.length > 0) {
+                  pageSubagents = normSig.discoveredSubagentIds;
+                  upd.telemetry.rememberDiscoveredSubagentList(pageSubagents, 'local');
+                }
+              }
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      }
       const extraSignals = collectArchiveExtraSignals(upd, convDir, visibleMainIds, pageSubagents);
       const prevEntries = existingIdx?.entries || {};
       let hasUnsavedDelta = false;
@@ -701,25 +707,11 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
     }
 
     if (action === 'archive-and-restart') {
-      const archiveMode =
-        rawInput?.mode === 'subagents+old-main' || rawInput?.oldMain === true
-          ? 'subagents+old-main'
-          : 'subagents';
-      const archiveTargets =
-        archiveMode === 'subagents+old-main'
-          ? [...(scan.archivableSubagents || []), ...(scan.archivableOldMain || [])]
-          : [...(scan.archivableSubagents || [])];
+      const archiveMode = rawInput?.mode === 'subagents+old-main' || rawInput?.oldMain === true ? 'subagents+old-main' : 'subagents';
+      const archiveTargets = archiveMode === 'subagents+old-main' ? [...(scan.archivableSubagents || []), ...(scan.archivableOldMain || [])] : [...(scan.archivableSubagents || [])];
       if (_testOverrides?.forceBusy !== true) {
         const idleState = await checkActiveHostIdleState(upd, _testOverrides);
-        if (!idleState?.idle) {
-          return {
-            ok: false,
-            action,
-            code: 'HOST_BUSY',
-            error: getStorageMessage('hostBusyArchive', reqLang),
-            idleState,
-          };
-        }
+        if (!idleState?.idle) return { ok: false, action, code: 'HOST_BUSY', error: getStorageMessage('hostBusyArchive', reqLang), idleState };
       }
       const snapRes =
         archiveTargets.length > 0 && !_testOverrides?.skipUsageSnapshot

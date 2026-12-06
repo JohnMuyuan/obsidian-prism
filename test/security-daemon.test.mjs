@@ -18,6 +18,12 @@ import {
 } from '../sidecars/daemon/main.mjs';
 import { sanitizeLogLine } from '../sidecars/daemon/redact.mjs';
 import { QuotaForceRefreshGuard, MIN_QUOTA_FORCE_REFRESH_COOLDOWN_MS } from '../src/daemon/quota-guard.mjs';
+import {
+  openExternalFileSafe,
+  handleCustomCssOpen,
+  readCustomCssSafe,
+  createDefaultCustomCssTemplate,
+} from '../src/daemon/custom-css-loader.mjs';
 import { AntigravityClient } from '../vendor/pulse-dashboard/sidecars/panel/client.mjs';
 import { collectNativePluginEntries } from '../scripts/build-common.mjs';
 
@@ -529,7 +535,7 @@ test('security-daemon 6: writeFileAtomicSync rejects symlink parent directory an
     }
 
     // 静态核验 Windows copyFileSync 回退分支前存在父目录与目标文件 lstatSync 符号链接守卫
-    const fsAtomicSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'fs-atomic.mjs'), 'utf8');
+    const fsAtomicSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'utils', 'fs-atomic.cjs'), 'utf8');
     const copyIdx = fsAtomicSrc.indexOf('fs.copyFileSync(tmpPath, resolvedTarget)');
     assert.ok(copyIdx > 0, '应保留 Windows copyFileSync 回退逻辑');
     const beforeCopyWindow = fsAtomicSrc.slice(Math.max(0, copyIdx - 220), copyIdx);
@@ -1316,12 +1322,16 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING 禁内联 To
 
     // 1) P1-2: _buildWallpaperExprForConfig 严禁将 initialWallpaperConfig / Bearer Token / mediaPath 内联到 NewDocument 表达式
     const capturedOpts = [];
+    const activeWpCfg = { ...daemon.cdp.DEFAULT_CONFIG, features: { wallpaper: true, mascot: false, ai: false } };
     const origBuildWp = daemon.cdp.buildWallpaperExpression;
+    const origShouldWp = daemon.cdp.shouldEnableWallpaper;
     daemon.cdp = {
       ...daemon.cdp,
+      readConfig: () => ({ ...activeWpCfg }),
+      shouldEnableWallpaper: (cfg) => origShouldWp(cfg || activeWpCfg),
       buildWallpaperExpression(cfg, opts) {
         capturedOpts.push(opts);
-        return origBuildWp(cfg, opts);
+        return origBuildWp(cfg || activeWpCfg, opts);
       },
     };
     const expr1 = daemon._buildWallpaperExprForConfig();
@@ -1929,4 +1939,278 @@ test('Renderer quota cooldown follows the account and canonical scope across win
   client.discover = async () => ({ mode: 'renderer-proxy' });
   try { await client.call(quota, { forceRefresh: true }); } finally { client.dispose(); }
   assert.deepEqual(sends.slice(3), [true, undefined]);
+});
+
+test('security-daemon 28: openExternalFileSafe & handleCustomCssOpen block explorer comma/drive-relative injection, enforce darwin "--", and block symlink/junction/UNC realpath escapes', async () => {
+  const workDir = makeTempDir('prism-sec-open-css-');
+  const origRealpathSync = fs.realpathSync;
+  try {
+    const pluginDir = path.join(workDir, 'plugin');
+    fs.mkdirSync(pluginDir, { recursive: true });
+    const validCss = path.join(pluginDir, 'custom.css');
+    fs.writeFileSync(validCss, ':root { --prism-accent: #8b5cf6; }\n', 'utf8');
+    const realValidCss = origRealpathSync(validCss);
+
+    const commaCss = path.join(pluginDir, 'a,b.css');
+    fs.writeFileSync(commaCss, ':root { --comma: 1; }\n', 'utf8');
+
+    const spawnCalls = [];
+    const mockSpawn = (cmd, args, opts) => {
+      let unrefCalled = false;
+      spawnCalls.push({ cmd, args, opts, get unrefCalled() { return unrefCalled; } });
+      return { on() {}, unref() { unrefCalled = true; } };
+    };
+
+    // 1) win32 rejects explorer.exe comma argument splitting, drive-relative single-slash paths, and comma paths
+    const win32Rejected = [
+      '/select,C:\\Windows\\System32\\calc.exe,a.css',
+      '/foo/bar.css',
+      'C:\\temp\\a,b.css',
+      commaCss,
+    ];
+    for (const bad of win32Rejected) {
+      assert.equal(
+        openExternalFileSafe(bad, { platform: 'win32', allowInTest: true, spawnFn: mockSpawn }),
+        false,
+        `win32 must reject unsafe path: ${bad}`
+      );
+    }
+    assert.equal(spawnCalls.length, 0, 'rejected win32 paths must trigger 0 spawnFn calls');
+
+    // 2) darwin passes ['--', realPath] to open (prevents flag injection)
+    assert.equal(
+      openExternalFileSafe(validCss, { platform: 'darwin', allowInTest: true, spawnFn: mockSpawn }),
+      true
+    );
+    assert.equal(spawnCalls.length, 1);
+    assert.equal(spawnCalls[0].cmd, 'open');
+    assert.deepEqual(spawnCalls[0].args, ['--', realValidCss]);
+    assert.deepEqual(spawnCalls[0].opts, { detached: true, stdio: 'ignore', windowsHide: true });
+    assert.equal(spawnCalls[0].unrefCalled, true);
+
+    // 3) Real file symlink rejection (when OS permits file symlinks)
+    spawnCalls.length = 0;
+    const symCss = path.join(pluginDir, 'sym.css');
+    let fileSymCreated = false;
+    try {
+      fs.symlinkSync(validCss, symCss, 'file');
+      fileSymCreated = true;
+    } catch {}
+    if (fileSymCreated) {
+      assert.equal(
+        openExternalFileSafe(symCss, { platform: process.platform, allowInTest: true, spawnFn: mockSpawn }),
+        false,
+        'openExternalFileSafe must reject symlink target file'
+      );
+      assert.equal(spawnCalls.length, 0);
+    }
+
+    // 4) Real directory junction / dir symlink escape:
+    //    (a) Junction pointing to comma directory escapes into a comma realPath -> blocked by realPath re-validation on win32
+    const commaDir = path.join(workDir, 'dir,comma');
+    fs.mkdirSync(commaDir, { recursive: true });
+    fs.writeFileSync(path.join(commaDir, 'custom.css'), ':root { --j: 1; }\n', 'utf8');
+    const junctionToComma = path.join(workDir, 'clean-link');
+    let dirLinkCreated = false;
+    try {
+      fs.symlinkSync(commaDir, junctionToComma, process.platform === 'win32' ? 'junction' : 'dir');
+      dirLinkCreated = true;
+    } catch {}
+    if (dirLinkCreated) {
+      assert.equal(
+        openExternalFileSafe(path.join(junctionToComma, 'custom.css'), {
+          platform: 'win32',
+          allowInTest: true,
+          spawnFn: mockSpawn,
+        }),
+        false,
+        'win32 must reject junction whose realPath contains a comma'
+      );
+      assert.equal(spawnCalls.length, 0);
+
+      // (b) handleCustomCssOpen rejects symlink/junction pluginRoot
+      let openerCalled = 0;
+      const juncRes = await handleCustomCssOpen(
+        { getRootDir: () => junctionToComma },
+        { openExternalFile: () => { openerCalled += 1; return true; } }
+      );
+      assert.equal(juncRes.ok, false);
+      assert.equal(juncRes.status, 'rejected-symlink');
+      assert.equal(juncRes.blocked, true);
+      assert.equal(juncRes.opened, false);
+      assert.equal(openerCalled, 0);
+    }
+
+    // 5) Simulated ancestor junction/symlink UNC escape on realpathSync in openExternalFileSafe
+    spawnCalls.length = 0;
+    fs.realpathSync = (p, ...rest) => {
+      if (path.resolve(String(p)) === path.resolve(validCss)) {
+        return '\\\\attacker\\share\\custom.css';
+      }
+      return origRealpathSync(p, ...rest);
+    };
+    try {
+      assert.equal(
+        openExternalFileSafe(validCss, { platform: 'win32', allowInTest: true, spawnFn: mockSpawn }),
+        false,
+        'openExternalFileSafe must reject UNC realPath escape on win32'
+      );
+      assert.equal(
+        openExternalFileSafe(validCss, { platform: 'darwin', allowInTest: true, spawnFn: mockSpawn }),
+        false,
+        'openExternalFileSafe must reject UNC realPath escape on darwin'
+      );
+      assert.equal(spawnCalls.length, 0);
+    } finally {
+      fs.realpathSync = origRealpathSync;
+    }
+
+    // 6) Simulated UNC escape on realpathSync (rejected immediately in readCustomCssSafe, createDefaultCustomCssTemplate & handleCustomCssOpen)
+    let uncOpenerCalls = 0;
+    const absPluginDir = path.resolve(pluginDir);
+    const absValidCss = path.resolve(validCss);
+    fs.realpathSync = (p, ...rest) => {
+      const resolved = path.resolve(String(p));
+      if (resolved === absPluginDir || resolved === absValidCss) {
+        return resolved === absPluginDir
+          ? '\\\\attacker\\share\\prism'
+          : '\\\\attacker\\share\\prism\\custom.css';
+      }
+      return origRealpathSync(p, ...rest);
+    };
+    try {
+      const uncSnap = readCustomCssSafe(pluginDir);
+      assert.equal(uncSnap.status, 'rejected-symlink');
+      assert.equal(uncSnap.css, '');
+
+      const uncTmpl = createDefaultCustomCssTemplate(pluginDir);
+      assert.equal(uncTmpl.ok, false);
+      assert.equal(uncTmpl.status, 'rejected-symlink');
+
+      const uncOpenRes = await handleCustomCssOpen(
+        { getRootDir: () => pluginDir },
+        { openExternalFile: () => { uncOpenerCalls += 1; return true; } }
+      );
+      assert.equal(uncOpenRes.ok, false);
+      assert.equal(uncOpenRes.status, 'rejected-symlink');
+      assert.equal(uncOpenRes.blocked, true);
+      assert.equal(uncOpenRes.opened, false);
+      assert.equal(uncOpenerCalls, 0);
+    } finally {
+      fs.realpathSync = origRealpathSync;
+    }
+
+    // 6b) Direct UNC, NT device (\\?\, \\.\) & Windows relative/single-slash rootDir paths rejected without disk IO
+    for (const badRoot of ['\\\\attacker\\share\\prism', '//attacker/share/prism', '\\\\?\\C:\\temp', '\\\\.\\PhysicalDrive0']) {
+      assert.equal(readCustomCssSafe(badRoot).status, 'rejected-symlink', `readCustomCssSafe must reject ${badRoot}`);
+      const tmplBad = createDefaultCustomCssTemplate(badRoot);
+      assert.equal(tmplBad.ok, false, `createDefaultCustomCssTemplate must reject ${badRoot}`);
+      assert.equal(tmplBad.status, 'invalid-root');
+    }
+    if (process.platform === 'win32') {
+      for (const winBad of ['\\foo\\bar', '/foo/bar', 'C:relative']) {
+        assert.equal(readCustomCssSafe(winBad).status, 'rejected-symlink', `readCustomCssSafe(win32) must reject ${winBad}`);
+        assert.equal(createDefaultCustomCssTemplate(winBad).ok, false, `createDefaultCustomCssTemplate(win32) must reject ${winBad}`);
+      }
+    }
+
+    // 7) Clean normal handleCustomCssOpen succeeds and passes resolved realPath to opener
+    const openedPaths = [];
+    const okRes = await handleCustomCssOpen(
+      { getRootDir: () => pluginDir },
+      { openExternalFile: (p) => { openedPaths.push(p); return true; } }
+    );
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.opened, true);
+    assert.equal(okRes.blocked, false);
+    assert.equal(okRes.status, 'active');
+    assert.deepEqual(openedPaths, [realValidCss]);
+  } finally {
+    fs.realpathSync = origRealpathSync;
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test('security-daemon 29: assertNoSymlink allows verified macOS /var, /tmp & /etc system symlinks while rejecting nested, hardlinked, mismatched, and non-darwin symlinks', async () => {
+  const { assertNoSymlink } = await import('../src/security/net-guard.mjs');
+  const makeMockFs = ({ links = new Map(), dirs = new Set(), files = new Set(), nlinks = new Map(), realpathThrows = new Set() } = {}) => ({
+    lstatSync(p) {
+      if (links.has(p)) return { isSymbolicLink: () => true, isDirectory: () => false, isFile: () => false, nlink: 1 };
+      if (dirs.has(p)) return { isSymbolicLink: () => false, isDirectory: () => true, isFile: () => false, nlink: 1 };
+      if (files.has(p)) return { isSymbolicLink: () => false, isDirectory: () => false, isFile: () => true, nlink: nlinks.get(p) ?? 1 };
+      const err = new Error(`ENOENT: ${p}`);
+      err.code = 'ENOENT';
+      throw err;
+    },
+    statSync(p) {
+      const real = links.get(p) || p;
+      if (dirs.has(real)) return { isSymbolicLink: () => false, isDirectory: () => true, isFile: () => false, nlink: 1 };
+      if (files.has(real)) return { isSymbolicLink: () => false, isDirectory: () => false, isFile: () => true, nlink: nlinks.get(real) ?? 1 };
+      const err = new Error(`ENOENT: ${p}`);
+      err.code = 'ENOENT';
+      throw err;
+    },
+    realpathSync(p) {
+      if (realpathThrows.has(p)) throw new Error(`EACCES: ${p}`);
+      return links.get(p) || p;
+    },
+  });
+
+  // 1) macOS standard /var -> /private/var, /tmp -> /private/tmp, /etc -> /private/etc prefixes succeed for regular files & dirs underneath
+  const macFs = makeMockFs({
+    links: new Map([
+      ['/var', '/private/var'],
+      ['/tmp', '/private/tmp'],
+      ['/etc', '/private/etc'],
+      ['/var/folders/evil-link', '/etc'],
+    ]),
+    dirs: new Set(['/private', '/private/var', '/private/tmp', '/private/etc', '/var/folders', '/var/folders/xx', '/tmp/prism', '/etc/prism']),
+    files: new Set(['/var/folders/xx/config.json', '/var/folders/xx/hardlinked.json', '/tmp/prism/state.json', '/etc/prism/hosts.json']),
+    nlinks: new Map([['/var/folders/xx/hardlinked.json', 2]]),
+  });
+
+  assert.equal(assertNoSymlink('/var/folders/xx/config.json', { platform: 'darwin', fsOps: macFs }), '/var/folders/xx/config.json');
+  assert.equal(assertNoSymlink('/tmp/prism/state.json', { platform: 'darwin', fsOps: macFs }), '/tmp/prism/state.json');
+  assert.equal(assertNoSymlink('/etc/prism/hosts.json', { platform: 'darwin', fsOps: macFs }), '/etc/prism/hosts.json');
+  assert.equal(assertNoSymlink('/var/folders/xx', { expectDir: true, platform: 'darwin', fsOps: macFs }), '/var/folders/xx');
+  assert.equal(assertNoSymlink('/var', { expectDir: true, platform: 'darwin', fsOps: macFs }), '/var');
+
+  // 2) Nested symlink and hardlinked leaf inside /var/folders MUST still be rejected on darwin
+  assert.throws(
+    () => assertNoSymlink('/var/folders/evil-link/passwd', { platform: 'darwin', fsOps: macFs }),
+    /Refusing symbolic link path: \/var\/folders\/evil-link/
+  );
+  assert.throws(
+    () => assertNoSymlink('/var/folders/xx/hardlinked.json', { platform: 'darwin', fsOps: macFs }),
+    /Refusing unsafe non-regular or hardlinked target/
+  );
+  // 3) Calling assertNoSymlink('/var') expecting a regular file MUST still fail
+  assert.throws(
+    () => assertNoSymlink('/var', { expectDir: false, platform: 'darwin', fsOps: macFs }),
+    /Refusing unsafe non-regular/
+  );
+  // 4) Spoofed /var symlink or realpathSync failure MUST be rejected even on darwin
+  const spoofFs = makeMockFs({
+    links: new Map([['/var', '/attacker/var']]),
+    dirs: new Set(['/attacker/var']),
+    files: new Set(['/var/test.json']),
+  });
+  assert.throws(
+    () => assertNoSymlink('/var/test.json', { platform: 'darwin', fsOps: spoofFs }),
+    /Refusing symbolic link path: \/var/
+  );
+  const brokenRealpathFs = makeMockFs({
+    links: new Map([['/var', '/private/var']]),
+    files: new Set(['/var/test.json']),
+    realpathThrows: new Set(['/var']),
+  });
+  assert.throws(
+    () => assertNoSymlink('/var/test.json', { platform: 'darwin', fsOps: brokenRealpathFs }),
+    /Refusing symbolic link path: \/var/
+  );
+  // 5) Non-darwin platforms MUST reject /var symlink
+  assert.throws(
+    () => assertNoSymlink('/var/folders/xx/config.json', { platform: 'linux', fsOps: macFs }),
+    /Refusing symbolic link path: \/var/
+  );
 });

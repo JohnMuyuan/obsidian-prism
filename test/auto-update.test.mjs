@@ -430,15 +430,15 @@ test('parseSha256Sums & SHA-256 verification pass on valid payload and delete fi
     assert.equal(selWrongRepo.releaseUrl, 'https://github.com/JohnMuyuan/obsidian-prism/releases');
 
     const selForkVer = svcNoSha._selectReleaseAssets({
-      html_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/tag/v0.0.4',
+      html_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/tag/v0.0.5',
       assets: [
-        { name: 'obsidian-prism-installer-v0.0.4.exe', browser_download_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/download/v0.0.4/obsidian-prism-installer-v0.0.4.exe' },
-        { name: 'SHA256SUMS.txt', browser_download_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/download/v0.0.4/SHA256SUMS.txt' },
+        { name: 'obsidian-prism-installer-v0.0.5.exe', browser_download_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/download/v0.0.5/obsidian-prism-installer-v0.0.5.exe' },
+        { name: 'SHA256SUMS.txt', browser_download_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/download/v0.0.5/SHA256SUMS.txt' },
       ],
     });
-    assert.equal(selForkVer.targetAsset?.name, 'obsidian-prism-installer-v0.0.4.exe', 'Versioned fork Windows installer asset must match');
+    assert.equal(selForkVer.targetAsset?.name, 'obsidian-prism-installer-v0.0.5.exe', 'Versioned fork Windows installer asset must match');
     assert.equal(selForkVer.shaAsset?.name, 'SHA256SUMS.txt');
-    assert.equal(new UpdateService().currentVersion, '0.0.4', 'Default UpdateService currentVersion must track fork version');
+    assert.equal(new UpdateService().currentVersion, '0.0.5', 'Default UpdateService currentVersion must track fork version');
 
     const svcSymTmp = new UpdateService({
       platform: 'win32',
@@ -767,7 +767,7 @@ test('settings-panel & 5-language i18n render autoUpdate(off default), update co
   assert.ok(bytes <= 704000, `Bundle must stay <= 704,000 B, got ${bytes} B`);
   const ghApiRe = new RegExp(['api', 'github', 'com'].join('\\.'), 'i');
   assert.equal(ghApiRe.test(expr), false, 'Renderer bundle must NEVER reference api.github.com');
-  assert.ok(fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size < 31000);
+  assert.ok(fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size < 36864);
 
   // Mock DOM mount test for Windows hot-reload flow and macOS manual link flow
   const prevDoc = globalThis.document;

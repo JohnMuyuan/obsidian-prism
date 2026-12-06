@@ -34,12 +34,14 @@ function createMockRimDom() {
       beginPath() {},
       roundRect(...a) { ops.push(['roundRect', ...a]); },
       moveTo() {},
+      lineTo() {},
       arcTo() {},
       closePath() {},
       save() { ops.push(['save']); },
       restore() { ops.push(['restore']); },
       clip() { ops.push(['clip']); },
       translate(...a) { ops.push(['translate', ...a]); },
+      fill() { ops.push(['fill', this.globalAlpha]); },
       fillRect(...a) { ops.push(['fillRect', ...a]); },
       stroke() { ops.push(['stroke', this.lineWidth, this.globalAlpha, this.globalCompositeOperation]); },
       createRadialGradient(...a) {
@@ -319,7 +321,7 @@ test('同一 surface-composer-card 节点圆角从 28px 切换为 10px/14px/6px 
   );
 });
 
-test('prism-rim-canvas 事件驱动矩形与圆角缓存、setTimeout 限帧、空闲 display:none 消灭幽灵合成层', () => {
+test('prism-rim-canvas 事件驱动矩形与圆角缓存、原生 rAF 节拍对齐、15s 热纹理复用与隐身/失焦立即显存回收', () => {
   const { doc, boxes, makeEl } = createMockRimDom();
   const prevDoc = globalThis.document;
   const prevRaf = globalThis.requestAnimationFrame;
@@ -398,32 +400,34 @@ test('prism-rim-canvas 事件驱动矩形与圆角缓存、setTimeout 限帧、�
     assert.equal(rectCalls, rectAfterInit, 'Timed 64ms getBoundingClientRect must stay disabled when ResizeObserver is active');
     assert.equal(gcsCalls, gcsAfterInit, 'borderRadius must stay cached across frames without redundant getComputedStyle');
 
-    // 3) 限帧等待期间走 setTimeout，不空转 requestAnimationFrame
+    // 3) 显式低帧率限帧（minGap=20）走原生 rAF vsync 对齐，严禁 setTimeout 双跳抖动
     minGap = 20;
     now += 4;
     ctl.onPointerMove({ clientX: 330, clientY: 770, target: composerCard });
     assert.equal(rafs.length, 1);
-    rafs.shift()(now); // < minGap -> schedules setTimeout, 0 extra rAF
-    assert.equal(rafs.length, 0, 'Throttled frame must NOT spin schedRaf()');
+    rafs.shift()(now); // < minGap - 1.2 -> native schedRaf() alignment, 0 setTimeout
+    assert.equal(rafs.length, 1, 'Throttled frame must align cleanly via native rAF without setTimeout double-hop');
     const gapEntry = [...timers.entries()].find(([, t]) => t.ms < 100);
-    assert.ok(gapEntry, 'Throttled wait must arm short setTimeout');
-    timers.delete(gapEntry[0]);
+    assert.equal(gapEntry, undefined, 'Throttled wait must NOT arm short setTimeout double-hop timer');
     now += 22;
-    gapEntry[1].fn();
-    assert.equal(rafs.length, 1, 'Gap timer expiration schedules single repaint rAF');
     rafs.shift()(now);
+    assert.equal(rafs.length, 0, 'Painted frame must settle to 0 pending rAF');
     minGap = 0;
 
-    // 4) 移出远区并经历 1800ms 空闲收缩：0x0 清零并设 display:none，之后远区跨越 >1500ms 移动 0 rAF、0 rect
+    // 4) 移出远区先保持热纹理（display="" + visibility:hidden + opacity:0），经历 15000ms 空闲后 0x0 收缩并设 display:none
     ctl.onPointerMove({ clientX: 10, clientY: 10, target: doc.documentElement });
     while (rafs.length) rafs.shift()(now += 16);
-    const idleEntry = [...timers.entries()].find(([, t]) => t.ms === 1800);
-    assert.ok(idleEntry, 'Cleared rim must arm 1800ms VRAM reclamation timer');
+    assert.ok(cv.width > 0 && cv.height > 0, 'Short pause must keep backing texture warm for instant reuse');
+    assert.equal(cv.style.display, '', 'Short pause must avoid toggling display:none');
+    assert.equal(cv.style.visibility, 'hidden', 'Short pause must hide cleared canvas via visibility:hidden');
+    assert.equal(cv.style.opacity, '0', 'Short pause must hide cleared canvas via opacity:0');
+    const idleEntry = [...timers.entries()].find(([, t]) => t.ms === 15000);
+    assert.ok(idleEntry, 'Cleared rim must arm 15000ms VRAM reclamation timer');
     timers.delete(idleEntry[0]);
     idleEntry[1].fn();
     assert.equal(cv.width, 0);
     assert.equal(cv.height, 0);
-    assert.equal(cv.style.display, 'none', 'Idle 0x0 shrink must set display:none to eliminate ghost compositor layer');
+    assert.equal(cv.style.display, 'none', 'Idle 0x0 shrink after 15s must set display:none to eliminate ghost compositor layer');
 
     now += 2500;
     for (let i = 0; i < 6; i++) {
@@ -433,12 +437,14 @@ test('prism-rim-canvas 事件驱动矩形与圆角缓存、setTimeout 限帧、�
     assert.equal(rafs.length, 0, 'farIdle past 1500ms must schedule 0 rAF');
     assert.equal(rectCalls, rectAfterInit, 'farIdle past 1500ms must trigger 0 getBoundingClientRect');
 
-    // 5) ResizeObserver 通知后失效圆角与矩形缓存，再次移入立刻恢复 display='' 并读取新圆角
+    // 5) ResizeObserver 通知后失效圆角与矩形缓存，再次移入立刻恢复 display=""/visibility=""/opacity="" 并读取新圆角
     curRadius = '12px';
     roCb([]);
     ctl.onPointerMove({ clientX: 280, clientY: 770, target: composerCard });
     while (rafs.length) rafs.shift()(now += 16);
     assert.equal(cv.style.display, '', 'Re-entering box after idle shrink must restore display=""');
+    assert.equal(cv.style.visibility, '', 'Re-entering box must restore visibility=""');
+    assert.equal(cv.style.opacity, '', 'Re-entering box must restore opacity=""');
     assert.ok(gcsCalls > gcsAfterInit, 'ResizeObserver must refresh cached borderRadius');
     assert.ok(rectCalls > rectAfterInit, 'ResizeObserver must refresh cached rect');
   } finally {
@@ -681,7 +687,7 @@ test('data-ag-cs-prism-reflect="top" 对称顶部同源棱镜反射：物理光�
     drainRafs();
     assert.equal(topCv._ctx.ops.some((op) => op[0] === 'stroke'), false, '超出顶外 -340px 时不得绘制');
 
-    // 5) mono 降权 0.58 + 昼光柔蓝环境光晕校验
+    // 5) Wave N 浅色极薄珍珠母贝 (Nacreous Pearl) + mono 降权 + 窄光锋半径 (95..130px) + 0-35% 纯白珠光核 + 85% 归零 + <=0.42 透明度
     accent = 'mono';
     dark = false;
     topCv._ctx.ops.length = 0;
@@ -689,8 +695,18 @@ test('data-ag-cs-prism-reflect="top" 对称顶部同源棱镜反射：物理光�
     ctl.onPointerMove({ clientX: 420, clientY: 310, target: composerCard });
     drainRafs();
     const strokeMono = topCv._ctx.ops.find((op) => op[0] === 'stroke');
-    assert.ok(strokeMono && Math.abs(strokeMono[2] - 0.46 * 0.58) < 0.002, `mono 模式 aR 应按 0.58 降权至 ~0.2668，实得 ${strokeMono?.[2]}`);
-    assert.ok(gradStops.some((g) => g.kind === 'radial' && g.stops.some(([, c]) => String(c).includes('59,130,246'))), '昼光顶部环境光晕应为柔蓝 (59,130,246)');
+    assert.ok(strokeMono && Math.abs(strokeMono[2] - 0.30 * 0.58) < 0.003 && strokeMono[2] <= 0.42, `浅色 mono 反射 aR 应符合珍珠母贝低透明封顶 ~0.174 (<=0.42)，实得 ${strokeMono?.[2]}`);
+    const lightRad = gradStops.find((g) => g.kind === 'radial' && g.stops[0]?.[1] === 'rgba(255,255,255,.98)');
+    assert.ok(lightRad, '浅色珍珠母贝光锋核起点必须为高亮纯白 rgba(255,255,255,.98)');
+    assert.ok(lightRad.args[5] >= 95 && lightRad.args[5] <= 130, `浅色反射光锋半径必须收窄至 95..130px，实得 ${lightRad.args[5]}`);
+    assert.ok(lightRad.stops[1]?.[0] >= 0.33 && lightRad.stops[1]?.[0] <= 0.36 && String(lightRad.stops[1]?.[1]).includes('255,255,255'), '0-35% 必须维持纯白珠光核');
+    assert.ok(lightRad.stops.some(([o, c]) => Math.abs(o - 0.85) < 0.01 && String(c).includes(',0)')), '浅色珍珠母贝必须在 85% 处迅速衰减归零');
+    assert.ok(gradStops.some((g) => g.kind === 'radial' && g.stops.some(([, c]) => String(c).includes('255,255,255'))), '昼光顶部环境光晕应恢复纯白柔光 (255,255,255)');
+    assert.equal(
+      gradStops.some((g) => g.stops.some(([, c]) => String(c).includes('15,23,42') || String(c).includes('rgba(30,64,175,.52)'))),
+      false,
+      '昼光顶部反射不得残留暗炭色 15,23,42 或 rgba(30,64,175,.52)'
+    );
 
     // 6) rimOff() 门控（motion=off）下 invalidateMetrics 立即回收画布，且后续移动指针 0 rAF 0 绘制
     html.setAttribute('data-ag-cs-motion', 'off');
@@ -744,4 +760,716 @@ test('data-ag-cs-prism-reflect="top" 对称顶部同源棱镜反射：物理光�
   );
   assert.equal(css.includes(':has('), false, 'style.css 必须 0 :has(');
   assert.equal(/[^\x09\x0a\x0d\x20-\x7e]/.test(css), false, 'style.css 必须 100% ASCII');
+});
+
+test('Wave F: prism-rim-canvas 消费 --ag-wp-prism-0..3 壁纸四色光谱（热路径 0 getComputedStyle + 事件刷新 + 孔态/关闭复原）及 side-question 挂载契约', () => {
+  const { doc, html, makeEl, boxes } = createMockRimDom();
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  const prevPerf = globalThis.performance;
+  const prevDpr = globalThis.devicePixelRatio;
+  const prevGcs = globalThis.getComputedStyle;
+  const prevSync = globalThis.__agPrismRimSync;
+
+  const rafs = [];
+  let now = 2000;
+  const drainRafs = () => { while (rafs.length) rafs.shift()(now += 16); };
+
+  const gradStops = [];
+  const origCreateEl = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = origCreateEl(tag);
+    if (tag === 'canvas' && el._ctx) {
+      const origRad = el._ctx.createRadialGradient;
+      el._ctx.createRadialGradient = (...args) => {
+        const g = origRad.apply(el._ctx, args);
+        const entry = { kind: 'radial', stops: [] };
+        gradStops.push(entry);
+        const origAdd = g.addColorStop.bind(g);
+        g.addColorStop = (o, c) => { entry.stops.push([o, c]); return origAdd(o, c); };
+        return g;
+      };
+      const origLin = el._ctx.createLinearGradient;
+      el._ctx.createLinearGradient = (...args) => {
+        const g = origLin.apply(el._ctx, args);
+        const entry = { kind: 'linear', stops: [] };
+        gradStops.push(entry);
+        const origAdd = g.addColorStop.bind(g);
+        g.addColorStop = (o, c) => { entry.stops.push([o, c]); return origAdd(o, c); };
+        return g;
+      };
+    }
+    return el;
+  };
+
+  let curVars = {
+    '--ag-wp-prism-0': '#11AAFF',
+    '--ag-wp-prism-1': '#6633EE',
+    '--ag-wp-prism-2': '#FF5588',
+    '--ag-wp-prism-3': '#FFCC22',
+  };
+  let gcsCalls = 0;
+  const mockGcs = (el) => {
+    gcsCalls += 1;
+    if (el === html) return { getPropertyValue: (k) => curVars[k] || '' };
+    return { borderTopLeftRadius: '12px', getPropertyValue: () => '' };
+  };
+
+  const winListeners = new Map();
+  const mockWin = {
+    document: doc,
+    devicePixelRatio: 1,
+    getComputedStyle: mockGcs,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      winListeners.get(type)?.delete(fn);
+    },
+  };
+  doc.defaultView = mockWin;
+
+  const composer = makeEl('div', { class: 'surface-composer-card', 'data-ag-cs-prism-box': '1' }, { left: 100, top: 200, right: 500, bottom: 280, width: 400, height: 80 });
+  boxes.push(composer);
+
+  const orchTrack = makeEl('div', { class: 'ag-cs-orch-track' }, { left: 120, top: 290, right: 320, bottom: 306, width: 200, height: 16 });
+
+  html.setAttribute('data-ag-cs-motion', 'ultra');
+  html.setAttribute('data-ag-cs-perf-mode', 'balanced');
+  html.setAttribute('data-ag-prism-wallpaper', 'on');
+  html.setAttribute('data-ag-wp-tint', '1');
+
+  globalThis.document = doc;
+  globalThis.window = mockWin;
+  globalThis.getComputedStyle = mockGcs;
+  globalThis.devicePixelRatio = 1;
+  globalThis.performance = { now: () => now };
+  globalThis.requestAnimationFrame = (cb) => { rafs.push(cb); return rafs.length; };
+  globalThis.cancelAnimationFrame = () => {};
+
+  let dark = true;
+  const ctl = createPrismRimCanvasController({
+    isDestroyed: () => false,
+    isDarkTheme: () => dark,
+    motionReduced: () => false,
+    getMinFrameGapMs: () => 0,
+    getAmbientIntensity: () => 1,
+    getAccentTone: () => 'follow',
+    canMountRealCanvas: () => true,
+    setAttrIfChanged: (el, k, v) => { if (el.getAttribute(k) !== v) el.setAttribute(k, v); },
+    runGuardedMut: (fn) => fn(),
+    getActiveCrystalTrack: () => orchTrack,
+    setCrystalPointerClient: () => {},
+  });
+
+  try {
+    assert.ok((winListeners.get('ag-prism-wp-vars-updated')?.size || 0) >= 1, 'prism-rim-canvas 必须监听 ag-prism-wp-vars-updated');
+
+    // 1) 首次绘制命中壁纸四色光谱（包含主框与 Orchestrator 轨道）
+    ctl.onPointerMove({ clientX: 220, clientY: 240, target: composer });
+    drainRafs();
+    assert.ok(gradStops.some((g) => g.stops.some(([, c]) => c === '#11AAFF') && g.stops.some(([, c]) => c === '#FFCC22')), '暗色壁纸态必须消费 --ag-wp-prism-0..3 四色光谱');
+
+    // 2) 热路径 0 getComputedStyle 校验：连续移动鼠标并绘制 5 帧，getComputedStyle 计数必须严格保持不变
+    const gcsBeforeHot = gcsCalls;
+    for (let i = 1; i <= 5; i++) {
+      ctl.onPointerMove({ clientX: 220 + i * 20, clientY: 245, target: composer });
+      drainRafs();
+    }
+    assert.equal(gcsCalls, gcsBeforeHot, 'onPointerMove + rAF paintRim 热路径禁止调用 getComputedStyle');
+
+    // 3) 壁纸切图派发 ag-prism-wp-vars-updated 后自动失效缓存并重绘新四色
+    curVars = {
+      '--ag-wp-prism-0': '#22DD99',
+      '--ag-wp-prism-1': '#0099CC',
+      '--ag-wp-prism-2': '#EE7733',
+      '--ag-wp-prism-3': '#AA44FF',
+    };
+    gradStops.length = 0;
+    for (const fn of winListeners.get('ag-prism-wp-vars-updated') || []) fn({ type: 'ag-prism-wp-vars-updated' });
+    drainRafs();
+    assert.ok(gradStops.some((g) => g.stops.some(([, c]) => c === '#22DD99') && g.stops.some(([, c]) => c === '#AA44FF')), 'ag-prism-wp-vars-updated 必须触发新壁纸光谱重绘');
+
+    // 3b) Wave P 统一深色宝石流光 + 非壁纸态浅色主题原生 RIM_PALETTES 珍珠母贝兼容校验
+    // 深色壁纸态四色宝石光锋：.98 纯白高光核 + .10/.34/.60/.85 四段宝石光谱
+    const wpDarkRad = gradStops.find(
+      (g) => g.kind === 'radial' && g.stops[0]?.[1] === 'rgba(255,255,255,.98)' && g.stops.some(([, c]) => c === '#22DD99') && g.stops.some(([, c]) => c === '#AA44FF')
+    );
+    assert.ok(wpDarkRad, '深色壁纸态必须消费 0% rgba(255,255,255,.98) 高光核与完整 4 色宝石光谱');
+
+    // 关闭壁纸后切浅色主题：原生非壁纸浅色主题保留 Nacreous Pearl（0-35% 白珠光核 + 85% 归零 + <=0.42 透明度 + 95..130px 窄半径）
+    html.removeAttribute('data-ag-prism-wallpaper');
+    dark = false;
+    const mirrorBox = makeEl(
+      'div',
+      { class: 'step-plan-card', 'data-ag-cs-prism-box': '1', 'data-ag-cs-prism-mirror': '1' },
+      { left: 100, top: 100, right: 500, bottom: 180, width: 400, height: 80 }
+    );
+    boxes.push(mirrorBox);
+    gradStops.length = 0;
+    const compCvLight = composer.querySelector('.ag-cs-prism-rim-cv');
+    if (compCvLight?._ctx) compCvLight._ctx.ops.length = 0;
+    ctl.markDirty();
+    ctl.onPointerMove({ clientX: 260, clientY: 160, target: mirrorBox });
+    drainRafs();
+    const nativeLightRad = gradStops.find(
+      (g) => g.kind === 'radial' && g.stops[0]?.[1] === 'rgba(255,255,255,.98)' && g.stops.some(([o]) => Math.abs(o - 0.85) < 0.01)
+    );
+    assert.ok(nativeLightRad, '非壁纸浅色主题必须保留 0% rgba(255,255,255,.98) 珠光核与 85% 衰减归零');
+    assert.ok(
+      nativeLightRad.stops[1]?.[0] >= 0.32 && nativeLightRad.stops[1]?.[0] <= 0.36 && nativeLightRad.stops[1]?.[1] === 'rgba(255,255,255,.92)',
+      '非壁纸浅色主题 0-35% 必须维持高亮纯白珠光核'
+    );
+    assert.equal(
+      nativeLightRad.stops.some(([, c]) => c === '#22DD99' || c === '#AA44FF'),
+      false,
+      '非壁纸浅色主题不得泄漏壁纸四色光谱'
+    );
+    const compLightStroke = compCvLight?._ctx?.ops.find((op) => op[0] === 'stroke');
+    assert.ok(compLightStroke && compLightStroke[2] <= 0.42, `非壁纸浅色输入框光锋最大有效透明度必须 <= 0.42，实得 ${compLightStroke?.[2]}`);
+    const compLightRadial = compCvLight?._ctx?.ops.find((op) => op[0] === 'radial');
+    assert.ok(compLightRadial && compLightRadial[6] >= 95 && compLightRadial[6] <= 130, `非壁纸浅色输入框光锋半径必须收窄至 95..130px，实得 ${compLightRadial?.[6]}`);
+    const mirrorCv = mirrorBox.querySelector('.ag-cs-prism-rim-cv');
+    const mirrorStroke = mirrorCv?._ctx?.ops.find((op) => op[0] === 'stroke');
+    assert.ok(mirrorStroke && mirrorStroke[2] <= 0.42, `非壁纸浅色镜面 mirror 有效透明度必须 <= 0.42，实得 ${mirrorStroke?.[2]}`);
+    assert.equal(
+      gradStops.some((g) => g.stops.some(([, c]) => String(c).includes('15,23,42') || String(c).includes('rgba(30,64,175,.52)'))),
+      false,
+      '非壁纸浅色与镜面模式必须彻底消除暗炭色 15,23,42 与 rgba(30,64,175,.52)'
+    );
+    boxes.pop();
+    html.setAttribute('data-ag-prism-wallpaper', 'on');
+    dark = true;
+    ctl.markDirty();
+
+    // 4) 穿透孔态或关闭壁纸后立即回落原生 RIM_PALETTES (#4285F4)
+    html.setAttribute('data-ag-prism-wallpaper-hole', '1');
+    gradStops.length = 0;
+    for (const fn of winListeners.get('ag-prism-wp-vars-updated') || []) fn({ type: 'ag-prism-wp-vars-updated' });
+    drainRafs();
+    assert.ok(gradStops.some((g) => g.stops.some(([, c]) => c === '#4285F4')), '穿透孔态必须回落原生 RIM_PALETTES');
+    assert.equal(gradStops.some((g) => g.stops.some(([, c]) => c === '#22DD99')), false, '穿透孔态不得残留壁纸光谱');
+  } finally {
+    ctl.teardown();
+    assert.equal(winListeners.get('ag-prism-wp-vars-updated')?.size || 0, 0, 'teardown() 必须解绑 ag-prism-wp-vars-updated 零泄漏');
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+    globalThis.performance = prevPerf;
+    globalThis.devicePixelRatio = prevDpr;
+    globalThis.getComputedStyle = prevGcs;
+    if (prevSync !== undefined) globalThis.__agPrismRimSync = prevSync;
+  }
+
+  // Wave J 源码级回归：prism-rim-canvas.js 彻底清除旧浅色暗炭色与深蓝
+  const rimSrc = fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8');
+  assert.equal(rimSrc.includes('15,23,42'), false, 'prism-rim-canvas.js 必须彻底消除暗炭色 15,23,42');
+  assert.equal(rimSrc.includes('rgba(30,64,175,.52)'), false, 'prism-rim-canvas.js 必须彻底消除 rgba(30,64,175,.52)');
+
+  // ui-runtime.js side-question-panel & side-question-card 棱镜边挂载与清理契约校验
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  assert.ok(uiSrc.includes("T_SQ = 'side-question-panel'") && uiSrc.includes("T_SQC = 'side-question-card'"), 'ui-runtime.js 必须声明 side-question-panel 与 side-question-card 常量');
+  assert.ok(uiSrc.includes('Q_RIM_SEL') && uiSrc.includes('_ts(T_SQ)},${_ts(T_SQC)}'), 'Q_RIM_SEL 必须纳入 side-question-panel 与 side-question-card');
+  assert.ok(uiSrc.includes('ATTR_OBSERVED_TIDS') && uiSrc.includes('T_SQ, T_SQC'), 'ATTR_OBSERVED_TIDS 必须包含 T_SQ 与 T_SQC');
+  assert.ok(uiSrc.includes("['ag-prism-wp-vars-updated', onWpVars"), 'WIN_LISTENERS 必须注册 ag-prism-wp-vars-updated 并在 teardownCore 对称解绑');
+});
+
+test('Wave Q Track 1: prism-rim-canvas 优先消费 --ag-wp-glow-0..3（缺失时回退 --ag-wp-prism-0..3）且保持零热路径 getComputedStyle', () => {
+  const { doc, html, boxes, makeEl } = createMockRimDom();
+  const gradStops = [];
+  const origCreateEl = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = origCreateEl(tag);
+    if (String(tag).toLowerCase() === 'canvas') {
+      const origGetCtx = el.getContext.bind(el);
+      el.getContext = (k) => {
+        const ctx = origGetCtx(k);
+        if (ctx && !ctx._wqHooked) {
+          ctx._wqHooked = true;
+          const wrapG = (orig, kind) => (...args) => {
+            const g = orig.apply(ctx, args);
+            const rec = { kind, stops: [] };
+            gradStops.push(rec);
+            const origAdd = g.addColorStop.bind(g);
+            g.addColorStop = (o, c) => { rec.stops.push([o, c]); return origAdd(o, c); };
+            return g;
+          };
+          ctx.createRadialGradient = wrapG(ctx.createRadialGradient, 'radial');
+          ctx.createLinearGradient = wrapG(ctx.createLinearGradient, 'linear');
+        }
+        return ctx;
+      };
+    }
+    return el;
+  };
+  const prevDoc = globalThis.document, prevWin = globalThis.window, prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame, prevPerf = globalThis.performance, prevDpr = globalThis.devicePixelRatio, prevGcs = globalThis.getComputedStyle;
+  const winListeners = new Map();
+  const mockWin = {
+    addEventListener(t, fn) { if (!winListeners.has(t)) winListeners.set(t, new Set()); winListeners.get(t).add(fn); },
+    removeEventListener(t, fn) { winListeners.get(t)?.delete(fn); },
+  };
+  let curVars = {
+    '--ag-wp-prism-0': '#73A4FF', '--ag-wp-prism-1': '#00BBFF', '--ag-wp-prism-2': '#B38CFF', '--ag-wp-prism-3': '#FF903B',
+    '--ag-wp-glow-0': '#FF5820', '--ag-wp-glow-1': '#FE6AA2', '--ag-wp-glow-2': '#CA83FF', '--ag-wp-glow-3': '#23A5FF',
+  };
+  let gcsCalls = 0, now = 100;
+  const rafs = [];
+  globalThis.document = doc;
+  globalThis.window = mockWin;
+  globalThis.requestAnimationFrame = (cb) => { rafs.push(cb); return rafs.length; };
+  globalThis.cancelAnimationFrame = () => {};
+  globalThis.performance = { now: () => now };
+  globalThis.devicePixelRatio = 1;
+  globalThis.getComputedStyle = mockWin.getComputedStyle = () => {
+    gcsCalls++;
+    return { borderTopLeftRadius: '16px', getPropertyValue: (k) => curVars[k] || '' };
+  };
+  html.setAttribute('data-ag-prism-wallpaper', 'on');
+  html.setAttribute('data-ag-wp-tint', '1');
+  const composer = makeEl('div', { class: 'surface-composer-card', 'data-ag-cs-prism-box': '1' }, { left: 100, top: 200, right: 500, bottom: 290, width: 400, height: 90 });
+  boxes.push(composer);
+
+  const ctl = createPrismRimCanvasController({
+    isDestroyed: () => false, isDarkTheme: () => true, motionReduced: () => false,
+    getMinFrameGapMs: () => 0, getAmbientIntensity: () => 1, getAccentTone: () => 'default',
+    canMountRealCanvas: () => true,
+    setAttrIfChanged: (el, k, v) => { if (el.getAttribute(k) !== v) el.setAttribute(k, v); },
+    runGuardedMut: (fn) => fn(),
+  });
+  const drain = () => { while (rafs.length) rafs.shift()(now += 16); };
+
+  try {
+    ctl.mountNewBoxes();
+    ctl.onPointerMove({ clientX: 250, clientY: 245, target: composer });
+    drain();
+    assert.ok(gradStops.some((g) => g.stops.some(([, c]) => c === '#FF5820') && g.stops.some(([, c]) => c === '#23A5FF')), '当 --ag-wp-glow-0..3 存在时必须优先消费破壁发光谱');
+    assert.equal(gradStops.some((g) => g.stops.some(([, c]) => c === '#73A4FF')), false, '有 --ag-wp-glow-* 时不得被原 --ag-wp-prism-* 覆盖');
+
+    const gcsBefore = gcsCalls;
+    for (let i = 0; i < 4; i++) { ctl.onPointerMove({ clientX: 260 + i * 15, clientY: 245, target: composer }); drain(); }
+    assert.equal(gcsCalls, gcsBefore, '热路径必须保持 0 getComputedStyle');
+
+    // 移除 --ag-wp-glow-* 后回退到 --ag-wp-prism-0..3
+    curVars = { '--ag-wp-prism-0': '#73A4FF', '--ag-wp-prism-1': '#00BBFF', '--ag-wp-prism-2': '#B38CFF', '--ag-wp-prism-3': '#FF903B' };
+    gradStops.length = 0;
+    for (const fn of winListeners.get('ag-prism-wp-vars-updated') || []) fn({ type: 'ag-prism-wp-vars-updated' });
+    drain();
+    assert.ok(gradStops.some((g) => g.stops.some(([, c]) => c === '#73A4FF') && g.stops.some(([, c]) => c === '#FF903B')), '缺失 --ag-wp-glow-* 时必须无缝回退 --ag-wp-prism-0..3');
+  } finally {
+    ctl.teardown();
+    globalThis.document = prevDoc; globalThis.window = prevWin; globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel; globalThis.performance = prevPerf; globalThis.devicePixelRatio = prevDpr; globalThis.getComputedStyle = prevGcs;
+  }
+});
+
+
+test('Wave S: 暗色壁纸主输入框 3 层水晶棱镜 (4.2*dpr 色散光晕 + 1.85*dpr 主棱镜 + nmc 1.15*dpr) 与切面微光 / 反射卡克制 0.52 & 1.2*dpr / 非壁纸浅色珍珠母贝零回归', () => {
+  const { doc, html, boxes, makeEl } = createMockRimDom();
+  const gradLog = [];
+  const origCreateEl = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = origCreateEl(tag);
+    if (String(tag).toLowerCase() === 'canvas') {
+      const origGetCtx = el.getContext.bind(el);
+      el.getContext = (k) => {
+        const ctx = origGetCtx(k);
+        if (ctx && !ctx._wsHooked) {
+          ctx._wsHooked = true;
+          const origRad = ctx.createRadialGradient.bind(ctx);
+          ctx.createRadialGradient = (...args) => {
+            const g = origRad(...args);
+            const rec = { el, args, stops: [] };
+            gradLog.push(rec);
+            const origAdd = g.addColorStop.bind(g);
+            g.addColorStop = (o, c) => { rec.stops.push([o, c]); return origAdd(o, c); };
+            return g;
+          };
+        }
+        return ctx;
+      };
+    }
+    return el;
+  };
+
+  const prevDoc = globalThis.document, prevWin = globalThis.window, prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame, prevPerf = globalThis.performance, prevDpr = globalThis.devicePixelRatio, prevGcs = globalThis.getComputedStyle;
+  const winListeners = new Map();
+  const dpr = 1.5;
+  const mockWin = {
+    devicePixelRatio: dpr,
+    addEventListener(t, fn) { if (!winListeners.has(t)) winListeners.set(t, new Set()); winListeners.get(t).add(fn); },
+    removeEventListener(t, fn) { winListeners.get(t)?.delete(fn); },
+  };
+  const wpVars = {
+    '--ag-wp-glow-0': '#60A5FA', '--ag-wp-glow-1': '#A78BFA',
+    '--ag-wp-glow-2': '#F472B6', '--ag-wp-glow-3': '#FBBF24',
+  };
+  let gcsCalls = 0, now = 100, dark = true;
+  const rafs = [];
+  globalThis.document = doc;
+  globalThis.window = mockWin;
+  globalThis.requestAnimationFrame = (cb) => { rafs.push(cb); return rafs.length; };
+  globalThis.cancelAnimationFrame = () => {};
+  globalThis.performance = { now: () => now };
+  globalThis.devicePixelRatio = dpr;
+  globalThis.getComputedStyle = mockWin.getComputedStyle = (el) => {
+    gcsCalls++;
+    return { borderTopLeftRadius: '14px', getPropertyValue: (k) => (el === html ? wpVars[k] || '' : '') };
+  };
+
+  html.setAttribute('data-ag-prism-wallpaper', 'on');
+  html.setAttribute('data-ag-wp-tint', '1');
+  const composer = makeEl('div', { class: 'surface-composer-card', 'data-ag-cs-prism-box': '1' }, { left: 100, top: 200, right: 520, bottom: 300, width: 420, height: 100 });
+  const reflCard = makeEl('div', { 'data-ag-cs-prism-box': '1', 'data-ag-cs-prism-reflect': 'bottom' }, { left: 100, top: 820, right: 520, bottom: 920, width: 420, height: 100 });
+  boxes.push(composer, reflCard);
+
+  const ctl = createPrismRimCanvasController({
+    isDestroyed: () => false, isDarkTheme: () => dark, motionReduced: () => false,
+    getMinFrameGapMs: () => 0, getAmbientIntensity: () => 1, getAccentTone: () => 'follow',
+    canMountRealCanvas: () => true,
+    setAttrIfChanged: (el, k, v) => { if (el.getAttribute(k) !== v) el.setAttribute(k, v); },
+    runGuardedMut: (fn) => fn(),
+  });
+  const drain = () => { while (rafs.length) rafs.shift()(now += 20); };
+
+  try {
+    ctl.mountNewBoxes();
+
+    // 1) Dark wallpaper: composer hover produces 3 strokes (4.2*dpr aura + 1.85*dpr prism + 1.15*dpr crystal edge) + inner bevel shimmer
+    ctl.onPointerMove({ clientX: 280, clientY: 250, target: composer });
+    drain();
+    const compCv = composer.querySelector('.ag-cs-prism-rim-cv');
+    const compStrokes = compCv._ctx.ops.filter((o) => o[0] === 'stroke');
+    assert.equal(compStrokes.length, 3, '暗色壁纸主输入框悬停必须绘制 3 层水晶棱镜描边（宽色散光晕 + 主 4 色棱镜 + 晶核高光刃）');
+    assert.ok(Math.abs(compStrokes[0][1] - 4.2 * dpr) < 0.002, `水晶色散光晕线宽必须为 4.2*dpr (got ${compStrokes[0][1]})`);
+    assert.ok(Math.abs(compStrokes[0][2] - 0.42) < 0.002, `水晶色散光晕不透明度必须为 min(1, nmA*0.42)=0.42 (got ${compStrokes[0][2]})`);
+    assert.ok(Math.abs(compStrokes[1][1] - 1.85 * dpr) < 0.002, `主棱镜描边线宽必须为 1.85*dpr (got ${compStrokes[1][1]})`);
+    assert.ok(Math.abs(compStrokes[1][2] - 1) < 0.002, `主棱镜不透明度必须为 min(1, nmA*1.05)=1 (got ${compStrokes[1][2]})`);
+    assert.ok(Math.abs(compStrokes[2][1] - 1.15 * dpr) < 0.002, `晶核高光刃线宽必须为 1.15*dpr (got ${compStrokes[2][1]})`);
+    assert.ok(Math.abs(compStrokes[2][2] - 1) < 0.002, `晶核高光刃不透明度必须为 min(1, nmA)=1 (got ${compStrokes[2][2]})`);
+
+    const compGrads = gradLog.filter((g) => g.el === compCv);
+    const expectedGr = 240 * dpr, expectedGrW = expectedGr * 1.16;
+    const nmGrad = compGrads.find((g) => Math.abs(g.args[5] - expectedGrW) < 0.5);
+    const nmcGrad = compGrads.find((g) => Math.abs(g.args[5] - expectedGr * 0.54) < 0.5);
+    const bevelGrad = compGrads.find((g) => Math.abs(g.args[5] - expectedGr * 0.34) < 0.5);
+    assert.ok(nmGrad, '必须构建半径为 gr*1.16 的主棱镜 4 色径向渐变');
+    assert.deepEqual(
+      nmGrad.stops.slice(0, 5),
+      [[0, 'rgba(255,255,255,.98)'], [0.1, '#60A5FA'], [0.34, '#A78BFA'], [0.6, '#F472B6'], [0.85, '#FBBF24']],
+      '主棱镜 4 色光谱色标顺序不可破坏'
+    );
+    assert.ok(nmcGrad, '暗色壁纸主输入框必须构建半径为 gr*0.54 的晶核高光刃渐变');
+    assert.deepEqual(
+      nmcGrad.stops,
+      [[0, 'rgba(255,255,255,.98)'], [0.26, 'rgba(250,253,255,.88)'], [0.58, 'rgba(255,255,255,.30)'], [1, 'rgba(255,255,255,0)']],
+      '晶核高光刃渐变必须采用铂白晶核色标'
+    );
+    assert.ok(bevelGrad, '暗色壁纸主输入框必须在剪裁内绘制 gr*0.34 玻璃切面近点折射微光');
+
+    // Hot path: subsequent pointer moves reuse cached nm/nmc gradients with 0 getComputedStyle
+    const gcsBefore = gcsCalls, gradsBefore = gradLog.length;
+    ctl.onPointerMove({ clientX: 310, clientY: 250, target: composer });
+    drain();
+    assert.equal(gcsCalls, gcsBefore, '热路径移动不得触发 getComputedStyle');
+    assert.equal(gradLog.length, gradsBefore, 'cGrad 必须命中缓存避免重复创建 nm/nmc 渐变');
+
+    // 2) Dark wallpaper: reflect="bottom" card uses restrained 0.52 alpha & 1.2*dpr width
+    const reflCv = reflCard.querySelector('.ag-cs-prism-rim-cv');
+    reflCv._ctx.ops.length = 0;
+    ctl.onPointerMove({ clientX: 280, clientY: 910, target: reflCard });
+    drain();
+    const reflStrokes = reflCv._ctx.ops.filter((o) => o[0] === 'stroke');
+    assert.equal(reflStrokes.length, 1, '底部环境反射卡应绘制单层环境反射描边');
+    assert.ok(Math.abs(reflStrokes[0][1] - 1.2 * dpr) < 0.002, `暗色壁纸反射线宽必须为 1.2*dpr (got ${reflStrokes[0][1]})`);
+    assert.ok(Math.abs(reflStrokes[0][2] - 0.52) < 0.002, `暗色壁纸反射不透明度必须降为 0.52 (got ${reflStrokes[0][2]})`);
+
+    // 3) Non-wallpaper light mode: preserves Nacreous Pearl (no nmc layer, <= 0.42 alpha, 95..130px radius)
+    html.removeAttribute('data-ag-prism-wallpaper');
+    dark = false;
+    compCv._ctx.ops.length = 0;
+    gradLog.length = 0;
+    ctl.invalidateMetrics();
+    ctl.onPointerMove({ clientX: 280, clientY: 250, target: composer });
+    drain();
+    const lightStrokes = compCv._ctx.ops.filter((o) => o[0] === 'stroke');
+    assert.equal(lightStrokes.length, 1, '非壁纸浅色模式不得叠加暗色壁纸晶核高光层');
+    assert.ok(lightStrokes[0][2] > 0 && lightStrokes[0][2] <= 0.42, `非壁纸浅色模式不透明度必须 <= 0.42 (got ${lightStrokes[0][2]})`);
+    const lightGrad = gradLog.find((g) => g.el === compCv);
+    assert.ok(lightGrad && lightGrad.args[5] / dpr >= 95 && lightGrad.args[5] / dpr <= 130, `非壁纸浅色半径必须保持 95..130px (got ${lightGrad?.args?.[5] / dpr})`);
+    assert.equal(lightGrad.stops[0][1], 'rgba(255,255,255,.98)');
+    assert.deepEqual(lightGrad.stops[1], [0.35, 'rgba(255,255,255,.92)']);
+  } finally {
+    ctl.teardown();
+    globalThis.document = prevDoc; globalThis.window = prevWin; globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel; globalThis.performance = prevPerf; globalThis.devicePixelRatio = prevDpr; globalThis.getComputedStyle = prevGcs;
+  }
+});
+
+test('onWpVars clears cached canvas when !canDraw() and dark wallpaper without wpSpec uses neutral palette', () => {
+  const prevDoc = globalThis.document, prevWin = globalThis.window, prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame, prevPerf = globalThis.performance, prevDpr = globalThis.devicePixelRatio, prevGcs = globalThis.getComputedStyle;
+  const { doc, html, boxes, makeEl } = createMockRimDom();
+  const gradStops = [];
+  const win = { document: doc, devicePixelRatio: 1, addEventListener() {}, removeEventListener() {} };
+  const rafQ = [];
+  globalThis.document = doc;
+  globalThis.window = win;
+  globalThis.requestAnimationFrame = (fn) => { rafQ.push(fn); return rafQ.length; };
+  globalThis.cancelAnimationFrame = () => {};
+  globalThis.performance = { now: () => 200 };
+  globalThis.devicePixelRatio = 1;
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
+
+  const composer = makeEl('div', { 'data-ag-cs-prism-box': '1' }, { left: 100, top: 200, width: 400, height: 80, right: 500, bottom: 280 });
+  boxes.push(composer);
+
+  const origCe = doc.createElement.bind(doc);
+  doc.createElement = (t) => {
+    const el = origCe(t);
+    if (String(t).toLowerCase() === 'canvas') {
+      const ctx = el.getContext('2d');
+      ctx.createRadialGradient = (...a) => {
+        const stops = [];
+        ctx.ops.push(['radial', ...a]);
+        gradStops.push({ el, stops });
+        return { addColorStop(o, c) { stops.push([o, c]); } };
+      };
+    }
+    return el;
+  };
+
+  html.setAttribute('data-ag-prism-wallpaper', 'on');
+  const ctl = createPrismRimCanvasController({
+    isDestroyed: () => false,
+    isDarkTheme: () => true,
+    motionReduced: () => false,
+    getMinFrameGapMs: () => 0,
+    getAmbientIntensity: () => 1,
+    getAccentTone: () => 'follow',
+    canMountRealCanvas: () => true,
+    setAttrIfChanged: (e, k, v) => e.setAttribute(k, v),
+    runGuardedMut: (fn) => fn(),
+  });
+  try {
+    ctl.mountNewBoxes();
+    ctl.onPointerMove({ clientX: 250, clientY: 240, target: composer });
+    while (rafQ.length) rafQ.shift()(210);
+    const cv = composer.querySelector('.ag-cs-prism-rim-cv');
+    assert.ok(cv.width > 0 && cv.height > 0);
+    const firstStops = gradStops.at(-1)?.stops || [];
+    assert.equal(firstStops.some(([, c]) => c === '#4285F4' || c === '#EA4335'), false, 'Dark wallpaper without wpSpec must use neutral lattice instead of rainbow #4285F4/#EA4335');
+    assert.ok(firstStops.some(([, c]) => String(c).includes('218,226,240')), 'Dark wallpaper fallback must use neutral platinum stops');
+
+    // Move cursor to sidebar -> ptr becomes -9999 (!canDraw()), then trigger onWpVars -> must clear & shrink cached canvas immediately
+    const sidebarTarget = makeEl('div', {});
+    sidebarTarget.closest = (s) => (String(s).includes('aside') ? sidebarTarget : null);
+    ctl.onPointerMove({ clientX: 20, clientY: 20, target: sidebarTarget });
+    html.setAttribute('data-ag-wp-tint', '1');
+    globalThis.getComputedStyle = () => ({
+      getPropertyValue: (k) => ({ '--ag-wp-glow-0': '#112233', '--ag-wp-glow-1': '#223344', '--ag-wp-glow-2': '#334455', '--ag-wp-glow-3': '#445566' }[k] || ''),
+    });
+    ctl.refreshWpSpec();
+    assert.equal(cv.width, 0, 'onWpVars while !canDraw() must clear & shrink stale rim canvas immediately');
+    assert.equal(cv.height, 0);
+  } finally {
+    ctl.teardown();
+    globalThis.document = prevDoc; globalThis.window = prevWin; globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel; globalThis.performance = prevPerf; globalThis.devicePixelRatio = prevDpr; globalThis.getComputedStyle = prevGcs;
+  }
+});
+
+test('P0-3 & P1-2: onAnimEnd blocks smooth-caret/editor/crab/spinner/descendant bubbling (0 reflow/getComputedStyle), win-blur reclaims 0x0 immediately', () => {
+  const { doc, boxes, makeEl } = createMockRimDom();
+  const prevDoc = globalThis.document, prevWin = globalThis.window, prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame, prevPerf = globalThis.performance, prevGcs = globalThis.getComputedStyle, prevDpr = globalThis.devicePixelRatio;
+  const docLs = new Map(), winLs = new Map(), rafs = [];
+  let now = 200, gcsCalls = 0, rectCalls = 0;
+  doc.addEventListener = (t, fn) => { if (!docLs.has(t)) docLs.set(t, new Set()); docLs.get(t).add(fn); };
+  doc.removeEventListener = (t, fn) => docLs.get(t)?.delete(fn);
+  const win = {
+    document: doc, devicePixelRatio: 1,
+    addEventListener: (t, fn) => { if (!winLs.has(t)) winLs.set(t, new Set()); winLs.get(t).add(fn); },
+    removeEventListener: (t, fn) => winLs.get(t)?.delete(fn),
+    getComputedStyle: () => { gcsCalls++; return { borderTopLeftRadius: '14px', getPropertyValue: () => '' }; },
+  };
+  doc.defaultView = win;
+  globalThis.document = doc; globalThis.window = win;
+  globalThis.getComputedStyle = win.getComputedStyle;
+  globalThis.requestAnimationFrame = (cb) => { rafs.push(cb); return rafs.length; };
+  globalThis.cancelAnimationFrame = () => {};
+  globalThis.performance = { now: () => now };
+  globalThis.devicePixelRatio = 1;
+
+  const parentWrap = makeEl('div', { class: 'composer-shell' });
+  const card = makeEl('div', { class: 'surface-composer-card', 'data-ag-cs-prism-box': '1' }, { left: 100, top: 600, width: 600, height: 100, right: 700, bottom: 700 });
+  card.getBoundingClientRect = () => { rectCalls++; return { left: 100, top: 600, width: 600, height: 100, right: 700, bottom: 700 }; };
+  const caret = makeEl('div', { class: 'ag-cs-smooth-caret' });
+  const editor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
+  const innerBtn = makeEl('button', { class: 'action-btn' });
+  const spinner = makeEl('span', { 'data-testid': 'status-loading-spinner' });
+  const crab = makeEl('div', { class: 'ag-cs-crab' });
+  parentWrap.appendChild(card);
+  card.appendChild(caret); card.appendChild(editor); card.appendChild(innerBtn); card.appendChild(spinner); card.appendChild(crab);
+  parentWrap.contains = (o) => o === parentWrap || o === card || card.children.includes(o);
+  card.contains = (o) => o === card || card.children.includes(o);
+  const attachClosest = (el, matchMap) => { el.closest = (sel) => (matchMap.some((tok) => sel.includes(tok)) ? el : null); };
+  attachClosest(caret, ['.ag-cs-smooth-caret']);
+  attachClosest(editor, ['data-lexical-editor', 'contenteditable']);
+  attachClosest(spinner, ['status-loading-spinner']);
+  attachClosest(crab, ['.ag-cs-crab']);
+  innerBtn.closest = () => null;
+  card.closest = () => null;
+  parentWrap.closest = () => null;
+  boxes.push(card);
+
+  const ctl = createPrismRimCanvasController({
+    isDestroyed: () => false, isDarkTheme: () => true, motionReduced: () => false,
+    getMinFrameGapMs: () => 0, getAmbientIntensity: () => 1, getAccentTone: () => 'default',
+    canMountRealCanvas: () => true, setAttrIfChanged: (e, k, v) => e.setAttribute(k, v), runGuardedMut: (fn) => fn(),
+  });
+  const emitDoc = (type, ev) => { for (const fn of [...(docLs.get(type) || [])]) fn({ type, ...ev }); };
+  const emitWin = (type, ev = {}) => { for (const fn of [...(winLs.get(type) || [])]) fn({ type, ...ev }); };
+  try {
+    ctl.onPointerMove({ clientX: 250, clientY: 640, target: card });
+    while (rafs.length) rafs.shift()(now += 16);
+    const cv = card.querySelector('.ag-cs-prism-rim-cv');
+    assert.ok(cv && cv.width > 0);
+    const baseGcs = gcsCalls, baseRect = rectCalls;
+    rafs.length = 0;
+
+    // Descendant transitionend/animationend (smooth-caret 55ms transform, editor, spinner, crab, inner button) -> 0 wake, 0 rect, 0 getComputedStyle
+    for (const target of [caret, editor, spinner, crab, innerBtn]) {
+      emitDoc('transitionend', { target, propertyName: 'transform' });
+      emitDoc('transitionend', { target, propertyName: 'width' });
+      emitDoc('animationend', { target });
+    }
+    // Non-geometric transitionend on card itself -> 0 wake
+    for (const prop of ['color', 'opacity', 'box-shadow', 'border-color', 'filter']) {
+      emitDoc('transitionend', { target: card, propertyName: prop });
+    }
+    assert.equal(rafs.length, 0, 'Child/caret/spinner/paint-only transitionend must trigger 0 rim wakeups');
+    assert.equal(gcsCalls, baseGcs, 'Child/caret transitionend must trigger 0 getComputedStyle');
+    assert.equal(rectCalls, baseRect, 'Child/caret transitionend must trigger 0 getBoundingClientRect');
+
+    // Geometric transitionend on card itself or ancestor DOES wake and preserves cached e.br (0 extra getComputedStyle!)
+    emitDoc('transitionend', { target: parentWrap, propertyName: 'width' });
+    assert.equal(rafs.length, 1, 'Ancestor geometric transitionend must wake rim canvas');
+    while (rafs.length) rafs.shift()(now += 16);
+    assert.ok(rectCalls > baseRect, 'Ancestor geometric transitionend must refresh rect');
+    assert.equal(gcsCalls, baseGcs, 'Non-border-radius geometric transitionend must reuse cached e.br with 0 getComputedStyle');
+
+    // window blur immediately reclaims VRAM to 0x0 + display:none
+    emitWin('blur');
+    assert.equal(cv.width, 0, 'window blur must immediately shrink rim canvas to 0x0');
+    assert.equal(cv.height, 0);
+    assert.equal(cv.style.display, 'none', 'window blur shrink must set display:none');
+  } finally {
+    ctl.teardown();
+    globalThis.document = prevDoc; globalThis.window = prevWin; globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel; globalThis.performance = prevPerf; globalThis.devicePixelRatio = prevDpr; globalThis.getComputedStyle = prevGcs;
+  }
+});
+
+test('#1753 P0: onWpVars avoids synchronous getComputedStyle reflow (inline/detail/bus.measure + idempotent), 0.5px pointer deadzone & stationary clrRaf at 300Hz', () => {
+  const { doc, html, boxes, makeEl } = createMockRimDom();
+  const prevDoc = globalThis.document, prevWin = globalThis.window, prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame, prevPerf = globalThis.performance, prevGcs = globalThis.getComputedStyle, prevDpr = globalThis.devicePixelRatio;
+  const prevBus = globalThis.__agDomBus;
+  const winLs = new Map(), rafs = [], measureQ = [];
+  let now = 500, gcsHtmlCalls = 0, cancels = 0;
+
+  const inlineVars = new Map([
+    ['--ag-wp-glow-0', '#11AAFF'],
+    ['--ag-wp-glow-1', '#6633EE'],
+    ['--ag-wp-glow-2', '#FF5588'],
+    ['--ag-wp-glow-3', '#FFCC22'],
+  ]);
+  html.style.getPropertyValue = (k) => inlineVars.get(k) || '';
+  html.setAttribute('data-ag-prism-wallpaper', 'on');
+  html.setAttribute('data-ag-wp-tint', '1');
+
+  let sheetVars = {};
+  const mockGcs = (el) => {
+    if (el === html) { gcsHtmlCalls += 1; return { getPropertyValue: (k) => sheetVars[k] || '' }; }
+    return { borderTopLeftRadius: '12px', getPropertyValue: () => '' };
+  };
+  const win = {
+    document: doc, devicePixelRatio: 1, getComputedStyle: mockGcs,
+    addEventListener(t, fn) { if (!winLs.has(t)) winLs.set(t, new Set()); winLs.get(t).add(fn); },
+    removeEventListener(t, fn) { winLs.get(t)?.delete(fn); },
+  };
+  doc.defaultView = win;
+  globalThis.__agDomBus = {
+    measure(_k, fn) { measureQ.push(fn); },
+    isSkipped: () => false,
+  };
+  globalThis.document = doc; globalThis.window = win; globalThis.getComputedStyle = mockGcs;
+  globalThis.devicePixelRatio = 1; globalThis.performance = { now: () => now };
+  globalThis.requestAnimationFrame = (fn) => { rafs.push(fn); return rafs.length; };
+  globalThis.cancelAnimationFrame = () => { cancels += 1; };
+
+  const card = makeEl('div', { 'data-ag-cs-prism-box': '1' }, { left: 100, top: 200, right: 500, bottom: 280, width: 400, height: 80 });
+  boxes.push(card);
+  const ctl = createPrismRimCanvasController({
+    isDestroyed: () => false, isDarkTheme: () => true, motionReduced: () => false,
+    getMinFrameGapMs: () => 0, getAmbientIntensity: () => 1, getAccentTone: () => 'follow',
+    canMountRealCanvas: () => true, setAttrIfChanged: (e, k, v) => e.setAttribute(k, v), runGuardedMut: (fn) => fn(),
+  });
+  const emitWp = (detail) => { for (const fn of winLs.get('ag-prism-wp-vars-updated') || []) fn({ type: 'ag-prism-wp-vars-updated', detail }); };
+  const drain = () => { while (rafs.length) rafs.shift()(now += 3.3); };
+
+  try {
+    // 1) Initial inline html.style read incurs 0 getComputedStyle(html)
+    assert.equal(gcsHtmlCalls, 0, 'Inline html.style --ag-wp-glow-* must incur 0 getComputedStyle(html) on init');
+    ctl.onPointerMove({ clientX: 250, clientY: 240, target: card });
+    drain();
+    assert.equal(gcsHtmlCalls, 0);
+
+    // 2) Duplicate identical ag-prism-wp-vars-updated event is 100% idempotent (0 getComputedStyle, 0 rAF)
+    emitWp({ tint: '1' });
+    assert.equal(gcsHtmlCalls, 0, 'Duplicate inline wp event must incur 0 getComputedStyle(html)');
+    assert.equal(rafs.length, 0, 'Duplicate wp event with unchanged signature must schedule 0 rAF');
+
+    // 3) Stylesheet-only fallback (inline cleared) defers getComputedStyle(html) into dom-bus.measure (0 sync reflow!)
+    inlineVars.clear();
+    sheetVars = { '--ag-wp-prism-0': '#22DD99', '--ag-wp-prism-1': '#0099CC', '--ag-wp-prism-2': '#EE7733', '--ag-wp-prism-3': '#AA44FF' };
+    emitWp({ tint: '1', l0: true });
+    assert.equal(gcsHtmlCalls, 0, 'onWpVars must NEVER call getComputedStyle(html) synchronously when dom-bus.measure is available');
+    assert.equal(measureQ.length, 1, 'Fallback stylesheet read must defer into dom-bus.measure');
+    measureQ.shift()();
+    assert.equal(gcsHtmlCalls, 1, 'Deferred dom-bus.measure performs single clean getComputedStyle(html) read');
+    assert.equal(rafs.length, 1, 'Changed stylesheet spectrum schedules redraw after deferred measure');
+    drain();
+
+    // 4) 0.5px pointer deadzone skips rAF on sub-0.5px jitter, draws immediately at 300Hz (3.3ms) on >=0.5px move
+    ctl.onPointerMove({ clientX: 250.3, clientY: 240.2, target: card });
+    assert.equal(rafs.length, 0, 'Sub-0.5px jitter must skip scheduling rAF completely');
+    ctl.onPointerMove({ clientX: 250.8, clientY: 240.0, target: card });
+    assert.equal(rafs.length, 1, '>=0.5px pointer move must schedule native 300Hz rAF immediately');
+    drain();
+    assert.equal(rafs.length, 0, 'Stationary pointer after native 300Hz draw must hold 0 pending rAF');
+
+    // 5) Moving into sidebar with no lit rim cancels pending rAF immediately via clrRaf()
+    ctl.onPointerMove({ clientX: 260, clientY: 240, target: card });
+    assert.equal(rafs.length, 1);
+    const sbEl = makeEl('div', {});
+    sbEl.closest = (s) => (String(s).includes('aside') ? sbEl : null);
+    // Clear existing lit rim first to test !hasLitRim() cancel path
+    drain();
+    ctl.onPointerMove({ clientX: 20, clientY: 20, target: sbEl });
+    drain();
+    ctl.onPointerMove({ clientX: 20, clientY: 20, target: sbEl });
+    assert.equal(rafs.length, 0, 'Sidebar hover with no lit rim must schedule 0 rAF');
+  } finally {
+    ctl.teardown();
+    globalThis.document = prevDoc; globalThis.window = prevWin; globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel; globalThis.performance = prevPerf; globalThis.devicePixelRatio = prevDpr; globalThis.getComputedStyle = prevGcs;
+    if (prevBus === undefined) delete globalThis.__agDomBus; else globalThis.__agDomBus = prevBus;
+  }
 });

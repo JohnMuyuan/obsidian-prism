@@ -119,7 +119,7 @@ export function normalizeApiProvider(provider, meta = {}) {
   }
   const hint = `${meta.modelDisplayName || ''} ${meta.responseModel || ''} ${meta.responseModelFull || ''}`.toLowerCase();
   const custom = meta.customMetadata && typeof meta.customMetadata === 'object' ? meta.customMetadata : {};
-  if (custom.used_claude === 'true' || /\bclaude\b|anthropic|\bsonnet\b|\bopus\b|\bhaiku\b/.test(hint)) {
+  if (custom.used_claude === 'true' || /\bclaude\b|anthropic|\bsonnet\b|\bopus\b|\bhaiku\b/.test(hint) || Number(provider) === 26) {
     return 'API_PROVIDER_ANTHROPIC';
   }
   if (/\bgpt\b|openai|\bo[134]\b/.test(hint)) {
@@ -469,6 +469,8 @@ function buildRendererRpcParams(method, body = {}) {
     if (Number.isInteger(rawMax) && rawMax >= 1 && rawMax <= 4096) safeParams.maxEntries = rawMax;
     if (body?.includeVisibleMainIds === true) safeParams.includeVisibleMainIds = true;
     if (body?.signalsOnly === true) { safeParams.signalsOnly = true; safeParams.includeVisibleMainIds = true; }
+    if (body?.excludeSubtrajectories === true) safeParams.excludeSubtrajectories = true;
+    if (body?.remote === true) safeParams.remote = true;
   }
   return safeParams;
 }
@@ -478,24 +480,50 @@ const g = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'un
 const guidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isLs = (v) => Boolean(v && typeof v === 'object' && typeof v.getUserStatus === 'function' && typeof v.getCascadeTrajectory === 'function');
 const isAgentMgr = (v) => Boolean(v && typeof v === 'object' && typeof v.peek === 'function' && typeof v.getAgentStates === 'function');
+const readScopeHint = () => {
+  try {
+    const cleanSeg = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9._:@-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+    const docEl = typeof document !== 'undefined' && document && document.documentElement;
+    const attr = docEl && typeof docEl.getAttribute === 'function' ? String(docEl.getAttribute('data-ag-prism-scope') || '').trim() : '';
+    if (/^(?:local|ssh:[a-z0-9._:@-]+|remote:[a-z0-9._:@-]+)$/i.test(attr)) return attr.toLowerCase();
+    const href = typeof location !== 'undefined' && location && typeof location.href === 'string' ? location.href : '';
+    if (href) {
+      let dec = href;
+      try { dec = decodeURIComponent(href); } catch {}
+      const sshM = dec.match(/ssh-remote\\+([^/&#?\\s]+)/i);
+      if (sshM && sshM[1]) { const h = cleanSeg(sshM[1]); if (h) return 'ssh:' + h; }
+      const remM = dec.match(/(?:vscode-remote:\\/\\/|remoteAuthority=)([a-z0-9_-]+)\\+([^/&#?\\s]+)/i);
+      if (remM && remM[1] && remM[2]) { const id = cleanSeg(remM[1] + '-' + remM[2]); if (id) return 'remote:' + id; }
+    }
+    const title = typeof document !== 'undefined' && document && typeof document.title === 'string' ? document.title : '';
+    if (title) {
+      const tSsh = title.match(/\\[SSH:\\s*([^\\]]+)\\]/i);
+      if (tSsh && tSsh[1]) { const h = cleanSeg(tSsh[1]); if (h) return 'ssh:' + h; }
+      const tRem = title.match(/\\[(WSL|Dev Container|Codespaces|Tunnel|Remote):\\s*([^\\]]+)\\]/i);
+      if (tRem && tRem[1] && tRem[2]) { const id = cleanSeg(tRem[1] + '-' + tRem[2]); if (id) return 'remote:' + id; }
+    }
+  } catch {}
+  return '';
+};
+const scopeHint = readScopeHint();
+const isRemoteWin = Boolean(params.remote || /^(?:ssh|remote):/i.test(scopeHint));
+const fiberMax = isRemoteWin ? 800 : 4000;
+const refTtl = isRemoteWin ? 30000 : 15000;
 const clearCachedRef = (key) => { try { if (g) delete g[key]; } catch {} };
 const saveCachedRef = (key, v) => {
   if (!g || !v) return;
-  const box = typeof WeakRef === 'function' ? new WeakRef(v) : v;
-  try {
-    Object.defineProperty(g, key, { value: box, configurable: true, writable: true, enumerable: false });
-  } catch {
-    try { g[key] = box; } catch {}
-  }
+  const box = { r: typeof WeakRef === 'function' ? new WeakRef(v) : v, t: Date.now() };
+  try { Object.defineProperty(g, key, { value: box, configurable: true, writable: true, enumerable: false }); }
+  catch { try { g[key] = box; } catch {} }
 };
 const readCachedRef = (key) => {
   try {
-    const ref = g && g[key];
-    if (!ref) return null;
+    const entry = g && g[key];
+    if (!entry) return null;
+    if (entry.t && Date.now() - entry.t >= refTtl) return null;
+    const ref = entry.r || entry;
     return typeof ref.deref === 'function' ? ref.deref() : ref && ref.value ? ref.value : ref;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 };
 const clearCachedLs = () => clearCachedRef('__agPrismLsRef');
 const saveCachedLs = (v) => saveCachedRef('__agPrismLsRef', v);
@@ -506,11 +534,10 @@ const findLs = (forceRescan = false) => {
   if (!forceRescan) {
     try {
       const cached = readCachedRef('__agPrismLsRef');
-      if (isLs(cached)) {
-        usedCache = true;
-        return cached;
-      }
+      if (isLs(cached)) { usedCache = true; return cached; }
       if (g && g.__agPrismLsRef) clearCachedLs();
+      const miss = g && g.__agPrismLsMiss;
+      if (miss && Date.now() - miss < (isRemoteWin ? 15000 : 5000)) return null;
     } catch {}
   }
   usedCache = false;
@@ -522,19 +549,17 @@ const findLs = (forceRescan = false) => {
   let qi = 0;
   const seen = new Set();
   let visited = 0;
-  while (qi < q.length && visited < 4000) {
+  while (qi < q.length && visited < fiberMax) {
     const f = q[qi++];
     if (!f || seen.has(f)) continue;
     seen.add(f);
     visited += 1;
     const v = f.memoizedProps && f.memoizedProps.value;
-    if (isLs(v)) {
-      saveCachedLs(v);
-      return v;
-    }
+    if (isLs(v)) { saveCachedLs(v); clearCachedRef('__agPrismLsMiss'); return v; }
     if (f.child) q.push(f.child);
     if (f.sibling) q.push(f.sibling);
   }
+  try { if (g) g.__agPrismLsMiss = Date.now(); } catch {}
   return null;
 };
 const ts = (v) => {
@@ -681,7 +706,7 @@ const findAgentMgr = () => {
       const fk = Object.keys(root).find((k) => k.startsWith('__reactContainer$') || k.startsWith('__reactFiber$'));
       if (fk && root[fk]) {
         const q = [root[fk]], seen = new Set();
-        for (let qi = 0, vis = 0; qi < q.length && vis < 4000;) {
+        for (let qi = 0, vis = 0; qi < q.length && vis < fiberMax;) {
           const f = q[qi++];
           if (!f || seen.has(f)) continue;
           seen.add(f); vis += 1;
@@ -780,45 +805,38 @@ if (params.method === 'CheckHostIdleState') {
   } catch {}
   let domBusy = false;
   try {
-    if (typeof document !== 'undefined' && document) {
-      const busySel = [
-        '[data-ag-sub-running="1"]',
-        '.ag-cs-conv-aura-host[data-state="thinking"]',
-        '.ag-cs-conv-aura-host[data-state="streaming"]',
-        '.ag-cs-conv-aura-host[data-state="swarm"]',
-        '[data-testid="running-row"]',
-        '[data-testid="background-task-row"]',
-        '[data-testid="input-cancel-button"]',
-        '[data-testid="stop-button"]',
-        '[data-testid="agent-loading"]',
-        '[data-testid="thinking-collapsible-trigger"][data-op-thought-state="streaming"]',
-        '[data-testid="agent-input-box"] [data-testid="cancel-button"]',
-        '[data-testid="stop-generation-button"]',
-      ].join(',');
-      const isVis = (el) => {
-        if (!el) return false;
-        if (el.hidden === true) return false;
-        try {
-          if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
-          if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
-          if (typeof getComputedStyle === 'function') {
-            const cs = getComputedStyle(el);
-            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
-          }
-        } catch {}
-        return true;
-      };
-      let firstMatch = typeof document.querySelector === 'function' ? document.querySelector(busySel) : null;
-      if (firstMatch && isVis(firstMatch)) {
-        domBusy = true;
-        if (reason === 'idle') reason = 'dom-busy';
-      } else if (typeof document.querySelectorAll === 'function' && (firstMatch || typeof document.querySelector !== 'function')) {
-        const list = document.querySelectorAll(busySel);
-        for (let i = 0; i < list.length; i += 1) {
-          if (isVis(list[i])) { domBusy = true; if (reason === 'idle') reason = 'dom-busy'; break; }
-        }
-      }
-    }
+if (typeof document !== 'undefined' && document) {
+  const ti = (s) => '[data-testid="' + s + '"]', sp = (s) => s.split(',');
+  const busySel = [
+    '[data-ag-sub-running="1"]',
+    ...sp('thinking,streaming,swarm').map((s) => '.ag-cs-conv-aura-host[data-state="' + s + '"]'),
+    ...sp('running-row,background-task-row').flatMap((r) => [
+      ...sp('[data-status="running"],[data-state="running"],[aria-busy="true"]').map((a) => ti(r) + a),
+      ...sp('status-loading-spinner,status-task-running').map((c) => ti(r) + ' ' + ti(c)),
+      ti(r) + ' .animate-spin',
+    ]),
+    ...sp('input-cancel-button,stop-button,agent-loading,stop-generation-button').map(ti),
+    ti('thinking-collapsible-trigger') + '[data-op-thought-state="streaming"]',
+    ti('agent-input-box') + ' ' + ti('cancel-button'),
+  ].join(',');
+  const isVis = (el) => {
+    if (!el || el.hidden === true) return false;
+    try {
+      const cl = typeof el.closest === 'function' ? (s) => el.closest(s) : null;
+      const rp = cl && cl(ti('running-items-panel')), z = 'grid-rows-[0fr]';
+      if (cl && (sp('[hidden],[aria-hidden="true"],[data-state="closed"]').some(cl) || (rp && (rp.classList?.contains?.(z) || String(rp.className || '').includes(z))))) return false;
+      if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return false;
+      if (typeof getComputedStyle === 'function') { const cs = getComputedStyle(el); if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false; }
+    } catch {}
+    return true;
+  };
+  const firstMatch = typeof document.querySelector === 'function' ? document.querySelector(busySel) : null;
+  const markBusy = () => { domBusy = true; if (reason === 'idle') reason = 'dom-busy'; };
+  if (firstMatch && isVis(firstMatch)) markBusy();
+  else if (typeof document.querySelectorAll === 'function' && (firstMatch || typeof document.querySelector !== 'function')) {
+    for (const el of document.querySelectorAll(busySel)) if (isVis(el)) { markBusy(); break; }
+  }
+}
   } catch {}
   return { ok: true, data: { idle: runningCount === 0 && !domBusy, runningCount, domBusy, reason } };
 }
@@ -1080,44 +1098,6 @@ const execWithLs = async (activeLs, retry = false) => {
     return { ok: true, data: { response: { groups } } };
   }
   if (params.method === 'GetAllCascadeTrajectories') {
-    const readScopeHint = () => {
-      try {
-        const cleanSeg = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9._:@-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
-        const docEl = typeof document !== 'undefined' && document && document.documentElement;
-        const attr = docEl && typeof docEl.getAttribute === 'function' ? String(docEl.getAttribute('data-ag-prism-scope') || '').trim() : '';
-        if (/^(?:local|ssh:[a-z0-9._:@-]+|remote:[a-z0-9._:@-]+)$/i.test(attr)) return attr.toLowerCase();
-        const href = typeof location !== 'undefined' && location && typeof location.href === 'string' ? location.href : '';
-        if (href) {
-          let dec = href;
-          try { dec = decodeURIComponent(href); } catch {}
-          const sshM = dec.match(/ssh-remote\\+([^/&#?\\s]+)/i);
-          if (sshM && sshM[1]) {
-            const h = cleanSeg(sshM[1]);
-            if (h) return 'ssh:' + h;
-          }
-          const remM = dec.match(/(?:vscode-remote:\\/\\/|remoteAuthority=)([a-z0-9_-]+)\\+([^/&#?\\s]+)/i);
-          if (remM && remM[1] && remM[2]) {
-            const id = cleanSeg(remM[1] + '-' + remM[2]);
-            if (id) return 'remote:' + id;
-          }
-        }
-        const title = typeof document !== 'undefined' && document && typeof document.title === 'string' ? document.title : '';
-        if (title) {
-          const tSsh = title.match(/\\[SSH:\\s*([^\\]]+)\\]/i);
-          if (tSsh && tSsh[1]) {
-            const h = cleanSeg(tSsh[1]);
-            if (h) return 'ssh:' + h;
-          }
-          const tRem = title.match(/\\[(WSL|Dev Container|Codespaces|Tunnel|Remote):\\s*([^\\]]+)\\]/i);
-          if (tRem && tRem[1] && tRem[2]) {
-            const id = cleanSeg(tRem[1] + '-' + tRem[2]);
-            if (id) return 'remote:' + id;
-          }
-        }
-      } catch {}
-      return '';
-    };
-    const scopeHint = readScopeHint();
     const maxEntries = Number.isInteger(params.maxEntries) && params.maxEntries >= 1 && params.maxEntries <= 4096 ? params.maxEntries : 1024;
     const visibleMainIds = collectVisibleMainIds();
     const discoveredSubagentIds = collectVisibleSubagentIds(visibleMainIds);
@@ -1169,7 +1149,7 @@ const execWithLs = async (activeLs, retry = false) => {
       ...(discoveredSubagentIds.length ? { discoveredSubagentIds } : {}),
     });
     if (typeof activeLs.getAllCascadeTrajectories === 'function') {
-      const r = await activeLs.getAllCascadeTrajectories({ excludeSubtrajectories: false });
+      const r = await activeLs.getAllCascadeTrajectories({ excludeSubtrajectories: Boolean(params.excludeSubtrajectories || isRemoteWin) });
       const out = projectSummariesMap((r && r.trajectorySummaries) || {});
       return { ok: true, data: withExtra({ trajectorySummaries: out }) };
     }

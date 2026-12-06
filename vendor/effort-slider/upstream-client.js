@@ -7,10 +7,10 @@ if (root && typeof root === "object") root.AntigravityCodexEffortSlider = export
 } catch (err) {}
 })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : this, function (globalRoot) {
 var STYLE_ELEMENT_ID = "ag-codex-effort-slider-styles", KNOB_RADIUS = 14, ENERGY_START = 0, ENERGY_END = 0.5;
-var _A_HP = "data-ces-hide-panel", _A_EG = "data-ces-effort-group-item", _A_HI = "data-ces-has-icon", _A_L2 = "data-ag-cs-orch-l2", _A_L3 = "data-ag-cs-orch-l3", _A_SUB = "data-ag-cs-model-submenu", _A_OR = "data-ces-orch-row", _A_SEL = "data-ces-model-selected", _A_OT = "data-ces-orch-tunable", _S_MP = '[data-testid="model-selector-panel"]', _S_EG = '[data-testid="model-selector-effort-group"]', _S_EOPT = '[data-testid="model-selector-effort-option"]', _S_MI = '[data-testid="model-selector-item"]', _S_MO = '[data-testid="model-selector-orchestrator"]';
+var _A_HP = "data-ces-hide-panel", _A_EG = "data-ces-effort-group-item", _A_HI = "data-ces-has-icon", _A_L2 = "data-ag-cs-orch-l2", _A_L3 = "data-ag-cs-orch-l3", _A_SUB = "data-ag-cs-model-submenu", _A_OR = "data-ces-orch-row", _A_SEL = "data-ces-model-selected", _A_OT = "data-ces-orch-tunable", PANEL_SHELL_ATTR = "data-ces-panel-shell", _S_MP = '[data-testid="model-selector-panel"]', _S_EG = '[data-testid="model-selector-effort-group"]', _S_ER = '[data-testid="model-selector-effort-group-row"]', _S_EH = '[data-testid="model-selector-effort-header"]', _S_EOPT = '[data-testid="model-selector-effort-option"]', _S_MI = '[data-testid="model-selector-item"]', _S_MO = '[data-testid="model-selector-orchestrator"]';
 var AG_EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 var AG_EFFORT_LABELS = { off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
-var AG_MODEL_LABEL_RE = /^(.*?)\s*\((off|minimal|low|medium|high|xhigh|extra(?: high)?|max)(?:\s+thinking)?\)\s*$/i;
+var AG_MODEL_LABEL_RE = /^(.*?)\s*\((off|minimal|low|medium|high|xhigh|extra(?:\s+high)?|max)(?:\s+thinking)?\)\s*$/i;
 var _EFF_ALIAS = Object.create(null);
 "xhigh:xhigh|extra|extra high|超高|极高|極高|特高|很高;high:high|高;medium:medium|med|中|中等;low:low|低;minimal:minimal|极低|極低|最小|最低|极简|極簡;max:max|最高|最大|极限|極限;off:off|关闭|關閉|关|關|不推理|无|無|none|disabled;auto:auto|自动|自動;adaptive:adaptive|自适应|自適應;thinking:thinking|深度思考|思考中|思考;fixed:fixed|固定".split(";").forEach(function (g) {
 var p = g.split(":"), k = p[0], vs = p[1].split("|");
@@ -42,7 +42,8 @@ return el;
 var CLAUDE_CELL=28/6,CLAUDE_SWEEP_MS=1600;
 function isClaudeModel(name){return typeof name==="string"&&/claude/i.test(name);}
 function isGeminiModel(name){return typeof name==="string"&&/\bgemini\b/i.test(name);}
-var _F=Object.freeze,MOTION=_F({maxSpeed:3.2,accel:28,decel:18,snapEps:0.0015,velEps:0.01}),MOTION_REDUCED=_F({maxSpeed:1e6,accel:1e9,decel:1e9,snapEps:1e-4,velEps:1e6}),MOTION_FAST=_F({maxSpeed:18,accel:260,decel:180,snapEps:0.002,velEps:0.04}),_REL_PRJ=0.09,_PS_EMA=0.45,_PS_STL=0.05,_PS_TAU=0.035,SETTINGS_KEY="ag.codexEffortSlider.settings.v1",LEGACY_SETTINGS_KEY="dsh.codexEffortSlider.settings.v1",SETTINGS_EVENT="ag:codex-effort-slider:settings",SETTINGS_VERSION=1;
+var _F=Object.freeze,MOTION=_F({maxSpeed:3.2,accel:28,decel:18,snapEps:0.0015,velEps:0.01}),MOTION_REDUCED=_F({maxSpeed:1e6,accel:1e9,decel:1e9,snapEps:1e-4,velEps:1e6}),MOTION_FAST=_F({maxSpeed:18,accel:260,decel:180,snapEps:0.002,velEps:0.04});
+var _REL_PRJ=0.09,_PS_EMA=0.45,_PS_STL=0.05,_PS_TAU=0.035,SETTINGS_KEY="ag.codexEffortSlider.settings.v1",LEGACY_SETTINGS_KEY="dsh.codexEffortSlider.settings.v1",SETTINGS_EVENT="ag:codex-effort-slider:settings",SETTINGS_VERSION=1;
 var SETTINGS_SCHEMA = _F([
 _F({ key: "motion", label: "动画效果", labelEn: "Animation", defaultValue: "fast", options: _F([
 _F({ value: "fast", label: "快速动画", labelEn: "Fast", hint: "拨过 1/3 即切档 · ~70ms 快速吸附", hintEn: "Snaps after 1/3 travel (~70ms)" }),
@@ -71,6 +72,9 @@ if (!raw.motion && raw.reducedMotion === true) base.motion = "quick";
 return base;
 }
 function _win(w) { return w || (typeof window !== "undefined" ? window : globalRoot); }
+function _doc(d) { return d || (typeof document !== "undefined" ? document : null); }
+function _isF(v) { return typeof v === "function"; }
+function _isN(v) { return typeof v === "number"; }
 function resolveStorage(win) { try { var w = _win(win); return w && w.localStorage || null; } catch (e) { return null; } }
 var _cfgCache = null, _cfgStorage = null;
 function _invCfg() { _cfgCache = _cfgStorage = null; }
@@ -100,21 +104,20 @@ return function () { w.removeEventListener(SETTINGS_EVENT, hC); w.removeEventLis
 function prefersReducedMotion(win) {
 try {
 var w = _win(win);
-if (w && typeof w.__agPrismReducedMotion === "function") return Boolean(w.__agPrismReducedMotion());
-var d = (w && w.document) || (typeof document !== "undefined" ? document : null), r = d && d.documentElement;
+if (w && _isF(w.__agPrismReducedMotion)) return Boolean(w.__agPrismReducedMotion());
+var d = (w && w.document) || _doc(), r = d && d.documentElement;
 if (r && r.getAttribute && r.getAttribute("data-ag-cs-motion") === "off") return true;
 if (r && r.getAttribute && r.getAttribute("data-ag-cs-ignore-rm") === "1") return false;
 return Boolean(w && w.matchMedia && w.matchMedia("(prefers-reduced-motion: reduce)").matches);
 } catch (e) { return false; }
 }
 function getPrismRootAttr(doc, win, attr) {
-try { var d = doc || (win && win.document) || (typeof document !== "undefined" ? document : null), r = d && d.documentElement; return (r && r.getAttribute && r.getAttribute(attr)) || ""; } catch (e) { return ""; }
+try { var d = doc || (win && win.document) || _doc(), r = d && d.documentElement; return (r && r.getAttribute && r.getAttribute(attr)) || ""; } catch (e) { return ""; }
 }
 function isPrismMotionOff(doc, win) { return getPrismRootAttr(doc, win, "data-ag-cs-motion") === "off" || prefersReducedMotion(win); }
 function resolvePrismAccentTone(doc, win) { var ac = getPrismRootAttr(doc, win, "data-ag-cs-accent"); return ac === "mono" || ac === "amber" || ac === "iris" || ac === "cobalt" ? ac : "follow"; }
 function motionMode(win, explicitSettings, doc) { return isPrismMotionOff(doc, win) ? "quick" : (explicitSettings ? normalizeSettings(explicitSettings) : readSettings(win)).motion || "fast"; }
 function motionParamsForMode(mode) { return mode === "quick" ? MOTION_REDUCED : mode === "full" ? MOTION : MOTION_FAST; }
-// 诊断缓冲
 var _tr = [];
 function tracePush(type, detail) {
 var e = Object.assign({ t: Date.now(), type: String(type || "event") }, detail && typeof detail === "object" ? detail : null);
@@ -128,7 +131,6 @@ function clamp01(v) { var n = Number(v); return !Number.isFinite(n) || n <= 0 ? 
 function clampAbs(v, l) { var m = Math.max(0, Number(l) || 0), n = Number(v) || 0; return n > m ? m : n < -m ? -m : n; }
 function pctFromIndex(i, c) { var n = Number(c) || 0; return n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(Number(i) || 0))) / (n - 1); }
 function indexFromPct(p, c) { var n = Number(c) || 0; return n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(clamp01(p) * (n - 1)))); }
-// 迟滞分档器
 function detentTargetIndex(currentIndex, ptrPct, count) {
 var n = Number(count) || 0, p = clamp01(ptrPct);
 if (n <= 1) return 0;
@@ -140,7 +142,7 @@ return idx;
 }
 function knobOffsetOf(pct, radiusPx) {
 var p = clamp01(pct);
-var r = typeof radiusPx === "number" && Number.isFinite(radiusPx) ? radiusPx : KNOB_RADIUS;
+var r = _isN(radiusPx) && Number.isFinite(radiusPx) ? radiusPx : KNOB_RADIUS;
 return "calc(" + r + "px + (100% - " + (r * 2) + "px) * " + p + ")";
 }
 function motionSettled(state, params) {
@@ -150,9 +152,6 @@ var dist = Math.abs((Number(state.target) || 0) - (Number(state.x) || 0));
 var vel = Math.abs(Number(state.v) || 0);
 return dist <= cfg.snapEps && vel <= cfg.velEps;
 }
-/**
-* 连续物理步进器：基于刹车距离 v^2 / (2 * decel) 平滑追赶 target，无过冲回弹
-*/
 function motionStep(state, dtSeconds, params) {
 if (!state) return;
 var cfg = params || MOTION, dt = Number(dtSeconds);
@@ -180,17 +179,14 @@ var v = decayPointerSpeed(rawSpeed, idleSeconds);
 var projected = clamp01((Number(ptrPct) || 0) + v * _REL_PRJ);
 return indexFromPct(projected, count);
 }
-// 22 颗星尘参数
 var PARTICLE_COUNT = 22, _SF_MEAN = 1.5, _SF_SPR = 0.08, STARFIELD_MIN = 0.5;
 var GOLDEN_RATIO = 0.6180339887498949;
 var MAX_SPEED_FACTOR = 2;
 var _RM_SLOW = 2.6;
-/** 确定性伪随机 [0,1)：不用 Math.random，每次渲染完全一致且可离线断言 */
 function starHash01(index, salt) {
 var value = ((index + 1) * (salt || 1) * 2654435761) % 4294967296;
 return ((value >>> 8) % 1000) / 1000;
 }
-// 22 星尘粒子
 var PARTICLES = (function () {
 var count = PARTICLE_COUNT, out = [], byPhase = [], i;
 for (i = 0; i < count; i += 1) {
@@ -209,7 +205,6 @@ if (text === null || text === undefined) return false;
 if (typeof text === "object") return isOffLevel(text.id || text.name || text.effort || text.label || "");
 return /^(?:off|none|disabled|0|关闭|关|不推理|无)$/.test(String(text).trim().toLowerCase());
 }
-/* ── Claude Ultracode 像素点阵抖动引擎 ──────────────────────────────── */
 function hash01(a, b, c) {
 var h = (a | 0) * 374761393 + (b | 0) * 668265263 + (c | 0) * 1274126177;
 h = (h ^ (h >>> 13)) * 1274126177;
@@ -272,7 +267,7 @@ return map;
 }
 function surfaceIsDark(win, doc) {
 try {
-var d = doc || (typeof document !== "undefined" ? document : null), w = win || (typeof window !== "undefined" ? window : globalRoot), r = d && d.documentElement;
+var d = doc || _doc(), w = win || _win(), r = d && d.documentElement;
 if (!d || !d.body || !w) return true;
 var pt = r && r.getAttribute ? r.getAttribute("data-ag-cs-theme") : "";
 if (pt === "dark" || pt === "light") return pt === "dark";
@@ -281,27 +276,54 @@ var ps = ((w.getComputedStyle && w.getComputedStyle(d.body).backgroundColor) || 
 return !ps || ps.length < 3 || (ps.length > 3 && +ps[3] < 0.5) || (0.2126 * ps[0] + 0.7152 * ps[1] + 0.0722 * ps[2]) / 255 < 0.5;
 } catch (e) { return true; }
 }
-// Claude 点阵绘制
-var _ditherWashCache = typeof WeakMap === "function" ? new WeakMap() : null;
+var _ditherWashCache=typeof WeakMap==="function"?new WeakMap():null,_wpPrC=null,_wpPrAt=0,_wpPrCs=null;
+function _clrWp(){_wpPrC=_wpPrCs=null;_wpPrAt=0;return null;}
+function _readWpPrism(){
+var r=_doc()?.documentElement;
+if(!r||!r.hasAttribute?.("data-ag-wp-live"))return _clrWp();
+var st=r.style,raw=[],ok=1,i,rdP=(s,j,p)=>s?.getPropertyValue?((p=(k)=>(s.getPropertyValue(k+"-rgb")||s.getPropertyValue(k)||"").trim()),p("--ag-wp-glow-"+j)||p("--ag-wp-prism-"+j)):"";
+for(i=0;i<4;i+=1){raw[i]=rdP(st,i);if(!raw[i])ok=0;}
+if(ok)_wpPrCs=null;
+else{
+if(r.getAttribute?.("data-ag-wp-tint")==="0")return _clrWp();
+var now=typeof performance<"u"&&performance.now?performance.now():Date.now();
+if(!_wpPrCs||now-_wpPrAt>=320||now<_wpPrAt){_wpPrAt=now;var cs=_win()?.getComputedStyle?.(r)||null;_wpPrCs=cs?[0,1,2,3].map((j)=>rdP(cs,j)):null;}
+if(!_wpPrCs)return null;
+raw=_wpPrCs;
+}
+var sig=raw.join("|");
+if(_wpPrC&&_wpPrC.k===sig)return _wpPrC;
+var ps=[];
+for(i=0;i<4;i+=1){
+var m=/^(\d+)\s*,\s*(\d+)\s*,\s*(\d+)$/.exec(raw[i]),h=!m&&/^#([0-9a-f]{6})$/i.exec(raw[i]);
+if(m)ps.push([+m[1],+m[2],+m[3]]);else if(h){var n=parseInt(h[1],16);ps.push([(n>>16)&255,(n>>8)&255,n&255]);}else return null;
+}
+var mx=(a,b,t)=>[0,1,2].map((q)=>(a[q]+(b[q]-a[q])*t+0.5)|0),rgb=(c)=>"rgb("+c.join(",")+")",dk=(c,f)=>c.map((v)=>(v*f)|0).join(","),mid=[],hi=[],W=[255,255,255];
+for(i=0;i<16;i+=1){var u=i/15;mid.push(rgb(mx(u<0.5?mx(ps[0],ps[1],u*2):mx(ps[1],ps[2],(u-0.5)*2),W,0.14)));}
+for(i=0;i<8;i+=1)hi.push(rgb(mx(mx(ps[0],i<4?ps[1]:ps[2],0.24),W,0.46)));
+return(_wpPrC={k:sig,d3:dk(ps[3],0.46),d0:dk(ps[0],0.48),d2:dk(ps[2],0.5),mid,hi});
+}
 function paintDither(ctx, w, h, dark, progress, timeSec, intensity) {
 if (!ctx) return;
-var _mx = Math.max, _mn = Math.min, _pw = Math.pow;
-var strength = typeof intensity === "number" ? clamp01(intensity) : 1;
+var _mx = Math.max, _mn = Math.min, _pw = Math.pow, wp = _readWpPrism(), useDark = dark || !!wp;
+var strength = _isN(intensity) ? clamp01(intensity) : 1;
 ctx.clearRect(0, 0, w, h);
 if (strength <= 0 || w <= 0) return;
 var keepRatio = strength >= 1 ? 1 : 0.25 + 0.75 * strength, alphaMul = 0.45 + 0.55 * strength;
-var wash = null, wKey = progress >= 1 ? w + "|" + (dark ? 1 : 0) : "";
+var wash = null, wKey = progress >= 1 ? w + "|" + (dark ? 1 : 0) + (wp ? "|" + wp.k : "") : "";
 if (wKey && _ditherWashCache) {
 var _wc = _ditherWashCache.get(ctx);
 if (_wc && _wc.k === wKey) wash = _wc.g;
 }
 if (!wash) {
-var k = 1 - progress, s1 = _mx(0, _mn(1, k - 0.08)), s2 = _mx(s1, _mn(1, k + 0.18));
+var k = 1 - progress, s1 = _mx(0, _mn(1, k - 0.08)), s2 = _mx(s1, _mn(1, k + 0.18)), sM = s2 + (1 - s2) * 0.52;
 wash = ctx.createLinearGradient(0, 0, w, 0);
-var stops = dark
+var stops = wp
+? [[0, "rgba(" + wp.d3 + ",0)"], [s1, "rgba(" + wp.d3 + ",0)"], [s2, "rgba(" + wp.d3 + ",0.32)"], [sM, "rgba(" + wp.d0 + ",0.58)"], [1, "rgba(" + wp.d2 + ",0.78)"]]
+: dark
 ? [[0, "rgba(112,78,162,0)"], [s1, "rgba(112,78,162,0)"], [s2, "rgba(118,84,169,0.3)"], [1, "rgba(116,84,170,0.75)"]]
 : [[0, "rgba(142,118,192,0)"], [s1, "rgba(142,118,192,0)"], [s2, "rgba(142,118,192,0.45)"], [1, "rgba(142,118,192,1)"]];
-for (var si = 0; si < 4; si += 1) wash.addColorStop(stops[si][0], stops[si][1]);
+for (var si = 0; si < stops.length; si += 1) wash.addColorStop(stops[si][0], stops[si][1]);
 if (wKey && _ditherWashCache) _ditherWashCache.set(ctx, { k: wKey, g: wash });
 }
 ctx.globalAlpha = strength;
@@ -309,8 +331,8 @@ ctx.fillStyle = wash;
 ctx.fillRect(0, 0, w, h);
 var purple = dark ? "rgb(208,192,246)" : "rgb(150,130,205)";
 var cell = h / 6 > 0 ? h / 6 : CLAUDE_CELL, cols = Math.ceil(w / cell), rows = 6, front = 1 - progress;
-var lmap = !dark ? getMergeMap(cols, rows) : null;
-var lightLut = !dark ? _getLightLut() : null;
+var lmap = !useDark ? getMergeMap(cols, rows) : null;
+var lightLut = !useDark ? _getLightLut() : null;
 var size = cell * 0.72;
 for (var col = 0; col < cols; col += 1) {
 var x = col * cell, t = clamp01(x / _mx(1, w)), fade = clamp01((t - 0.02) / 0.48);
@@ -320,7 +342,7 @@ var base = ditherAlphaAt(x, w, col, row) * alphaMul;
 if (base < 0.05) continue;
 var edgeJit = (hash01(col, row, 31) - 0.5) * 0.05;
 if (t < front + edgeJit) continue;
-var appear = (0.35 + 0.65 * clamp01((t - front - edgeJit) / 0.04)) * (dark ? 1 : alphaMul);
+var appear = (0.35 + 0.65 * clamp01((t - front - edgeJit) / 0.04)) * (useDark ? 1 : alphaMul);
 var rw = _DRW[row];
 var u1 = (t * rw[0] + timeSec * rw[1] + rw[2]) % 1;
 if (u1 < 0) u1 += 1;
@@ -330,7 +352,7 @@ var p1 = _pw(1 - u1, 2.6 + 3.4 * hash01(col, row, 17)), p2 = _pw(1 - u2, 3.4);
 var pulse = _mx(p1, p2 * (0.55 + 0.45 * hash01(col, row, 19))) * 0.85;
 var wAmt = clamp01(pulse * (0.35 + 0.65 * t)) * (0.55 + 0.45 * hash01(col, row, 71));
 if (progress < 0.999) wAmt = _mx(wAmt, clamp01(1 - (t - front) / 0.16) * (0.55 + 0.45 * hash01(col, row, 73)));
-if (!dark) {
+if (!useDark) {
 var lt = clamp01((t - 0.05) / 0.2);
 if (lt <= 0) continue;
 var mv = lmap[row * cols + col];
@@ -358,30 +380,22 @@ var vis = clamp01((t - 0.2) / 0.18), baseAlpha = 0.04 + 0.96 * vis + 0.06 * clam
 var gridAlpha = clamp01(base * baseAlpha * gap * appear * 1.15 * (0.9 + 0.1 * hash01(col, row, 29)));
 if (gridAlpha < 0.008) continue;
 var y = row * cell;
-ctx.globalAlpha = _mn(1, gridAlpha * 0.55);
-ctx.fillStyle = purple;
+ctx.globalAlpha = _mn(1, gridAlpha * (wp ? 0.72 : 0.55));
+ctx.fillStyle = wp ? wp.mid[_mn(15, (clamp01(t * 0.92 + row * 0.032) * 15.99) | 0)] : purple;
 ctx.fillRect(x + 0.5, y + 0.5, size, size);
 if (wAmt > 0.03) {
-ctx.globalAlpha = _mn(1, (gridAlpha / alphaMul) * (0.1 + 0.72 * wAmt));
-ctx.fillStyle = "rgb(220, 204, 255)";
+ctx.globalAlpha = _mn(1, (gridAlpha / alphaMul) * (wp ? 0.14 + 0.78 * wAmt : 0.1 + 0.72 * wAmt));
+ctx.fillStyle = wp ? wp.hi[_mn(7, (t * 7.99) | 0)] : "rgb(220, 204, 255)";
 ctx.fillRect(x + 0.5, y + 0.5, size, size);
 }
 }
 }
 ctx.globalAlpha = 1;
 }
-var _gemApi = null;
-function _getSlMod(w) {
-  var m = (w && w.__agEffortSliderI18n) || (typeof globalThis < "u" && globalThis.__agEffortSliderI18n) || (typeof window < "u" && window.__agEffortSliderI18n);
-  if (!m && typeof require === "function") { try { m = require("./effort-i18n.js"); } catch (e) {} }
-  return m || null;
-}
-function _gem() {
-  if (_gemApi) return _gemApi;
-  var m = _getSlMod();
-  return m && m.createGeminiTheme ? (_gemApi = m.createGeminiTheme({ clamp01: clamp01, parseHexRgb: parseHexRgb, hash01: hash01, valueNoise: valueNoise, _DRW: _DRW, normEffTxt: _normEffTxt })) : null;
-}
-function paintGeminiAurora(C, w, h, t, nf, pm, dk) { var g = _gem(); if (g) g.paintAurora(C, w, h, t, nf, pm, dk); }
+var _gemApi=null;
+function _getSlMod(w){var m=w?.__agEffortSliderI18n||(typeof globalThis<"u"&&globalThis.__agEffortSliderI18n)||(typeof window<"u"&&window.__agEffortSliderI18n);if(!m&&typeof require==="function"){try{m=require("./effort-i18n.js");}catch{}}return m||null;}
+function _gem(){return _gemApi||(_gemApi=_getSlMod()?.createGeminiTheme?.({clamp01,parseHexRgb,hash01,valueNoise,_DRW,normEffTxt:_normEffTxt})||null);}
+function paintGeminiAurora(C,w,h,t,nf,pm,dk){_gem()?.paintAurora(C,w,h,t,nf,pm,dk);}
 function energyStopsFor(levels) {
 var list = Array.isArray(levels) ? levels : [];
 var n = list.length;
@@ -395,7 +409,7 @@ return { start: start, end: end, hasOffFirst: hasOffFirst };
 }
 function energyForPct(pct, startOverride) {
 var p = clamp01(pct);
-var start = typeof startOverride === "number" && Number.isFinite(startOverride) ? clamp01(startOverride) : ENERGY_START;
+var start = _isN(startOverride) && Number.isFinite(startOverride) ? clamp01(startOverride) : ENERGY_START;
 if (p <= start || start >= 1) return 0;
 return clamp01((p - start) / (1 - start));
 }
@@ -412,17 +426,17 @@ function claudeSpeedFor(pct, startOverride) {
 return speedFor(pct, startOverride) / MAX_SPEED_FACTOR;
 }
 function starDurationFor(starOrIndex, speedFactor) {
-var idx = typeof starOrIndex === "number" ? starOrIndex : (starOrIndex && typeof starOrIndex.id === "number" ? starOrIndex.id : 0);
-var speed = Math.min(MAX_SPEED_FACTOR, Math.max(0.35, typeof speedFactor === "number" && Number.isFinite(speedFactor) ? speedFactor : MAX_SPEED_FACTOR));
+var idx = _isN(starOrIndex) ? starOrIndex : (starOrIndex && _isN(starOrIndex.id) ? starOrIndex.id : 0);
+var speed = Math.min(MAX_SPEED_FACTOR, Math.max(0.35, _isN(speedFactor) && Number.isFinite(speedFactor) ? speedFactor : MAX_SPEED_FACTOR));
 return ((_SF_MEAN * MAX_SPEED_FACTOR) / speed) * (1 - _SF_SPR + 2 * _SF_SPR * starHash01(idx, 29));
 }
 function starDelayFor(starOrIndex, duration) {
-var idx = typeof starOrIndex === "number" ? starOrIndex : (starOrIndex && typeof starOrIndex.id === "number" ? starOrIndex.id : 0);
-var p = PARTICLES[idx], ph = p && typeof p.phase === "number" ? p.phase : 0;
-return -((ph + starHash01(idx, 53) * 0.03) % 1) * (typeof duration === "number" && duration > 0 ? duration : starDurationFor(idx, MAX_SPEED_FACTOR));
+var idx = _isN(starOrIndex) ? starOrIndex : (starOrIndex && _isN(starOrIndex.id) ? starOrIndex.id : 0);
+var p = PARTICLES[idx], ph = p && _isN(p.phase) ? p.phase : 0;
+return -((ph + starHash01(idx, 53) * 0.03) % 1) * (_isN(duration) && duration > 0 ? duration : starDurationFor(idx, MAX_SPEED_FACTOR));
 }
 function starLayerOpacityFor(energyOrPct, startOverride) {
-var e = typeof startOverride === "number" ? energyForPct(energyOrPct, startOverride) : clamp01(energyOrPct);
+var e = _isN(startOverride) ? energyForPct(energyOrPct, startOverride) : clamp01(energyOrPct);
 return e <= 0 ? 0 : Math.round((0.6 + 0.4 * e) * 1000) / 1000;
 }
 function parseHexRgb(hex) {
@@ -439,12 +453,12 @@ amber: ["#b45309", "#d97706", "#f59e0b", "#f59e0b"],
 iris: ["#6d28d9", "#8b5cf6", "#a855f7", "#a78bfa"],
 cobalt: ["#1d4ed8", "#2563eb", "#0284c7", "#38bdf8"]
 };
-function _geminiTierFor(lbl, idx, cnt, off) { var g = _gem(); return g ? g.tierFor(lbl, idx, cnt, off) : { tx: "#3b82f6", p: 0, d: 0.44 }; }
-function geminiVisualFor(pct, lvls, off, dk) { var g = _gem(); return g ? g.visualFor(pct, lvls, off, dk) : { fillBg: "", gt: "#fff", r: ["#fff","#fff","#fff","#fff"], gg: "", gk: "", gp: 0, d: 0.44 }; }
+function _geminiTierFor(l,i,c,o){return _gem()?.tierFor(l,i,c,o)||{tx:"#3b82f6",p:0,d:.44};}
+function geminiVisualFor(p,l,o,d){return _gem()?.visualFor(p,l,o,d)||{fillBg:"",gt:"#fff",r:["#fff","#fff","#fff","#fff"],gg:"",gk:"",gp:0,d:.44};}
 function fillColorFor(pct, startOverride, endOverride, isClaude, accentOverride) {
 var p = clamp01(pct);
-var start = typeof startOverride === "number" && Number.isFinite(startOverride) ? startOverride : ENERGY_START;
-var end = typeof endOverride === "number" && Number.isFinite(endOverride) ? endOverride : ENERGY_END;
+var start = _isN(startOverride) && Number.isFinite(startOverride) ? startOverride : ENERGY_START;
+var end = _isN(endOverride) && Number.isFinite(endOverride) ? endOverride : ENERGY_END;
 var tone = accentOverride || resolvePrismAccentTone(null, null);
 var tp = tone === "mono" || (!isClaude && TONE_PAL[tone]) ? TONE_PAL[tone] : isClaude ? ["#71717a", "#a78bfa", "#704ea2"] : ["#4d93f8", "#9333ea", "#4c1d95"];
 if (p <= start + 1e-6) return tp[0];
@@ -453,8 +467,8 @@ return mixHex(tp[1], tp[2], (p - end) / Math.max(1e-6, 1 - end));
 }
 function fillBackgroundFor(pct, startOverride, endOverride, isClaude, accentOverride) {
 var p = clamp01(pct);
-var start = typeof startOverride === "number" && Number.isFinite(startOverride) ? startOverride : ENERGY_START;
-var end = typeof endOverride === "number" && Number.isFinite(endOverride) ? endOverride : ENERGY_END;
+var start = _isN(startOverride) && Number.isFinite(startOverride) ? startOverride : ENERGY_START;
+var end = _isN(endOverride) && Number.isFinite(endOverride) ? endOverride : ENERGY_END;
 var tone = accentOverride || resolvePrismAccentTone(null, null), lg = "linear-gradient(90deg,";
 if (tone === "mono") return p <= 0.05 ? "rgba(161, 161, 170, 0.22)" : lg + " rgba(113, 113, 122, 0.45) 0%, " + fillColorFor(p, start, end, false, "mono") + " 100%)";
 if (isClaude) return p <= 0.05 ? "rgba(142, 118, 192, 0.15)" : lg + " rgba(142, 118, 192, 0.25) 0%, " + fillColorFor(p, start, end, true, "follow") + " 100%)";
@@ -475,31 +489,113 @@ if (isGemini && !isClaude && !tp) return _geminiTierFor(label, index, n, hasOffF
 var lo = isClaude ? "#94a3b8" : tp ? tp[1] : "#4d93f8";
 var hi = isClaude ? "#c4b5fd" : tp ? tp[3] : "#8b5cf6";
 if (isMax || index === n - 1) return hi;
-var idx = typeof index === "number" && index >= 0 ? index : 0;
+var idx = _isN(index) && index >= 0 ? index : 0;
 var first = hasOffFirst ? 1 : 0;
 if (!tp && idx <= first) return lo;
 if (isClaude && n === 3 && idx === 1) return "#a78bfa";
 return mixHex(lo, hi, clamp01((idx - first) / Math.max(1, n - 1 - first)));
 }
+var SLIDER_CSS = "@keyframes ces-sweep{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}@keyframes ces-star-sweep{0%{transform:translate3d(0,0,0);opacity:0}6%,94%{opacity:1}100%{transform:translate3d(-100%,0,0);opacity:0}}.ces-inline,.ces-root,.ces-track,.ces-ag-section,.ces-ag-effort-row{box-sizing:border-box}.ces-inline,.ces-root,.ces-ag-section{user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important}.ces-inline{width:100%;padding-top:6px}.ces-root{position:relative;width:100%;outline:none!important;box-shadow:none!important}.ces-track{position:relative;width:100%;height:28px;border-radius:999px;background:rgba(128,128,145,.18);box-shadow:inset 0 1px 2px rgba(0,0,0,.24),inset 0 0 0 1px rgba(255,255,255,.06);cursor:pointer;touch-action:none;transition:opacity .15s,box-shadow .2s}.ces-root[data-energy='1'] .ces-track{box-shadow:0 0 calc(var(--ces-energy,0) * 16px) rgba(168,85,247,.5),inset 0 1px 2px rgba(0,0,0,.24)}.ces-root[data-energy='0'] .ces-star,.ces-root[data-energy='0'] .ces-energy__sweep{animation-play-state:paused}.ces-track.is-locked{opacity:.45;cursor:not-allowed;filter:saturate(.25)}.ces-fill,.ces-energy,.ces-stars{position:absolute;top:0;left:0;bottom:0;width:var(--ces-fill,14px);border-radius:14px 0 0 14px;pointer-events:none}.ces-fill{background:var(--ces-fill-bg,#4d93f8);overflow:hidden}.ces-energy{overflow:hidden;opacity:var(--ces-energy,0);transition:opacity .2s;background:linear-gradient(90deg,#3b1178,#6d28d9 30%,#9333ea 62%,#c084fc)}.ces-energy__sweep{position:absolute;inset:0;background:linear-gradient(100deg,transparent 18%,rgba(255,255,255,.3) 50%,transparent 82%);transform:translateX(100%);animation:ces-sweep 2.4s linear infinite;pointer-events:none}.ces-stars{opacity:var(--ces-star-opacity,0);transition:opacity .2s;overflow:hidden}.ces-star{position:absolute;left:0;right:0;height:3px;margin-top:-1.5px;pointer-events:none;animation:ces-star-sweep linear infinite}.ces-star__dot{position:absolute;left:100%;top:0;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#f5f3ff;box-shadow:0 0 5px rgba(216,180,254,.95);opacity:var(--ces-b,1);transform:scale(var(--ces-b,1))}.ces-ticks{position:absolute;inset:0;pointer-events:none}.ces-tick{position:absolute;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:rgba(255,255,255,.28);pointer-events:none;transition:background-color .12s}.ces-tick.is-on{background:rgba(255,255,255,.65)}.ces-tick.is-dim{background:rgba(255,255,255,.28)}.ces-knob{position:absolute;top:50%;left:var(--ces-fill,14px);width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.34),0 0 0 .5px rgba(0,0,0,.06);pointer-events:none}.ces-root[data-ces-dragging='1'] .ces-knob{will-change:transform}.ces-root[data-theme='claude'] .ces-stars,.ces-root[data-theme='claude'] .ces-energy{display:none!important}.ces-root[data-theme='claude'] .ces-track{background:rgba(128,128,145,.16);box-shadow:inset 0 1px 2px rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.08)}.ces-root[data-theme='claude'][data-energy='1'] .ces-track{box-shadow:0 0 16px rgba(167,139,250,.45),inset 0 1px 2px rgba(0,0,0,.22)}.ces-root[data-theme='claude'] .ces-knob{width:24px;height:30px;margin:-15px 0 0 -12px;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,.4),0 0 0 .5px rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center}.ces-knob-notch{display:none;width:2px;height:10px;border-radius:999px;background:rgba(0,0,0,.28)}.ces-root[data-theme='claude'] .ces-knob-notch{display:block}.ces-claude-canvas{position:absolute;left:0;top:0;border-radius:14px 0 0 14px;display:none;pointer-events:none}.ces-root[data-theme='claude'][data-energy='1'] .ces-claude-canvas{display:block}@keyframes ces-claude-rise{0%{transform:translateY(20%) scale(.98);opacity:.15}60%{opacity:1}85%{transform:translateY(-2%) scale(1.01)}100%{transform:none;opacity:1}}.ces-ag-effort-value:is(.is-claude-changing,.ces-text-rise){animation:ces-claude-rise .24s cubic-bezier(.2,.85,.25,1)}html [data-ces-panel-shell='1'],html .agy-overlay[data-ag-cs-model-overlay='1']{width:min(368px,calc(100vw - 24px))!important;min-width:min(368px,calc(100vw - 24px))!important;max-width:min(368px,calc(100vw - 24px))!important;box-sizing:border-box!important;overflow-x:clip!important}[data-testid='model-selector-panel'].ces-ag-panel-enhanced{width:min(368px,calc(100vw - 24px))!important;min-width:min(368px,calc(100vw - 24px))!important;max-width:min(368px,calc(100vw - 24px))!important;box-sizing:border-box!important;overflow-x:hidden!important;max-height:26rem!important}html [data-ces-panel-shell='1'] [data-testid='model-selector-panel'].ces-ag-panel-enhanced,html .agy-overlay[data-ag-cs-model-overlay='1'] [data-testid='model-selector-panel'].ces-ag-panel-enhanced{width:100%!important;min-width:0!important;max-width:100%!important}[data-testid='model-selector-panel'] [role='menuitem']{max-width:100%;min-width:0;box-sizing:border-box}[data-testid='model-selector-panel'] [role='menuitem']>:is(div,span):not(.shrink-0):not(.rounded-full):not([data-ces-has-icon='1']),[data-testid='model-selector-panel'] [role='menuitem'] [data-testid='model-selector-effort-group']{min-width:0;overflow:hidden;text-overflow:ellipsis}.ces-ag-section,.ces-ag-effort-row,.ces-track{outline:none!important}.ces-ag-section,.ces-ag-effort-row{display:flex;flex-direction:column;width:100%;max-width:100%;min-width:0}.ces-ag-section{flex-shrink:0;pointer-events:auto!important}.ces-ag-effort-row{padding:6px 8px 8px;border-radius:6px;transition:box-shadow .2s,background-color .2s}.ces-ag-effort-row:hover{background:rgba(128,128,145,.08)}.ces-ag-effort-row[data-ces-max='true'],[data-ces-effort-row='true'][data-ces-max='true']{box-shadow:inset 0 0 0 1px rgba(139,92,246,.42),0 0 14px -4px rgba(139,92,246,.45)!important;background:rgba(139,92,246,.06)}.ces-ag-effort-head{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:18px;padding:1px 2px;font-size:12px;line-height:16px;overflow-y:clip;overflow-clip-margin:10px}.ces-ag-effort-title{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;font-weight:500;opacity:.9}.ces-ag-effort-value{position:relative;z-index:1;display:inline-block;flex-shrink:0;white-space:nowrap;text-align:right;font-size:12px;font-weight:600;transition:color .15s}.ces-ag-effort-value::before,.ces-ag-effort-value::after{content:'';position:absolute;border-radius:999px;pointer-events:none;opacity:0;z-index:-1}.ces-ag-effort-value::before{inset:-4px -8px;background:radial-gradient(ellipse,rgba(255,255,255,.45),var(--ces-glow-color,rgba(192,132,252,.55)) 48%,transparent 76%)}.ces-ag-effort-value::after{top:50%;left:50%;width:74px;height:26px;transform:translate(-50%,-50%) scale(.6);background:radial-gradient(ellipse,var(--ces-glow-color,rgba(168,85,247,.85)),var(--ces-glow-color,rgba(168,85,247,.45)) 45%,transparent 75%);filter:blur(8px)}@keyframes ces-glow-flash{0%{opacity:.95;transform:translate(-50%,-50%) scale(.65)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.18)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.55)}}@keyframes ces-text-bloom{0%{opacity:.85;transform:scale(.92)}30%{opacity:1;transform:scale(1.12)}100%{opacity:0;transform:scale(1.24)}}.ces-ag-effort-value.is-glowing::before{animation:ces-text-bloom .4s cubic-bezier(.16,1,.3,1) forwards}.ces-ag-effort-value.is-glowing::after{animation:ces-glow-flash .4s cubic-bezier(.16,1,.3,1) forwards}@media (prefers-reduced-motion:reduce){:root:not([data-ag-cs-ignore-rm='1']) :is(.ces-panel-shaking,.ces-ag-effort-value.is-glowing,.ces-ag-effort-value.is-glowing::before,.ces-ag-effort-value.is-glowing::after,.ces-ag-effort-value.ces-text-rise,.ces-ag-effort-value.is-claude-changing){animation:none!important}}html[data-ces-slider-ready='1'] [data-ces-hide-panel='1'],html[data-ces-slider-ready='1'] [data-ag-cs-orch-l3='1']{display:none!important;visibility:hidden!important;pointer-events:none!important;opacity:0!important}html[data-ces-slider-ready='1'] [role='menuitem'][data-ces-effort-group-item='1']>span.shrink-0:last-child,html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>svg:last-child:not(:first-child):not(.lucide-check),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>span[data-ces-has-icon='1']:last-child:not(:first-child),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>:is(div,span):last-child>svg:last-child:not(.lucide-check){display:none!important}html[data-ces-slider-ready='1'] [role='menuitem'][data-ces-effort-group-item='1']>.group-hover\\:hidden,html[data-ces-slider-ready='1'] [role='menuitem'][data-ces-effort-group-item='1']>.can-hover\\:group-hover\\:hidden{display:flex!important}html[data-ces-slider-ready='1'] :is([role='menuitem'][data-ces-effort-group-item='1'],[data-ces-orch-row='1']):not([data-disabled]):hover{background:var(--secondary,rgba(128,128,145,.12));color:var(--foreground,inherit)}[role='menuitem'][data-ces-model-selected='true'],[data-ces-orch-row='1'][data-ces-model-selected='true']{background:rgba(128,128,145,.14)}.ces-set{position:fixed;z-index:2147483646;width:268px;padding:12px;border-radius:10px;background:rgba(24,24,28,.96);color:#f4f4f6;border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 32px rgba(0,0,0,.55);backdrop-filter:blur(12px);font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;box-sizing:border-box;user-select:none}.ces-set-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08);font-weight:600;font-size:12.5px}.ces-set-ver{font-size:11px;font-weight:400;opacity:.55}.ces-set-group{margin-bottom:10px}.ces-set-label{margin-bottom:5px;font-size:11px;opacity:.72}.ces-set-opts{display:flex;gap:4px}.ces-set-opt{flex:1;padding:5px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#d4d4d8;font-size:11.5px;cursor:pointer;text-align:center;transition:background-color .12s ease,border-color .12s ease,color .12s ease}.ces-set-opt:hover{background:rgba(255,255,255,.1);color:#fff}.ces-set-opt.is-on{background:rgba(139,92,246,.28);border-color:rgba(139,92,246,.75);color:#fff;font-weight:600}.ces-set-actions{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}.ces-set-btn{flex:1;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#e4e4e7;font-size:11px;cursor:pointer}.ces-set-btn:hover{background:rgba(255,255,255,.14)}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']{grid-template-rows:auto auto}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']>[role='separator']{grid-row:1;grid-column:1}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']>:is(.ces-ag-effort-row,[data-testid='orchestrator-effort-bar']){grid-row:2!important;grid-column:1!important}html[data-ag-cs-style][data-ag-cs-win-blur='1']:is([data-ag-cs-perf-mode='performance'],[data-ag-cs-perf-mode='eco']) :is(.ces-star,.ces-energy__sweep){animation-play-state:paused!important}html[data-ag-cs-style][data-ag-cs-perf-mode='performance'] :is(.ces-star,.ces-energy__sweep){animation-timing-function:steps(24)!important}html[data-ag-cs-style]:is([data-ag-cs-perf-mode='performance'],[data-ag-cs-motion='off']) .ces-set{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(24,24,28,.99)}";
 function installStyles(doc) {
-var d = doc || (typeof document !== "undefined" ? document : null);
+var d = doc || _doc();
 if (!d || !d.head) return null;
-var css = (_getSlMod(d.defaultView)?.SLIDER_CSS) || "";
+var css = SLIDER_CSS + ((_getSlMod(d.defaultView)?.SLIDER_CSS_EXT) || "");
 var s = d.getElementById(STYLE_ELEMENT_ID);
 if (!s) { s = d.createElement("style"); s.id = STYLE_ELEMENT_ID; d.head.appendChild(s); }
 if (s.textContent !== css) s.textContent = css;
 return s;
 }
-var FIXED_I18N = (_getSlMod()?.FIXED_I18N) || { en: "Fixed" };
-function _normSliderLang(raw, win) { var m = _getSlMod(_win(win)); return m && m.normSliderLang ? m.normSliderLang(raw, _win(win)) : "en"; }
+var SET_TITLE_I18N={"zh-CN":"推理等级滑条设置","zh-TW":"推理等級滑桿設定",en:"Effort Slider",ja:"推論スライダー設定",ko:"추론 슬라이더 설정",es:"Ajustes de esfuerzo",fr:"Réglages d’effort",de:"Aufwandsregler-Einstellungen",tr:"Çaba kaydırıcısı ayarları"};
+var SET_HEAD_I18N={"zh-CN":"推理等级滑条","zh-TW":"推理等級滑桿",en:"Effort Slider",ja:"推論スライダー",ko:"추론 슬라이더",es:"Nivel de esfuerzo",fr:"Niveau d’effort",de:"Aufwandsregler",tr:"Çaba kaydırıcısı"};
+var FIXED_I18N={"zh-CN":"固定","zh-TW":"固定",en:"Fixed",ja:"固定",ko:"고정",es:"Fijo",fr:"Fixe",de:"Fest",tr:"Sabit"};
+var _S_K={motion:{l:"motionLbl",o:{fast:["fastLbl","fastHint"],quick:["quickLbl","quickHint"],full:["fullLbl","fullHint"]}},ticks:{l:"ticksLbl",o:{highlight:["hiLbl","hiHint"],dim:["dimLbl","dimHint"],hidden:["hidLbl","hidHint"]}}};
+function _getSlI18n(w,lk){var m=(w&&w.__agEffortSliderI18n)||(typeof globalThis<"u"&&globalThis.__agEffortSliderI18n);if(!m&&typeof require==="function"){try{m=require("./effort-i18n.js");}catch(e){}}return m&&m.getPack?m.getPack(lk):null;}
+function _normSliderLang(raw, win) {
+var v = String(raw || "").trim();
+if (!v || v.toLowerCase() === "auto") { var w = _win(win); var navObj = w && "navigator" in w ? w.navigator : (typeof navigator !== "undefined" ? navigator : null); v = String(navObj?.language || "").trim(); }
+var s = v.toLowerCase().replace(/_/g, "-");
+if (!s || s === "auto") return "en";
+if (s === "yue" || s.startsWith("yue-") || s === "zh-yue" || s.includes("cantonese")) return "zh-CN";
+if (/^zh-(tw|hant|hk|mo)/.test(s) || s === "tw" || s === "hant") return "zh-TW";
+if (/^zh/.test(s)) return "zh-CN";
+if (/^(ja|jp)/.test(s) || s === "japanese") return "ja";
+if (/^(ko|kr)/.test(s) || s === "korean") return "ko";
+if (/^es/.test(s) || s === "spanish") return "es";
+if (/^fr/.test(s) || s === "french") return "fr";
+if (/^de/.test(s) || s === "german") return "de";
+if (/^tr/.test(s) || s === "turkish" || s === "türkçe" || s === "turkce") return "tr";
+return "en";
+}
 function _isZhLang(lk) { var n = _normSliderLang(lk); return n === "zh-CN" || n === "zh-TW"; }
 function openSettingsPanel(options) {
-var m = _getSlMod((options && options.window) || (options && options.document && options.document.defaultView));
-return m && m.openSettingsPanelWith ? m.openSettingsPanelWith(options, { globalRoot: globalRoot, installStyles: installStyles, getPrismRootAttr: getPrismRootAttr, markNoTranslate: markNoTranslate, readSettings: readSettings, writeSettings: writeSettings, resetSettings: resetSettings, onSettingsChange: onSettingsChange, dumpTrace: dumpTrace, SETTINGS_SCHEMA: SETTINGS_SCHEMA }) : function () {};
+var o = options || {}, d = o.document || _doc();
+var w = o.window || d?.defaultView || _win();
+if (!d?.body) return () => {};
+installStyles(d);
+var lk = _normSliderLang(getPrismRootAttr(d, w, "data-ag-cs-lang"), w);
+var zh = lk === "zh-CN" || lk === "zh-TW";
+var sp = _getSlI18n(w, lk);
+d.querySelector(".ces-set")?.remove?.();
+var mk = (t, c, tx) => { var e = d.createElement(t); if (c) e.className = c; if (tx) e.textContent = tx; return e; };
+var p = markNoTranslate(mk("div", "ces-set"));
+p.setAttribute("role", "dialog");
+p.setAttribute("aria-label", SET_TITLE_I18N[lk] || SET_TITLE_I18N.en);
+p.style.left = Math.max(8, Math.min((w?.innerWidth || 800) - 276, _isN(o.x) ? o.x : 120)) + "px";
+p.style.top = Math.max(8, Math.min((w?.innerHeight || 600) - 230, _isN(o.y) ? o.y : 120)) + "px";
+var hd = mk("div", "ces-set-head");
+hd.appendChild(mk("span", "", SET_HEAD_I18N[lk] || SET_HEAD_I18N.en));
+hd.appendChild(mk("span", "ces-set-ver", "v1.2.1"));
+p.appendChild(hd);
+var obs = [];
+var ref = () => {
+var cur = readSettings(w);
+for (var it of obs) {
+var on = cur[it.k] === it.v;
+if (it.b.classList) it.b.classList.toggle ? it.b.classList.toggle("is-on", on) : it.b.classList[on ? "add" : "remove"]("is-on");
+else it.b.className = on ? "ces-set-opt is-on" : "ces-set-opt";
+it.b.setAttribute("aria-pressed", String(on));
+}
+};
+for (var sc of SETTINGS_SCHEMA) {
+var g = mk("div", "ces-set-group"), r = mk("div", "ces-set-opts"), sm = _S_K[sc.key];
+g.appendChild(mk("div", "ces-set-label", (sp && sm && sp[sm.l]) || (zh ? sc.label : (sc.labelEn || sc.label))));
+for (var op of sc.options) {
+let k = sc.key, v = op.value;
+var om = sm && sm.o && sm.o[v];
+var b = mk("button", "ces-set-opt", (sp && om && sp[om[0]]) || (zh ? op.label : (op.labelEn || op.label)));
+b.type = "button";
+var hTxt = (sp && om && sp[om[1]]) || (zh ? op.hint : (op.hintEn || op.hint));
+if (hTxt) b.title = hTxt;
+b.addEventListener("click", (ev) => { ev.stopPropagation(); writeSettings({ [k]: v }, w); ref(); });
+obs.push({ k, v, b });
+r.appendChild(b);
+}
+g.appendChild(r); p.appendChild(g);
+}
+var acts = mk("div", "ces-set-actions");
+var mb = (tx, fn) => {
+var b = mk("button", "ces-set-btn", tx);
+b.type = "button";
+b.addEventListener("click", (ev) => { ev.stopPropagation(); fn(b); });
+acts.appendChild(b);
+};
+mb((sp && sp.copyBtn) || (zh ? "复制诊断" : "Copy Debug"), (b) => { try { w?.navigator?.clipboard?.writeText?.(JSON.stringify(dumpTrace(w), null, 2)); } catch {} b.textContent = (sp && sp.copiedBtn) || (zh ? "已复制" : "Copied"); });
+mb((sp && sp.resetBtn) || (zh ? "恢复默认" : "Reset"), () => { resetSettings(w); ref(); });
+mb((sp && sp.closeBtn) || (zh ? "关闭" : "Close"), () => cls());
+p.appendChild(acts);
+ref();
+var offS = onSettingsChange(ref, w);
+var onPd = (ev) => { if (!p.contains(ev.target)) cls(); };
+var onKd = (ev) => { if (ev?.key === "Escape") { ev.stopPropagation(); cls(); } };
+function cls() { offS(); d.removeEventListener("pointerdown", onPd, true); d.removeEventListener("keydown", onKd, true); p.parentNode?.removeChild(p); }
+d.addEventListener("pointerdown", onPd, true);
+d.addEventListener("keydown", onKd, true);
+d.body.appendChild(p);
+return cls;
 }
 function installSettingsUi(options) {
-var o = options || {}, d = o.document || (typeof document !== "undefined" ? document : null);
-var w = o.window || d?.defaultView || (typeof window !== "undefined" ? window : globalRoot);
+var o = options || {}, d = o.document || _doc();
+var w = o.window || d?.defaultView || _win();
 if (!d) return { stop: () => {} };
 var ac = null, lt = null, ps = null;
 var inS = (t) => t?.closest?.(".ces-inline, .ces-root, .ces-ag-effort-row") || null;
@@ -520,25 +616,20 @@ function parseModelLabel(label) {
 if (!label || typeof label !== "string") return null;
 var match = AG_MODEL_LABEL_RE.exec(label.trim());
 if (!match) return null;
-var base = match[1].trim(), effort = match[2].toLowerCase();
-if (effort[0] === "e") effort = "xhigh";
+var base = match[1].trim(), effort = match[2].toLowerCase().replace(/\s+/g, " ");
+if (effort === "extra" || effort === "extra high") effort = "xhigh";
 return { base: base, effort: effort, effortLabel: AG_EFFORT_LABELS[effort] || match[2] };
 }
 var _AG_TRIG_SEL = '[data-testid="model-selector-trigger"],button[aria-label^="Select model"]';
 var _AG_PANE_SEL = '[data-testid="agent-input-box"],[data-testid="conversation-view"],.surface-composer-card,[data-tiling-pane]';
 var _lastTrigStateByDoc = typeof WeakMap === "function" ? new WeakMap() : null;
-function _isSubTrigger(el) { return Boolean(el && el.closest && el.closest('[data-testid="subagent-tab-conversation"]')); }
+var _isSubTrigger = (el) => Boolean(el?.closest?.('[data-testid="subagent-tab-conversation"]'));
 function _isTrigVisible(el) {
-if (!el || el.isConnected === false || el.hidden === true) return false;
-if (el.style && (el.style.display === "none" || el.style.visibility === "hidden")) return false;
-if (el.closest && el.closest("[hidden], .hidden")) return false;
-if (el.checkVisibility) { try { if (!el.checkVisibility()) return false; } catch (e) {} }
+if (!el || el.isConnected === false || el.hidden === true || el.style?.display === "none" || el.style?.visibility === "hidden" || el.closest?.("[hidden], .hidden")) return false;
+if (el.checkVisibility) { try { if (!el.checkVisibility()) return false; } catch {} }
 return true;
 }
-function _isTrigExpanded(el) {
-if (!el || !el.getAttribute) return false;
-return el.getAttribute("aria-expanded") === "true" || el.getAttribute("data-state") === "open" || (el.hasAttribute && el.hasAttribute("data-popup-open") && el.getAttribute("data-popup-open") !== "false");
-}
+var _isTrigExpanded = (el) => Boolean(el?.getAttribute && (el.getAttribute("aria-expanded") === "true" || el.getAttribute("data-state") === "open" || (el.hasAttribute?.("data-popup-open") && el.getAttribute("data-popup-open") !== "false")));
 function _rememberActiveTrigger(doc, triggerEl, paneEl) {
 if (!doc || !_lastTrigStateByDoc) return;
 var prev = _lastTrigStateByDoc.get(doc) || { trigger: null, pane: null };
@@ -557,17 +648,14 @@ if (scope.matches?.(_AG_TRIG_SEL) && !_isSubTrigger(scope) && scope.isConnected 
 if (scope.querySelectorAll) {
 var cs = _mainTrigs(scope), fb = null;
 if (cs.length <= 1) return cs[0] || null;
-for (var j = 0; j < cs.length; j++) {
-if (_isTrigVisible(cs[j])) return cs[j];
-if (!fb) fb = cs[j];
-}
+for (var c of cs) { if (_isTrigVisible(c)) return c; if (!fb) fb = c; }
 return fb;
 }
 var q = scope.querySelector?.(_AG_TRIG_SEL);
 return q && !_isSubTrigger(q) ? q : null;
 }
 function findAntigravityTrigger(doc, hintEl) {
-var d = doc || (typeof document !== "undefined" ? document : null);
+var d = doc || _doc();
 if (!d) return null;
 if (hintEl && hintEl.isConnected !== false) {
 var hHit = _findTriggerInNode(hintEl) || _findTriggerInNode(hintEl.closest?.(_AG_PANE_SEL));
@@ -577,96 +665,67 @@ var visList = [], firstHidden = null;
 if (d.querySelectorAll) {
 var cands = _mainTrigs(d);
 if (cands.length === 1) return cands[0];
-for (var j = 0; j < cands.length; j++) {
-var cEl = cands[j];
-if (_isTrigVisible(cEl)) {
-if (_isTrigExpanded(cEl)) return cEl;
-visList.push(cEl);
-} else if (!firstHidden) firstHidden = cEl;
+for (var cEl of cands) {
+if (_isTrigVisible(cEl)) { if (_isTrigExpanded(cEl)) return cEl; visList.push(cEl); }
+else if (!firstHidden) firstHidden = cEl;
 }
 }
 if (visList.length > 1) {
-var openPanel = findAntigravityPanel(d);
-if (openPanel) {
-var pCtx = _rdAgFiber(openPanel);
-if (pCtx && pCtx.conversationId) {
-for (var pIdx = 0; pIdx < visList.length; pIdx += 1) {
-var tCtx = _rdAgFiber(visList[pIdx]);
-if (tCtx && tCtx.conversationId === pCtx.conversationId) return visList[pIdx];
-}
-}
-}
-var rec = _lastTrigStateByDoc ? _lastTrigStateByDoc.get(d) : null;
+var openPanel = findAntigravityPanel(d), pCtx = openPanel && _rdAgFiber(openPanel);
+if (pCtx?.conversationId) { for (var v of visList) if (_rdAgFiber(v)?.conversationId === pCtx.conversationId) return v; }
+var rec = _lastTrigStateByDoc?.get(d);
 if (rec) {
 if (rec.trigger && rec.trigger.isConnected !== false && !_isSubTrigger(rec.trigger) && _isTrigVisible(rec.trigger)) return rec.trigger;
-if (rec.pane && rec.pane.isConnected !== false && !_isSubTrigger(rec.pane)) {
-var fromRecPane = _findTriggerInNode(rec.pane);
-if (fromRecPane && _isTrigVisible(fromRecPane)) return fromRecPane;
-}
+var fRec = rec.pane && rec.pane.isConnected !== false && !_isSubTrigger(rec.pane) && _findTriggerInNode(rec.pane);
+if (fRec && _isTrigVisible(fRec)) return fRec;
 }
 var actEl = d.activeElement;
 if (actEl && actEl !== d.body && actEl !== d.documentElement) {
-var actDirect = _findTriggerInNode(actEl);
-if (actDirect && _isTrigVisible(actDirect)) return actDirect;
-var actPane = actEl.closest && actEl.closest(_AG_PANE_SEL);
-if (actPane && !_isSubTrigger(actPane)) {
-var fromActPane = _findTriggerInNode(actPane);
-if (fromActPane && _isTrigVisible(fromActPane)) return fromActPane;
+var aD = _findTriggerInNode(actEl);
+if (aD && _isTrigVisible(aD)) return aD;
+var aP = actEl.closest?.(_AG_PANE_SEL), fA = aP && !_isSubTrigger(aP) && _findTriggerInNode(aP);
+if (fA && _isTrigVisible(fA)) return fA;
 }
 }
-}
-if (visList.length > 0) return visList[0];
+if (visList.length) return visList[0];
 if (firstHidden) return firstHidden;
-var q = d.querySelector && (d.querySelector('[data-testid="model-selector-trigger"]') || d.querySelector('button[aria-label^="Select model"]'));
+var q = d.querySelector?.('[data-testid="model-selector-trigger"]') || d.querySelector?.('button[aria-label^="Select model"]');
 return q && !_isSubTrigger(q) ? q : null;
 }
 function _isTrigLocked(doc, hintEl) {
-var tr = (hintEl && hintEl.isConnected !== false && hintEl.matches && hintEl.matches(_AG_TRIG_SEL) && !_isSubTrigger(hintEl)) ? hintEl : findAntigravityTrigger(doc, hintEl);
+var tr = hintEl && hintEl.isConnected !== false && hintEl.matches?.(_AG_TRIG_SEL) && !_isSubTrigger(hintEl) ? hintEl : findAntigravityTrigger(doc, hintEl);
 if (!tr) return false;
-if (tr.disabled === true || (tr.hasAttribute && tr.hasAttribute("disabled")) || (tr.getAttribute && tr.getAttribute("aria-disabled") === "true")) return true;
-var dd = tr.getAttribute && tr.getAttribute("data-disabled");
+if (tr.disabled === true || tr.hasAttribute?.("disabled") || tr.getAttribute?.("aria-disabled") === "true") return true;
+var dd = tr.getAttribute?.("data-disabled");
 return dd !== null && dd !== undefined && dd !== "false";
 }
-function findAntigravityPanel(doc) {
-var d = doc || (typeof document !== "undefined" ? document : null);
-return d?.querySelector ? d.querySelector(_S_MP) : null;
-}
+var findAntigravityPanel = (doc) => (doc || _doc())?.querySelector?.(_S_MP) || null;
 function findInferenceRow(doc) {
-var d = doc || (typeof document !== "undefined" ? document : null);
-if (!d || typeof d.querySelectorAll !== "function") return null;
+var d = doc || _doc();
+if (!d?.querySelectorAll) return null;
 var explicit = d.querySelector('[data-ces-effort-row="true"]');
 if (explicit) return explicit;
-var menus = d.querySelectorAll('[role="menu"], .surface-menu, [data-testid="model-selector-panel"]');
-for (var mIdx = 0; mIdx < menus.length; mIdx += 1) {
-var menu = menus[mIdx];
-var items = menu.querySelectorAll('[role="menuitem"], .ces-ag-effort-row, div, button');
-for (var i = 0; i < items.length; i += 1) {
-var el = items[i];
+for (var menu of d.querySelectorAll('[role="menu"], .surface-menu, [data-testid="model-selector-panel"]')) {
+for (var el of menu.querySelectorAll('[role="menuitem"], .ces-ag-effort-row, div, button')) {
 var txt = (el.textContent || "").trim();
-for (var k = 0; k < INFERENCE_LABELS.length; k += 1) {
-var kw = INFERENCE_LABELS[k];
-if (txt === kw || txt.indexOf(kw) === 0) {
-return el.closest('[role="menuitem"]') || el;
-}
-}
+for (var kw of INFERENCE_LABELS) if (txt === kw || txt.indexOf(kw) === 0) return el.closest('[role="menuitem"]') || el;
 }
 }
 return null;
 }
 function findValueElement(row) {
-if (!row || typeof row.querySelector !== "function") return null;
+if (!row?.querySelector) return null;
 var ex = row.querySelector('[data-ces-part="value"], .ces-ag-effort-value');
 if (ex) return ex;
-var ch = row.querySelectorAll("span, div"), cand = null;
-for (var i = 0; i < ch.length; i += 1) {
-var c = ch[i], t = (c.textContent || "").trim();
-if (!t || (c.closest && c.closest(".ces-inline")) || (c.children && c.children.length)) continue;
-if (INFERENCE_LABELS.indexOf(t) < 0) cand = c;
+var cand = null;
+for (var c of row.querySelectorAll("span, div")) {
+var t = (c.textContent || "").trim();
+if (t && !c.closest?.(".ces-inline") && !c.children?.length && INFERENCE_LABELS.indexOf(t) < 0) cand = c;
 }
 return cand;
 }
 function syncTriggerColor(doc, label, index, count, isMax, hasOffFirst, isClaude, triggerEl, isGemini) {
-var d = doc || (typeof document !== "undefined" ? document : null);
+var d = doc || _doc();
 if (!d) return;
 var ag = triggerEl || findAntigravityTrigger(d), agTxt = ag ? ag.textContent : "";
 var cl = typeof isClaude === "boolean" ? isClaude : isClaudeModel(agTxt);
@@ -685,7 +744,7 @@ for (var j = 0; j < bs.length; j += 1) if ((bs[j].textContent || "").indexOf(" �
 }
 }
 function findSeatEffort(win) {
-var map = (win || (typeof window !== "undefined" ? window : globalRoot));
+var map = (win || _win());
 map = map && map.__dshSeats;
 if (!map || typeof map.forEach !== "function") return null;
 var found = null;
@@ -742,7 +801,7 @@ if (!k) return;
 var mg = out.get(k) || new Map();
 inn.forEach(function (o, ek) {
 var nk = String(ek || "").toLowerCase();
-if (/^extra/.test(nk)) nk = "xhigh";
+if (nk === "extra" || nk === "extra high" || nk === "extrahigh") nk = "xhigh";
 if (nk && o && !mg.has(nk)) mg.set(nk, o);
 });
 if (mg.size) out.set(k, mg);
@@ -757,6 +816,17 @@ var w = _slug(base), hit = w ? idx.get(w) : null;
 if (!(hit instanceof Map && hit.size) && w) { hit = null; idx.forEach(function (v, k) { if (!hit && v instanceof Map && v.size && _slug(k) === w) hit = v; }); }
 return hit;
 }
+var _NOISE_RE = /\b(?:new|notice|beta|preview|recommended|default)\b|默认|自动/gi;
+function _parseOrchText(raw, idx) {
+if (!raw || !(idx instanceof Map)) return null;
+var om = /^(?:orchestrator|编排|调度器)\s+(.+)$/i.exec(String(raw).replace(/^(?:Select model|Current|选择模型|選擇模型)\s*[:：]\s*/i, "").replace(/\s*[·•]\s*[^·•]+$/, "").trim());
+var s = om ? om[1].replace(_NOISE_RE, " ").replace(/\s+/g, " ").trim() : "";
+if (!s) return null;
+var bp = parseModelLabel(s), m = bp ? null : /^(.*?)\s+(extra\s+high|xhigh|extra|max|high|medium|med|low|minimal|off)(?:\s+thinking)?$/i.exec(s);
+var base = bp ? bp.base : (m ? m[1].trim() : ""), eff = bp ? bp.effort : (m ? _normEffTxt(m[2]) : "");
+return base && eff ? (_luEff(idx, base)?.get(eff) || null) : null;
+}
+function _orchDef(c) { return _resOrch(c)?.def || c?.orchDef || null; }
 function _resOrch(ctx, ovr) {
 var pk = ctx && (ctx.orchPick || ctx.orchestratorPick), ps = ctx && (ctx.orchPlanners || ctx.orchestratorPlanners);
 if (!pk || typeof pk.select !== "function" || !Array.isArray(ps) || !ps.length) return null;
@@ -766,34 +836,37 @@ if (typeof r === "object" && typeof r.label === "string") return r;
 for (var i = 0; i < ps.length; i += 1) if (ps[i] && (ps[i].value === r || ps[i].modelId === r || ps[i].label === r)) return ps[i];
 return null;
 };
-var def = f(ctx.orchDef || ctx.orchestratorDefaultPlanner) || ps[0] || null;
+var def = f(ctx.orchDomOpt) || f(ctx.orchPref) || f(ctx.orchRowOpt) || f(ctx.orchDef || ctx.orchestratorDefaultPlanner) || ps[0] || null;
 var act = f(ovr) || f(pk.model) || def;
 var oi = ctx.orchIdx || ctx.orchestratorPlannerIndex;
 return act ? { opt: act, def: def, idx: oi instanceof Map && oi.size ? oi : ctx.effortIndex } : null;
 }
-// React Fiber 桥接
 function _rdAgFiber(el) {
 var cur = getReactFiber(el);
 if (!cur) return null;
-var sc = null, ip = null, op = null, cid, hasC = false, gm = null;
+var sc = null, ip = null, op = null, cid, hasC = false, gm = null, opf = 0;
 for (var step = 0; cur && step < 500; step += 1, cur = cur.return) {
 var props = cur.memoizedProps;
 if (!props || typeof props !== "object") continue;
 var val = props.value;
 if (!sc && val && typeof val === "object" && val.effortIndex instanceof Map && Array.isArray(val.modelOptions)) sc = val;
-if (typeof props.setIsOpen === "function" && typeof props.setSelectedModel === "function" && Array.isArray(props.modelOptions)) { if (!ip) ip = props; op = props; }
+if (_isF(props.setIsOpen) && _isF(props.setSelectedModel) && Array.isArray(props.modelOptions)) { if (!ip) ip = props; op = props; }
 if (!hasC && ("conversationId" in props) && ("placement" in props)) { hasC = true; cid = props.conversationId; }
-if (!gm && val && typeof val === "object" && typeof val.setModelConfigByLabelForConversation === "function") gm = val;
-if (sc && op && hasC && gm) break;
+if (!gm && val && typeof val === "object" && _isF(val.setModelConfigByLabelForConversation)) gm = val;
+if (!opf && val && typeof val === "object") {
+try { opf = val.getPrefValue?.("orchestratorModel") || val.getState?.()?.getPrefValue?.("orchestratorModel") || 0; } catch {}
+}
+if (sc && op && hasC && gm && (opf || !sc.orchestratorPlanners?.length)) break;
 }
 if (!sc && !ip && !op && !gm) return null;
 var mos = op?.modelOptions || ip?.modelOptions || sc?.modelOptions || gm?.visibleModelConfigs || [];
-var sel = op?.selectedModel || ip?.selectedModel || sc?.selectedModel || (gm && (hasC && typeof gm.getModelConfigForConversation === "function" ? gm.getModelConfigForConversation(cid) : gm.currentModelConfig)) || null;
+var sel = op?.selectedModel || ip?.selectedModel || sc?.selectedModel || (gm && (hasC && _isF(gm.getModelConfigForConversation) ? gm.getModelConfigForConversation(cid) : gm.currentModelConfig)) || null;
 var _fn = (o, k) => (o && typeof o[k] === "function" ? o[k] : null), ops = Array.isArray(sc?.orchestratorPlanners) ? sc.orchestratorPlanners : [];
 return {
 effortIndex: normalizeEffortIndex(sc?.effortIndex, mos), modelOptions: mos, selectedModel: sel,
 orchPlanners: ops, orchIdx: normalizeEffortIndex(sc?.orchestratorPlannerIndex, ops),
 orchDef: sc?.orchestratorDefaultPlanner || null,
+orchPref: opf || null,
 orchPick: sc?.orchestratorPick && typeof sc.orchestratorPick === "object" ? sc.orchestratorPick : null,
 groups: sc?.groups || [], conversationId: cid, hasConversationSelector: hasC,
 setModelConfigByLabelForConversation: _fn(gm, "setModelConfigByLabelForConversation"),
@@ -856,16 +929,15 @@ var shouldKeep = keepOpen !== false;
 try {
 var pk = ctx.orchPick || ctx.orchestratorPick;
 if (isOrchPlan && typeof pk?.select === "function") {
-var def = ctx.orchDef || ctx.orchestratorDefaultPlanner;
-pk.select(def && def.value === targetOption.value ? 0 : targetOption.value);
+pk.select(targetOption.value);
 if (shouldKeep) { try { ctx.setIsOpen?.(true); } catch {} }
 return true;
 }
-if (typeof ctx.setModelConfigByLabelForConversation === "function") {
+if (_isF(ctx.setModelConfigByLabelForConversation)) {
 ctx.setModelConfigByLabelForConversation(targetOption.label, ctx.conversationId, shouldKeep);
 return true;
 }
-if (typeof ctx.unwrappedSetSelectedModel === "function") {
+if (_isF(ctx.unwrappedSetSelectedModel)) {
 var d = typeof document !== "undefined" ? document : null;
 var pScope = triggerEl && triggerEl.closest ? triggerEl.closest('[data-testid="agent-input-box"],[data-testid="conversation-view"]') : null;
 var ed = pScope?.querySelector?.('[contenteditable="true"]') || d?.querySelector?.('[contenteditable="true"]');
@@ -883,7 +955,7 @@ ed?.removeEventListener?.("focus", onFocus, true);
 if (shouldKeep) { try { ctx.setIsOpen?.(true); } catch {} }
 return true;
 }
-if (typeof ctx.setCurrentModelConfigByLabel === "function") {
+if (_isF(ctx.setCurrentModelConfigByLabel)) {
 ctx.setCurrentModelConfigByLabel(targetOption.label);
 return true;
 }
@@ -901,7 +973,6 @@ if (typeof seat?.formatEffortLabel === "function") { try { var f = seat.formatEf
 return AG_EFFORT_LABELS[String(effortKey || "").toLowerCase()] || String(effortKey || "");
 }
 var EFFORT_TITLE_I18N={"zh-CN":"推理等级","zh-TW":"推理等級",en:"Reasoning Effort",ja:"推論レベル",ko:"추론 수준",es:"Nivel de razonamiento",fr:"Niveau de raisonnement",de:"Denkaufwand",tr:"Akıl yürütme çabası"};
-var CX_I18N = (_getSlMod()?.CX_I18N) || { en: "Select model|Reset|Back" };
 function resolveEffortTitle(doc, win) {
 var lang = _normSliderLang(getPrismRootAttr(doc, win, "data-ag-cs-lang"), win);
 try {
@@ -928,7 +999,7 @@ _clrSibs(doc);
 for (var v of doc.querySelectorAll('[data-ces-part="value"], .ces-ag-effort-value')) { delete v.__cesLastLabel; delete v.__cesLastKey; }
 for (var p of doc.querySelectorAll(".ces-ag-panel-enhanced")) p.classList?.remove("ces-ag-panel-enhanced");
 for (var cx of doc.querySelectorAll(".ces-cx-list-head,.ag-cs-orch-head .ces-cx-m")) cx.remove?.();
-for (var a of [_A_SEL, "data-ces-has-chk", "data-ces-layout", "data-ces-view", "data-cd", "data-ces-ov", _A_SUB, _A_L2, _A_L3, _A_OR, "data-ces-orch-b", _A_OT, _A_HP, _A_EG, _A_HI]) {
+for (var a of [_A_SEL, "data-ces-has-chk", "data-ces-layout", "data-ces-view", "data-cd", "data-ces-ov", _A_SUB, _A_L2, _A_L3, _A_OR, "data-ces-orch-b", _A_OT, _A_HP, _A_EG, _A_HI, PANEL_SHELL_ATTR]) {
 for (var m of doc.querySelectorAll("[" + a + "]")) m.removeAttribute(a);
 }
 doc.documentElement?.removeAttribute?.("data-ces-slider-ready");
@@ -936,18 +1007,12 @@ doc.documentElement?.removeAttribute?.("data-cv");
 }
 var _gemGradSeq = 0;
 function mountCodexEffortSlider(options) {
-var opts = options || {};
-var container = opts.container;
-var seat = opts.seat;
-var doc = opts.document || (container && container.ownerDocument) || (typeof document !== "undefined" ? document : null);
-var win = opts.window || (doc && doc.defaultView) || (typeof window !== "undefined" ? window : globalRoot);
-if (!container || !doc) {
-return { unmount: function () {}, refresh: function () {} };
-}
+var opts=options||{},container=opts.container,seat=opts.seat,doc=opts.document||container?.ownerDocument||_doc(),win=opts.window||doc?.defaultView||_win();
+if(!container||!doc)return{unmount:()=>{},refresh:()=>{}};
 installStyles(doc);
 function _clrEl(e){if(!e)return;if(e.replaceChildren)e.replaceChildren();else if(e.removeChild){var c;while((c=e.firstChild||(e.children&&e.children[0])))e.removeChild(c);}else if(Array.isArray(e.children))e.children.length=0;}
 _clrEl(container);
-var _sa = function (el, k, v) { if (el && typeof el.setAttribute === "function" && el.getAttribute(k) !== v) el.setAttribute(k, v); };
+var _sa=(el,k,v)=>{if(el&&_isF(el.setAttribute)&&el.getAttribute(k)!==v)el.setAttribute(k,v);};
 function _ce(tag, cls, part, parent) {
 var el = doc.createElement(tag);
 if (cls) el.className = cls;
@@ -984,68 +1049,30 @@ claudeCanvasEl.width = 0;
 claudeCanvasEl.height = 0;
 var knobEl = _ce("div", "ces-knob", "knob", trackEl);
 _ce("div", "ces-knob-notch", null, knobEl);
-var kRimGr = null, kRimSt = [];
-if (typeof doc.createElementNS === "function") {
-var gId = "ces-g" + (++_gemGradSeq), rId = "ces-r" + _gemGradSeq, spD = "M15 2C15.98 9.95 20.05 14.02 28 15C20.05 15.98 15.98 20.05 15 28C14.02 20.05 9.95 15.98 2 15C9.95 14.02 14.02 9.95 15 2Z", _ns = (t, a, p) => { var e = doc.createElementNS("http://www.w3.org/2000/svg", t); for (var k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
-var kSvg = _ns("svg", { class: "ces-knob-star", "data-ces-part": "knob-star", viewBox: "0 0 30 30", "aria-hidden": "true" }, knobEl), kDf = _ns("defs", {}, kSvg);
-var kGr = _ns("linearGradient", { id: gId, x1: "12%", y1: "8%", x2: "88%", y2: "92%" }, kDf), rU = "url(#" + rId + ")";
-["0%", "68%"].forEach((o) => _ns("stop", { offset: o, "stop-color": "#fff" }, kGr)); _ns("stop", { offset: "100%", class: "ces-knob-star-stop" }, kGr);
-kRimGr = _ns("linearGradient", { id: rId, x1: 2, y1: 2, x2: 28, y2: 28, gradientUnits: "userSpaceOnUse" }, kDf);
-for (var ri = 0; ri < 4; ri++) kRimSt.push(_ns("stop", { offset: (ri * 33) + "%" }, kRimGr));
-_ns("path", { class: "ces-knob-star-aura", stroke: rU, d: spD }, kSvg);
-_ns("path", { class: "ces-knob-star-core", fill: "url(#" + gId + ")", stroke: rU, d: spD }, kSvg);
-_ns("path", { class: "ces-knob-star-glint", d: "M15 5C14.48 10.6 11.55 13.55 6 15C11.1 14.65 14.25 11.6 15 5Z" }, kSvg);
-} else _ce("span", "ces-knob-star", "knob-star", knobEl);
+var _gK = _getSlMod(win)?.mountGeminiKnobSvg?.(doc, knobEl, ++_gemGradSeq) || { kRimGr: null, kRimSt: [] }, kRimGr = _gK.kRimGr, kRimSt = _gK.kRimSt;
 container.appendChild(rootEl);
-var destroyed = false, rafId = null, lastFrameMs = 0, claudeRafId = null, _clTm = null, _dLW = 0, claudeAnimStart = 0, claudeFlowTime = 0, claudeLastTs = 0, claudeIntensity = 0, claudeSpeed = 0, geminiPurple = 0, _cvMode = 0;
-var dragging = false, buttonDown = false, draftPct = null, draftIndex = null, snapIndex = null, detentIndex = -1, _lastCmtIdx = -1, lastPtrPct = null, lastPtrMs = 0, ptrSpeed = 0;
-var motionState = null, tickNodes = [], _lastTicks = -1, _lastEng = -1, _lastSlow = -1, dragTrackRect = null, dragSnap = null, dragRafId = null, lastSnap = null, _lastShownIdx = -1, _lastFillCss = "", _lastFillBg = "", _knobTf = false;
-var _rAF = function (f) { return win && win.requestAnimationFrame ? win.requestAnimationFrame(f) : null; };
-var _cAF = function (id) { if (id !== null && win && win.cancelAnimationFrame) win.cancelAnimationFrame(id); };
-var _st = function (f, ms) { return (win && win.setTimeout || setTimeout)(f, ms); }, _ct = function (id) { if (id) (win && win.clearTimeout || clearTimeout)(id); };
-var _cT = function () { if (_clTm !== null) { _ct(_clTm); _clTm = null; } };
-function nowMs() {
-return win && win.performance && typeof win.performance.now === "function" ? win.performance.now() : Date.now();
-}
+var destroyed = false, rafId = null, lastFrameMs = 0, claudeRafId = null, _clTm = null, _dLW = 0, claudeAnimStart = 0, claudeFlowTime = 0, claudeLastTs = 0, claudeIntensity = 0, claudeSpeed = 0, geminiPurple = 0, _cvMode = 0, dragging = false, buttonDown = false, draftPct = null, draftIndex = null, snapIndex = null, detentIndex = -1, _lastCmtIdx = -1, lastPtrPct = null, lastPtrMs = 0, ptrSpeed = 0, motionState = null, tickNodes = [], _lastTicks = -1, _lastEng = -1, _lastSlow = -1, dragTrackRect = null, dragSnap = null, dragRafId = null, lastSnap = null, _lastShownIdx = -1, _lastFillCss = "", _lastFillBg = "", _knobTf = false;
+var _rAF = (f) => (win?.requestAnimationFrame ? win.requestAnimationFrame(f) : null);
+var _cAF = (id) => { if (id !== null) win?.cancelAnimationFrame?.(id); };
+var _st = (f, ms) => (win?.setTimeout || setTimeout)(f, ms), _ct = (id) => { if (id) (win?.clearTimeout || clearTimeout)(id); };
+var _cT = () => { if (_clTm !== null) { _ct(_clTm); _clTm = null; } };
+var nowMs = () => (_isF(win?.performance?.now) ? win.performance.now() : Date.now());
 function readSeatSnapshot() {
-var _p = seat && typeof seat._read === "function" ? seat._read() : null, _s = _p || seat;
+var _s = (_isF(seat?._read) && seat._read()) || seat;
 var rawLevels = (_s && (Array.isArray(_s.effortLevels) ? _s.effortLevels : Array.isArray(_s.levels) ? _s.levels : []) || []).slice();
-var levels = rawLevels.map(function (item) {
-var key = extractEffortKey(item);
-return { raw: item, effort: key, label: _extEffLbl(item, key, _s) };
-});
-var count = levels.length, curEffort = extractEffortKey(_s && _s.currentEffort), officialIndex = 0;
-for (var i = 0; i < count; i += 1) {
-if (String(levels[i].effort).toLowerCase() === String(curEffort).toLowerCase()) { officialIndex = i; break; }
+var levels = rawLevels.map((item) => { var key = extractEffortKey(item); return { raw: item, effort: key, label: _extEffLbl(item, key, _s) }; });
+var count = levels.length, curEffort = extractEffortKey(_s?.currentEffort), officialIndex = 0;
+for (var i = 0; i < count; i += 1) if (String(levels[i].effort).toLowerCase() === String(curEffort).toLowerCase()) { officialIndex = i; break; }
+var locked = Boolean(_s?.locked || count <= 1), stops = energyStopsFor(levels);
+var baseName = _s?.baseName || _s?.modelName || "", isClaude = Boolean(_s?.isClaude || isClaudeModel(baseName)), isGemini = Boolean(!isClaude && (_s?.isGemini || isGeminiModel(baseName)));
+return { baseName, isClaude, isGemini, theme: _s?.theme || (isClaude ? "claude" : "codex"), levels, count, officialIndex, locked, energyStart: stops.start, energyEnd: stops.end, hasOffFirst: stops.hasOffFirst };
 }
-var locked = Boolean((_s && _s.locked) || count <= 1), stops = energyStopsFor(levels);
-var baseName = (_s && (_s.baseName || _s.modelName)) || "", isClaude = Boolean((_s && _s.isClaude) || isClaudeModel(baseName)), isGemini = Boolean(!isClaude && ((_s && _s.isGemini) || isGeminiModel(baseName)));
-return {
-baseName: baseName, isClaude: isClaude, isGemini: isGemini, theme: (_s && _s.theme) || (isClaude ? "claude" : "codex"),
-levels: levels, count: count, officialIndex: officialIndex, locked: locked,
-energyStart: stops.start, energyEnd: stops.end, hasOffFirst: stops.hasOffFirst
-};
-}
-function currentShownIndex(snap) {
-if (dragging && draftIndex !== null) return draftIndex;
-if (snapIndex !== null) return snapIndex;
-return snap.officialIndex;
-}
+var currentShownIndex = (snap) => (dragging && draftIndex !== null ? draftIndex : snapIndex !== null ? snapIndex : snap.officialIndex);
 function ensureMotion(snap) {
-if (!motionState) {
-var initPct = pctFromIndex(currentShownIndex(snap), snap.count);
-motionState = {
-x: initPct,
-v: 0,
-a: 0,
-target: initPct
-};
-}
+if (!motionState) { var p0 = pctFromIndex(currentShownIndex(snap), snap.count); motionState = { x: p0, v: 0, a: 0, target: p0 }; }
 return motionState;
 }
-function _rowEl() {
-return opts.row || (container.closest && container.closest('.ces-ag-effort-row,[data-ces-effort-row="true"],[role="menuitem"]'));
-}
+var _rowEl = () => opts.row || container.closest?.('.ces-ag-effort-row,[data-ces-effort-row="true"],[role="menuitem"]');
 function _reAnim(el, cls, k, ms) {
 if (!el || !el.classList || destroyed) return;
 var cl = el.classList, tk = k + "t", rk = k + "r", had = false;
@@ -1097,18 +1124,7 @@ return;
 _lastShownIdx = safeIdx;
 var st = _syncValOnly(snap, safeIdx);
 syncTriggerColor(doc, st.label, safeIdx, count, st.isMax, snap.hasOffFirst, snap.isClaude, null, snap.isGemini);
-if (typeof opts.onVisualChange === "function") {
-try {
-opts.onVisualChange({
-index: safeIdx,
-count: count,
-label: st.label,
-effort: st.levelItem ? st.levelItem.effort : "",
-isMax: st.isMax,
-locked: snap.locked
-});
-} catch (err) {}
-}
+if (_isF(opts.onVisualChange)) { try { opts.onVisualChange({ index: safeIdx, count, label: st.label, effort: st.levelItem?.effort || "", isMax: st.isMax, locked: snap.locked }); } catch {} }
 }
 function renderTicks(snap, effectivePct) {
 var tickMode = readSettings(win).ticks || "highlight", count = snap.count;
@@ -1128,13 +1144,8 @@ var node = tickNodes[j], nc = tickMode === "dim" ? "ces-tick is-dim" : effective
 if (node.el.className !== nc) node.el.className = nc;
 }
 }
-var cachedTrackRect = null;
-var cachedTrackRectAt = 0;
-var cachedSurfaceDark = true;
-var cachedSurfaceDarkAt = 0;
-var lastClaudePaintAt = 0;
-var cachedClaudeCtx = null;
-function _stopClRaf() { _cAF(claudeRafId); _cT(); claudeRafId = cachedTrackRect = null; cachedTrackRectAt = lastClaudePaintAt = 0; }
+var cachedTrackRect=null,cachedTrackRectAt=0,cachedSurfaceDark=true,cachedSurfaceDarkAt=0,lastClaudePaintAt=0,cachedClaudeCtx=null;
+function _stopClRaf(clr){_cAF(claudeRafId);_cT();claudeRafId=cachedTrackRect=null;cachedTrackRectAt=lastClaudePaintAt=0;var c=clr&&cachedClaudeCtx;if(c&&claudeCanvasEl.width>0){c.setTransform?.(1,0,0,1,0,0);c.clearRect(0,0,claudeCanvasEl.width,claudeCanvasEl.height);}}
 function _clOff() { return destroyed || _isBgWin() || isPrismMotionOff(doc, win); }
 function _schedCl(ms) {
 if (_clTm === null && claudeRafId === null) _clTm = _st(function () { _clTm = null; if (!_clOff() && claudeIntensity > 0) _startClRaf(); }, ms);
@@ -1151,90 +1162,63 @@ if (r && r.width > 0) { cachedTrackRect = r; cachedTrackRectAt = now || nowMs();
 }
 return r;
 }
-function stepClaudeCanvas(nowTs) {
-claudeRafId = null;
-if (_clOff()) { _stopClRaf(); return; }
-var snap = (dragging && dragSnap) || lastSnap || readSeatSnapshot(), isG = _cvMode === 2;
-if ((!isG && !snap.isClaude) || (isG && (!snap.isGemini || snap.isClaude)) || snap.locked || claudeIntensity <= 0) { _stopClRaf(); return; }
-var now = typeof nowTs === "number" && nowTs > 0 ? nowTs : nowMs(), X = Math.max, N = Math.min, R = Math.round;
-var pr = isG ? 1 : N(1, X(0, now - claudeAnimStart) / CLAUDE_SWEEP_MS), iq = motionMode(win, null, doc) === "quick", idle = !dragging && (!isG || rafId === null) && pr >= 1, gap = idle ? (claudeIntensity >= 0.7 ? 32 : 50) : 15.5;
-if (lastClaudePaintAt > 0 && now - lastClaudePaintAt < gap) { if (idle && !iq) _schedCl(X(1, Math.ceil(gap - (now - lastClaudePaintAt)))); else claudeRafId = _rAF(stepClaudeCanvas); return; }
-lastClaudePaintAt = now;
-claudeFlowTime += (claudeLastTs > 0 ? N(0.05, X(0, (now - claudeLastTs) / 1000)) : 0) * claudeSpeed;
-claudeLastTs = now;
-if (now - cachedSurfaceDarkAt > 300 || !cachedSurfaceDarkAt) { cachedSurfaceDark = surfaceIsDark(win, doc); cachedSurfaceDarkAt = now; }
-var rect = _trkRect(now), tW = trackEl.clientWidth || (rect && rect.width > 0 ? rect.width : 280), th = trackEl.clientHeight || (rect && rect.height > 0 ? R(rect.height) : 28);
-var dpr = X(1, N(isG ? 2 : 3, (win && +win.devicePixelRatio) || 1)), fw = X(1, R(tW)), bw = X(1, R(fw * dpr)), bh = X(1, R(th * dpr)), cv = claudeCanvasEl, cs = cv.style;
-var px = motionState ? clamp01(motionState.x) : 0, tw = isG ? X(KNOB_RADIUS * 2, N(fw, R(KNOB_RADIUS * 2 + (tW - KNOB_RADIUS * 2) * px))) : X(1, N(fw, R(KNOB_RADIUS + (tW - KNOB_RADIUS * 2) * px)));
-if (cv.width !== bw) cv.width = bw; if (cv.height !== bh) cv.height = bh; if (cs.width !== fw + "px") cs.width = fw + "px"; if (cs.height !== th + "px") cs.height = th + "px";
-var cctx = cachedClaudeCtx || (cv.getContext && (cachedClaudeCtx = cv.getContext("2d")));
-if (cctx) {
-if (cctx.setTransform) cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-var clp = tw < fw && cctx.save && cctx.rect && cctx.clip;
-if (tw < fw) cctx.clearRect(tw, 0, fw - tw + 1, th + 1);
-if (clp) { cctx.save(); cctx.beginPath(); cctx.rect(0, 0, tw, th); cctx.clip(); }
-if (isG) {
-paintGeminiAurora(cctx, tw, th, claudeFlowTime, claudeIntensity, geminiPurple, cachedSurfaceDark);
-if (kRimGr) { var ag = claudeFlowTime * (.45 + .55 * geminiPurple), x = Math.cos(ag) * 14, y = Math.sin(ag) * 14, o = { x1: 15 + x, y1: 15 + y, x2: 15 - x, y2: 15 - y }; for (var k in o) _sa(kRimGr, k, o[k].toFixed(1)); }
-} else paintDither(cctx, tw, th, cachedSurfaceDark, pr, claudeFlowTime, claudeIntensity);
-if (clp) cctx.restore();
+function stepClaudeCanvas(nowTs){
+claudeRafId=null;if(_clOff()){_stopClRaf();return;}
+var snap=(dragging&&dragSnap)||lastSnap||readSeatSnapshot(),isG=_cvMode===2;
+if((!isG&&!snap.isClaude)||(isG&&(!snap.isGemini||snap.isClaude))||snap.locked||claudeIntensity<=0){_stopClRaf();return;}
+var now=_isN(nowTs)&&nowTs>0?nowTs:nowMs(),X=Math.max,N=Math.min,R=Math.round;
+var pr=isG?1:N(1,X(0,now-claudeAnimStart)/CLAUDE_SWEEP_MS),iq=motionMode(win,null,doc)==="quick",idle=!dragging&&(!isG||rafId===null)&&pr>=1,gap=idle?(claudeIntensity>=.7?32:50):15.5;
+if(lastClaudePaintAt>0&&now-lastClaudePaintAt<gap){if(idle&&!iq)_schedCl(X(1,Math.ceil(gap-(now-lastClaudePaintAt))));else claudeRafId=_rAF(stepClaudeCanvas);return;}
+lastClaudePaintAt=now;claudeFlowTime+=(claudeLastTs>0?N(.05,X(0,(now-claudeLastTs)/1000)):0)*claudeSpeed;claudeLastTs=now;
+if(now-cachedSurfaceDarkAt>300||!cachedSurfaceDarkAt){cachedSurfaceDark=surfaceIsDark(win,doc);cachedSurfaceDarkAt=now;}
+var rect=_trkRect(now),tW=trackEl.clientWidth||(rect&&rect.width>0?rect.width:280),th=trackEl.clientHeight||(rect&&rect.height>0?R(rect.height):28);
+var dpr=X(1,N(isG?2:3,(win&&+win.devicePixelRatio)||1)),fw=X(1,R(tW)),bw=X(1,R(fw*dpr)),bh=X(1,R(th*dpr)),cv=claudeCanvasEl,cs=cv.style;
+var px=motionState?clamp01(motionState.x):0,tw=isG?X(KNOB_RADIUS*2,N(fw,R(KNOB_RADIUS*2+(tW-KNOB_RADIUS*2)*px))):X(1,N(fw,R(KNOB_RADIUS+(tW-KNOB_RADIUS*2)*px)));
+if(cv.width!==bw)cv.width=bw;if(cv.height!==bh)cv.height=bh;if(cs.width!==fw+"px")cs.width=fw+"px";if(cs.height!==th+"px")cs.height=th+"px";
+var cctx=cachedClaudeCtx||(cv.getContext&&(cachedClaudeCtx=cv.getContext("2d")));
+if(cctx){
+cctx.setTransform?.(dpr,0,0,dpr,0,0);var clp=tw<fw&&cctx.save&&cctx.rect&&cctx.clip;
+if(tw<fw)cctx.clearRect(tw,0,fw-tw+1,th+1);if(clp){cctx.save();cctx.beginPath();cctx.rect(0,0,tw,th);cctx.clip();}
+if(isG){paintGeminiAurora(cctx,tw,th,claudeFlowTime,claudeIntensity,geminiPurple,cachedSurfaceDark);if(kRimGr){var ag=claudeFlowTime*(.45+.55*geminiPurple),x=Math.cos(ag)*14,y=Math.sin(ag)*14,o={x1:15+x,y1:15+y,x2:15-x,y2:15-y};for(var k in o)_sa(kRimGr,k,o[k].toFixed(1));}}
+else paintDither(cctx,tw,th,cachedSurfaceDark,pr,claudeFlowTime,claudeIntensity);
+if(clp)cctx.restore();
 }
-if (idle) { if (iq) _stopClRaf(); else _schedCl(gap); return; }
-claudeRafId = _rAF(stepClaudeCanvas);
+if(idle){if(iq)_stopClRaf();else _schedCl(gap);return;}
+claudeRafId=_rAF(stepClaudeCanvas);
 }
-function _startClRaf() { if (_clOff()) { _stopClRaf(); return; } if (dragging) _cT(); if (claudeRafId !== null || _clTm !== null) return; claudeRafId = _rAF(stepClaudeCanvas); if (claudeRafId === null) stepClaudeCanvas(nowMs()); }
-function applyVisualPct(snap, effectivePct, showIdx) {
-lastSnap = snap;
-var p = clamp01(effectivePct), count = snap.count, mx = Math.max(0, count - 1), safeIdx = Math.max(0, Math.min(mx, showIdx));
-var levelItem = snap.levels[safeIdx], label = levelItem ? levelItem.label : "", theme = snap.theme || "codex";
-[rootEl, trackEl].forEach((el) => { _sa(el, "data-theme", theme); if (snap.isGemini) _sa(el, "data-ces-brand", "gemini"); else el.removeAttribute?.("data-ces-brand"); });
-var aa = { tabindex: opts.panel ? "-1" : (snap.locked ? "-1" : "0"), "aria-valuemin": "0", "aria-valuemax": String(mx), "aria-valuenow": String(safeIdx), "aria-valuetext": label, "aria-disabled": String(snap.locked) };
-for (var ak in aa) _sa(rootEl, ak, aa[ak]);
-trackEl.classList[snap.locked ? "add" : "remove"]("is-locked");
-var curTone = resolvePrismAccentTone(doc, win), motOff = isPrismMotionOff(doc, win), canCv = !motOff && curTone !== "mono" && !snap.locked && count > 1;
-var isCl = canCv && snap.isClaude, isGm = canCv && snap.isGemini && !snap.isClaude;
-var useGemPal = snap.isGemini && !snap.isClaude && curTone !== "mono" && !TONE_PAL[curTone];
-var gemVis = useGemPal ? geminiVisualFor(p, snap.levels, snap.hasOffFirst, surfaceIsDark(win, doc)) : null;
-var offsetCss = knobOffsetOf(p, KNOB_RADIUS), fillBg = isGm ? "none" : gemVis ? gemVis.fillBg : fillBackgroundFor(p, snap.energyStart, snap.energyEnd, snap.isClaude, curTone);
-if (offsetCss !== _lastFillCss) { _lastFillCss = offsetCss; [trackEl, fillEl, energyEl, starsEl, knobEl].forEach((el) => el.style.setProperty("--ces-fill", offsetCss)); }
-if (fillBg !== _lastFillBg) { _lastFillBg = fillBg; trackEl.style.setProperty("--ces-fill-bg", fillBg); }
-if (snap.isGemini) {
-var gs = gemVis || { gt: "#f4f4f5", r: "#e4e4e7,#a1a1aa,#71717a,#52525b".split(","), gg: "rgba(148,163,184,.36)", gk: "rgba(148,163,184,.48)", gp: p }, rs = rootEl.style;
-["gt", "gg", "gk"].forEach((k) => rs.setProperty("--ces-" + k, gs[k]));
-rs.setProperty("--ces-gp", gs.gp.toFixed(3));
-kRimSt.forEach((el, i) => _sa(el, "stop-color", gs.r[i]));
-}
-var kW = dragging ? (_dLW || trackEl.clientWidth || (dragTrackRect && dragTrackRect.width) || 0) : 0;
-if (kW > 0) {
-if (!_knobTf) { knobEl.style.left = "0px"; _knobTf = true; }
-knobEl.style.transform = "translate3d(" + (KNOB_RADIUS + (kW - KNOB_RADIUS * 2) * p).toFixed(1) + "px,0,0)";
-} else if (_knobTf) { knobEl.style.left = knobEl.style.transform = ""; _knobTf = false; }
-claudeIntensity = isCl ? claudeIntensityFor(p, snap.energyStart) : isGm ? (gemVis ? gemVis.d : 0.44 + 0.56 * p) : 0;
-claudeSpeed = isCl ? claudeSpeedFor(p, snap.energyStart) : 0.68 + 0.72 * claudeIntensity;
-geminiPurple = gemVis ? gemVis.gp : p;
-var nxtMode = claudeIntensity > 0 ? (isCl ? 1 : 2) : 0;
-if (nxtMode !== _cvMode) { _stopClRaf(); _cvMode = nxtMode; claudeLastTs = 0; if (nxtMode === 1) claudeAnimStart = nowMs(); }
-if (claudeCanvasEl.style.display !== (nxtMode > 0 ? "block" : "none")) claudeCanvasEl.style.display = nxtMode > 0 ? "block" : "none";
-if (nxtMode > 0) _startClRaf(); else _stopClRaf();
-var energy = snap.locked || motOff ? 0 : energyForPct(p, snap.energyStart), slowdown = motionMode(win, null, doc) === "quick" ? _RM_SLOW : 1;
-if (Math.abs(energy - _lastEng) > 1e-5 || slowdown !== _lastSlow || (!snap.isClaude && !snap.isGemini && energy > 0 && !starNodes.length)) {
-_lastEng = energy; _lastSlow = slowdown;
-_sa(rootEl, "data-energy", energy > 0 ? "1" : "0");
-var eStr = String(Math.round(energy * 1000) / 1000);
-[rootEl, trackEl, energyEl].forEach((el) => el.style.setProperty("--ces-energy", eStr));
-if (!snap.isClaude && !snap.isGemini) {
-var slo = String(starLayerOpacityFor(energy)), vc = Math.round(energy * PARTICLES.length), sf = speedFor(p, snap.energyStart);
+function _startClRaf(){if(_clOff()){_stopClRaf();return;}if(dragging)_cT();if(claudeRafId!==null||_clTm!==null)return;claudeRafId=_rAF(stepClaudeCanvas);if(claudeRafId===null)stepClaudeCanvas(nowMs());}
+function applyVisualPct(snap,effectivePct,showIdx){
+lastSnap=snap;var p=clamp01(effectivePct),count=snap.count,mx=Math.max(0,count-1),safeIdx=Math.max(0,Math.min(mx,showIdx)),levelItem=snap.levels[safeIdx],label=levelItem?levelItem.label:"",theme=snap.theme||"codex";
+for(var[ak,av]of[["data-theme",theme],["tabindex",opts.panel?"-1":(snap.locked?"-1":"0")],["aria-valuemin","0"],["aria-valuemax",String(mx)],["aria-valuenow",String(safeIdx)],["aria-valuetext",label],["aria-disabled",snap.locked?"true":"false"]])_sa(rootEl,ak,av);
+_sa(trackEl,"data-theme",theme);for(var _brEl of[rootEl,trackEl])snap.isGemini?_sa(_brEl,"data-ces-brand","gemini"):_brEl.removeAttribute?.("data-ces-brand");
+trackEl.classList.toggle?trackEl.classList.toggle("is-locked",snap.locked):(snap.locked?trackEl.classList.add("is-locked"):trackEl.classList.remove("is-locked"));
+var curTone=resolvePrismAccentTone(doc,win),motOff=isPrismMotionOff(doc,win),canCv=!motOff&&curTone!=="mono"&&!snap.locked&&count>1,isCl=canCv&&snap.isClaude,isGm=canCv&&snap.isGemini&&!snap.isClaude;
+var useGemPal=snap.isGemini&&!snap.isClaude&&curTone!=="mono"&&!TONE_PAL[curTone],gemVis=useGemPal?geminiVisualFor(p,snap.levels,snap.hasOffFirst,surfaceIsDark(win,doc)):null;
+var offsetCss=knobOffsetOf(p,KNOB_RADIUS),fillBg=isGm?"none":gemVis?gemVis.fillBg:fillBackgroundFor(p,snap.energyStart,snap.energyEnd,snap.isClaude,curTone);
+if(offsetCss!==_lastFillCss){_lastFillCss=offsetCss;for(var _fi of[trackEl,fillEl,energyEl,starsEl,knobEl])_fi.style.setProperty("--ces-fill",offsetCss);}
+if(fillBg!==_lastFillBg){_lastFillBg=fillBg;trackEl.style.setProperty("--ces-fill-bg",fillBg);}
+if(snap.isGemini){var gs=gemVis||{gt:"#f4f4f5",r:"#e4e4e7,#a1a1aa,#71717a,#52525b".split(","),gg:"rgba(148,163,184,.36)",gk:"rgba(148,163,184,.48)",gp:p},rs=rootEl.style;for(var _gk of["gt","gg","gk"])rs.setProperty("--ces-"+_gk,gs[_gk]);rs.setProperty("--ces-gp",gs.gp.toFixed(3));for(var _ri=0;_ri<kRimSt.length;_ri+=1)_sa(kRimSt[_ri],"stop-color",gs.r[_ri]);}
+var kW=dragging?(_dLW||trackEl.clientWidth||(dragTrackRect&&dragTrackRect.width)||0):0;
+if(kW>0){if(!_knobTf){knobEl.style.left="0px";_knobTf=true;}knobEl.style.transform="translate3d("+(KNOB_RADIUS+(kW-KNOB_RADIUS*2)*p).toFixed(1)+"px,0,0)";}else if(_knobTf){knobEl.style.left=knobEl.style.transform="";_knobTf=false;}
+claudeIntensity=isCl?claudeIntensityFor(p,snap.energyStart):isGm?(gemVis?gemVis.d:.44+.56*p):0;claudeSpeed=isCl?claudeSpeedFor(p,snap.energyStart):.68+.72*claudeIntensity;geminiPurple=gemVis?gemVis.gp:p;
+var nxtMode=claudeIntensity>0?(isCl?1:2):0;
+if(nxtMode!==_cvMode){_stopClRaf(1);_cvMode=nxtMode;claudeLastTs=0;if(nxtMode===1)claudeAnimStart=nowMs();}
+if(claudeCanvasEl.style.display!==(nxtMode>0?"block":"none"))claudeCanvasEl.style.display=nxtMode>0?"block":"none";
+if(nxtMode>0)_startClRaf();else _stopClRaf(1);
+var energy=snap.locked||motOff?0:energyForPct(p,snap.energyStart),slowdown=motionMode(win,null,doc)==="quick"?_RM_SLOW:1;
+if(Math.abs(energy-_lastEng)>1e-5||slowdown!==_lastSlow||(!snap.isClaude&&!snap.isGemini&&!starNodes.length)){
+_lastEng=energy;_lastSlow=slowdown;_sa(rootEl,"data-energy",energy>0?"1":"0");var eStr=String(Math.round(energy*1000)/1000);
+for(var _ee of[rootEl,trackEl,energyEl])_ee.style.setProperty("--ces-energy",eStr);
+var slo=String(starLayerOpacityFor(energy)),vc=Math.round(energy*PARTICLES.length),sf=speedFor(p,snap.energyStart);if(!snap.isClaude&&!snap.isGemini)_mkStars();
 trackEl.style.setProperty("--ces-star-opacity", slo);
 starsEl.style.setProperty("--ces-star-opacity", slo);
 starsEl.style.opacity = slo;
 starsEl.setAttribute("data-count", String(vc));
-if (vc > 0 || !snap.count) _mkStars();
 for (var i = 0; i < starNodes.length; i += 1) {
 var st = starNodes[i].el.style, dur = starDurationFor(i, sf) * slowdown;
 st.display = i < vc ? "" : "none";
 st.animationDuration = dur.toFixed(3) + "s";
 st.animationDelay = starDelayFor(i, dur).toFixed(3) + "s";
-}
 }
 }
 renderTicks(snap, p);
@@ -1245,7 +1229,7 @@ function stepFrame(ts) {
 rafId = null;
 if (destroyed) return;
 var snap = readSeatSnapshot(), m = ensureMotion(snap), params = motionParamsForMode(motionMode(win, null, doc));
-var now = typeof ts === "number" && ts > 0 ? ts : nowMs();
+var now = _isN(ts) && ts > 0 ? ts : nowMs();
 motionStep(m, lastFrameMs > 0 ? (now - lastFrameMs) / 1000 : 1 / 60, params);
 lastFrameMs = now;
 applyVisualPct(snap, m.x, currentShownIndex(snap));
@@ -1271,8 +1255,11 @@ if (valEl.classList) valEl.classList.remove("is-glowing");
 }
 function triggerMaxEffects(isClaude) {
 if (isPrismMotionOff(doc, win)) return;
-var v = opts.valueElement || findValueElement(_rowEl());
-if (v?.classList) { v.style?.setProperty?.("--ces-glow-color", isClaude ? "rgba(196,181,253,.9)" : "rgba(168,85,247,.9)"); _reAnim(v, ["is-glowing"], "_g", 450); }
+var valEl = opts.valueElement || findValueElement(_rowEl());
+if (valEl && valEl.classList) {
+if (valEl.style && valEl.style.setProperty) valEl.style.setProperty("--ces-glow-color", isClaude ? "rgba(196, 181, 253, 0.9)" : "rgba(168, 85, 247, 0.9)");
+_reAnim(valEl, ["is-glowing"], "_g", 450);
+}
 }
 function commitAtIndex(targetIndex, reason) {
 var snap = readSeatSnapshot();
@@ -1282,12 +1269,19 @@ if (!item) return;
 var isNowMax = idx === snap.count - 1 && !isOffLevel(item.label), wasMax = _lastCmtIdx === snap.count - 1;
 _lastCmtIdx = idx;
 tracePush("commit", { reason: reason || "drag", index: idx, effort: item.effort, label: item.label });
-if (isNowMax && !wasMax) triggerMaxEffects(snap.isClaude); else if (!isNowMax && wasMax) clearMaxEffects();
-try { seat?.selectEffort?.(item.raw !== undefined ? item.raw : item.effort, idx); } catch (err) { tracePush("commit-error", { message: String(err?.message || err) }); }
-try { opts.onCommit?.(item, idx, reason || "drag"); } catch {}
+if (isNowMax && !wasMax) triggerMaxEffects(snap.isClaude);
+else if (!isNowMax && wasMax) clearMaxEffects();
+if (seat && _isF(seat.selectEffort)) {
+try { seat.selectEffort(item.raw !== undefined ? item.raw : item.effort, idx); }
+catch (err) { tracePush("commit-error", { message: String(err && err.message ? err.message : err) }); }
+}
+if (_isF(opts.onCommit)) try { opts.onCommit(item, idx, reason || "drag"); } catch (err) {}
 }
 function _cancelDragRaf() { _cAF(dragRafId); dragRafId = null; }
-function pctAtClientX(cx) { var r = _trkRect(0); return r && r.width > 0 ? clamp01((cx - r.left - KNOB_RADIUS) / Math.max(1, r.width - KNOB_RADIUS * 2)) : null; }
+function pctAtClientX(clientX) {
+var rect = _trkRect(0);
+return rect && rect.width > 0 ? clamp01((clientX - rect.left - KNOB_RADIUS) / Math.max(1, rect.width - KNOB_RADIUS * 2)) : null;
+}
 function _flushDragVisual() {
 dragRafId = null;
 if (destroyed || !dragging) return;
@@ -1300,8 +1294,10 @@ if (snap.locked || snap.count <= 0) return;
 var ptrPct = pctAtClientX(clientX);
 if (ptrPct === null) ptrPct = pctFromIndex(snap.officialIndex, snap.count);
 var now = nowMs();
-if (lastPtrPct !== null && lastPtrMs > 0) { var dt = (now - lastPtrMs) / 1000; if (dt > 1e-4 && dt < .25) ptrSpeed = ptrSpeed * (1 - _PS_EMA) + ((ptrPct - lastPtrPct) / dt) * _PS_EMA; }
-else ptrSpeed = 0;
+if (lastPtrPct !== null && lastPtrMs > 0) {
+var dt = (now - lastPtrMs) / 1000;
+if (dt > 1e-4 && dt < 0.25) ptrSpeed = ptrSpeed * (1 - _PS_EMA) + ((ptrPct - lastPtrPct) / dt) * _PS_EMA;
+} else ptrSpeed = 0;
 lastPtrPct = ptrPct; lastPtrMs = now;
 var nowIndex;
 if (motionMode(win, null, doc) === "fast") {
@@ -1309,28 +1305,55 @@ nowIndex = isInitialDown ? indexFromPct(ptrPct, snap.count) : detentTargetIndex(
 detentIndex = detentTargetIndex(nowIndex, ptrPct, snap.count) === nowIndex ? nowIndex : ptrPct < pctFromIndex(nowIndex, snap.count) ? Math.max(0, nowIndex - 1) : Math.min(snap.count - 1, nowIndex + 1);
 } else nowIndex = indexFromPct(ptrPct, snap.count);
 draftPct = ptrPct; draftIndex = nowIndex;
-var m = ensureMotion(snap); m.x = m.target = ptrPct; m.v = m.a = 0; stopFrames();
-if (isInitialDown || !win?.requestAnimationFrame) { _cancelDragRaf(); applyVisualPct(snap, ptrPct, nowIndex); }
-else { if (nowIndex !== _lastShownIdx) { _lastShownIdx = nowIndex; _syncValOnly(snap, nowIndex); } if (dragRafId === null) dragRafId = _rAF(_flushDragVisual); }
+var m = ensureMotion(snap);
+m.x = m.target = ptrPct; m.v = m.a = 0;
+stopFrames();
+if (isInitialDown || !win || typeof win.requestAnimationFrame !== "function") {
+_cancelDragRaf();
+applyVisualPct(snap, ptrPct, nowIndex);
+} else {
+if (nowIndex !== _lastShownIdx) { _lastShownIdx = nowIndex; _syncValOnly(snap, nowIndex); }
+if (dragRafId === null) dragRafId = _rAF(_flushDragVisual);
+}
 }
 function _settle(snap, idx, imm, startX) {
-var m = ensureMotion(snap), tgt = pctFromIndex(idx, snap.count); m.target = tgt;
-if (imm) { m.x = tgt; m.v = m.a = 0; snapIndex = null; stopFrames(); applyVisualPct(snap, m.x, idx); }
-else { if (typeof startX === "number") { m.x = startX; m.v = m.a = 0; } applyVisualPct(snap, m.x, idx); startFrames(); }
+var m = ensureMotion(snap), tgt = pctFromIndex(idx, snap.count);
+m.target = tgt;
+if (imm) {
+m.x = tgt; m.v = m.a = 0; snapIndex = null; stopFrames();
+applyVisualPct(snap, m.x, idx);
+} else {
+if (_isN(startX)) { m.x = startX; m.v = m.a = 0; }
+applyVisualPct(snap, m.x, idx);
+startFrames();
+}
 }
 function endDrag(clientX) {
 if (!dragging) return;
 _cancelDragRaf();
-var snap = dragSnap || readSeatSnapshot(), ptrPct = draftPct !== null ? draftPct : pctFromIndex(snap.officialIndex, snap.count);
-if (typeof clientX === "number") { var p = pctAtClientX(clientX); if (p !== null) ptrPct = p; }
-var mode = motionMode(win, null, doc), finalIndex = mode === "fast" ? detentTargetIndex(detentIndex >= 0 && detentIndex < snap.count ? detentIndex : snap.officialIndex, ptrPct, snap.count) : mode === "quick" ? indexFromPct(ptrPct, snap.count) : releaseIndexFor(ptrPct, ptrSpeed, lastPtrMs > 0 ? Math.max(0, (nowMs() - lastPtrMs) / 1000) : 1, snap.count);
-dragging = buttonDown = false; rootEl.removeAttribute?.("data-ces-dragging"); dragTrackRect = dragSnap = draftPct = draftIndex = lastPtrPct = null; _dLW = ptrSpeed = 0; detentIndex = _lastShownIdx = -1; snapIndex = finalIndex;
+var snap = dragSnap || readSeatSnapshot();
+var ptrPct = draftPct !== null ? draftPct : pctFromIndex(snap.officialIndex, snap.count);
+if (_isN(clientX)) {
+var p = pctAtClientX(clientX);
+if (p !== null) ptrPct = p;
+}
+var mode = motionMode(win, null, doc), finalIndex;
+if (mode === "fast") finalIndex = detentTargetIndex(detentIndex >= 0 && detentIndex < snap.count ? detentIndex : snap.officialIndex, ptrPct, snap.count);
+else if (mode === "quick") finalIndex = indexFromPct(ptrPct, snap.count);
+else finalIndex = releaseIndexFor(ptrPct, ptrSpeed, lastPtrMs > 0 ? Math.max(0, (nowMs() - lastPtrMs) / 1000) : 1, snap.count);
+dragging = buttonDown = false;
+rootEl.removeAttribute?.("data-ces-dragging");
+dragTrackRect = dragSnap = draftPct = draftIndex = lastPtrPct = null;
+_dLW = 0;
+detentIndex = _lastShownIdx = -1;
+ptrSpeed = 0;
+snapIndex = finalIndex;
 if (finalIndex !== snap.officialIndex) commitAtIndex(finalIndex, "release");
 _settle(readSeatSnapshot(), finalIndex, mode === "quick", ptrPct);
 }
-function swallowEvent(ev) { ev?.stopPropagation?.(); }
+var swallowEvent = (ev) => ev?.stopPropagation?.();
 function onPointerDown(ev) {
-if (typeof ev?.button === "number" && ev.button !== 0) return;
+if (ev && _isN(ev.button) && ev.button !== 0) return;
 var snap = readSeatSnapshot();
 if (snap.locked || snap.count <= 1) return;
 swallowEvent(ev); ev?.preventDefault?.();
@@ -1342,23 +1365,30 @@ _lastCmtIdx = detentIndex = snap.officialIndex; snapIndex = lastPtrPct = null;
 try { if (ev.pointerId !== undefined) trackEl.setPointerCapture?.(ev.pointerId); } catch {}
 moveToClientX(ev.clientX, true);
 }
-function onPointerMove(ev) { if (!dragging || (ev && ev.buttons === 0 && !buttonDown)) return; swallowEvent(ev); moveToClientX(ev.clientX, false); }
-function onPointerUp(ev) { if (!dragging) return; swallowEvent(ev); buttonDown = false; try { if (ev?.pointerId !== undefined) trackEl.releasePointerCapture?.(ev.pointerId); } catch {} endDrag(typeof ev?.clientX === "number" ? ev.clientX : undefined); }
+function onPointerMove(ev) { if (!dragging || (ev?.buttons === 0 && !buttonDown)) return; swallowEvent(ev); moveToClientX(ev.clientX, false); }
+function onPointerUp(ev) {
+if (!dragging) return;
+swallowEvent(ev); buttonDown = false;
+try { if (ev?.pointerId !== undefined) trackEl.releasePointerCapture?.(ev.pointerId); } catch {}
+endDrag(ev && _isN(ev.clientX) ? ev.clientX : undefined);
+}
 function onPointerCancel(ev) { if (!dragging) return; if (ev?.type !== "blur") swallowEvent(ev); buttonDown = false; endDrag(); }
 function onKeyDown(ev) {
 var snap = readSeatSnapshot();
 if (snap.locked || snap.count <= 1) return;
-var k = ev?.key, c = currentShownIndex(snap), n = k === "ArrowLeft" || k === "ArrowDown" ? Math.max(0, c - 1) : k === "ArrowRight" || k === "ArrowUp" ? Math.min(snap.count - 1, c + 1) : k === "Home" ? 0 : k === "End" ? snap.count - 1 : null;
-if (n === null) return;
-swallowEvent(ev); ev?.preventDefault?.(); snapIndex = n; commitAtIndex(n, "key");
-_settle(readSeatSnapshot(), n, motionMode(win, null, doc) === "quick");
+var k = ev?.key, ci = currentShownIndex(snap);
+var nx = k === "ArrowLeft" || k === "ArrowDown" ? Math.max(0, ci - 1) : k === "ArrowRight" || k === "ArrowUp" ? Math.min(snap.count - 1, ci + 1) : k === "Home" ? 0 : k === "End" ? snap.count - 1 : null;
+if (nx === null) return;
+swallowEvent(ev); ev?.preventDefault?.();
+snapIndex = nx; commitAtIndex(nx, "key"); _settle(readSeatSnapshot(), nx, motionMode(win, null, doc) === "quick");
 }
 var _trkEvs = [["pointerdown", onPointerDown], ["pointermove", onPointerMove], ["pointerup", onPointerUp], ["pointercancel", onPointerCancel], ["lostpointercapture", onPointerCancel], ["click", swallowEvent], ["mouseup", swallowEvent]];
-for (var _e of _trkEvs) trackEl.addEventListener(_e[0], _e[1]);
+for (var [en, ef] of _trkEvs) trackEl.addEventListener(en, ef);
 rootEl.addEventListener("keydown", onKeyDown);
-function onWinResize() { dragTrackRect = cachedTrackRect = null; _dLW = cachedTrackRectAt = 0; }
-function onCvResume() { if (_cvMode > 0 && !_clOff()) { claudeLastTs = 0; _startClRaf(); } }
-function _wEv(m) { if (win?.[m]) { win[m]("resize", onWinResize); win[m]("blur", onPointerCancel); win[m]("focus", onCvResume); } doc?.[m]?.("visibilitychange", onCvResume); }
+var onWinResize = () => { dragTrackRect = cachedTrackRect = null; _dLW = cachedTrackRectAt = 0; };
+var onWpUpd = () => { _clrWp(); if (!destroyed) { var s = lastSnap || readSeatSnapshot(); lastClaudePaintAt = 0; applyVisualPct(s, ensureMotion(s).x, currentShownIndex(s)); } };
+var onCvResume = () => { if (_cvMode > 0 && !_clOff()) { claudeLastTs = 0; _startClRaf(); } };
+var _wEv = (m) => { if (win?.[m]) { win[m]("resize", onWinResize); win[m]("blur", onPointerCancel); win[m]("focus", onCvResume); win[m]("ag-prism-wp-vars-updated", onWpUpd); } doc?.[m]?.("visibilitychange", onCvResume); };
 _wEv("addEventListener");
 function syncFromExternal() {
 if (destroyed || dragging) return;
@@ -1366,36 +1396,36 @@ var snap = readSeatSnapshot(), m = ensureMotion(snap), idx = snap.officialIndex,
 m.target = pctFromIndex(idx, snap.count);
 _settle(snap, idx, snap.locked || mode === "quick" || motionSettled(m, motionParamsForMode(mode)));
 }
-var offSeat = seat?.subscribe?.(() => syncFromExternal()) || (() => {});
+var offSeat = _isF(seat?.subscribe) ? seat.subscribe(syncFromExternal) : () => {};
 var offSettings = onSettingsChange(() => { var s = readSeatSnapshot(); applyVisualPct(s, ensureMotion(s).x, currentShownIndex(s)); }, win);
 var initSnap = readSeatSnapshot(), initMotion = ensureMotion(initSnap);
 initMotion.x = initMotion.target = pctFromIndex(initSnap.officialIndex, initSnap.count);
 applyVisualPct(initSnap, initMotion.x, initSnap.officialIndex);
 return {
-unmount: function () {
-destroyed = true; rootEl.removeAttribute?.("data-ces-dragging"); stopFrames(); _cancelDragRaf(); _stopClRaf();
+unmount() {
+destroyed = true; rootEl.removeAttribute?.("data-ces-dragging"); stopFrames(); _cancelDragRaf(); _stopClRaf(1);
 cachedClaudeCtx = dragTrackRect = dragSnap = lastSnap = null; _dLW = 0; clearMaxEffects();
-var v = opts.valueElement || findValueElement(_rowEl());
-if (v) { _ct(v._ct); v._ct = null; if (v._cr) { _cAF(v._cr); v._cr = null; } v.classList?.remove("ces-text-rise", "is-claude-changing"); delete v.__cesLastLabel; delete v.__cesLastKey; }
-if (typeof offSeat === "function") offSeat();
-if (typeof offSettings === "function") offSettings();
+var valEl = opts.valueElement || findValueElement(_rowEl());
+if (valEl) {
+_ct(valEl._ct); valEl._ct = null;
+if (valEl._cr) { _cAF(valEl._cr); valEl._cr = null; }
+valEl.classList?.remove("ces-text-rise", "is-claude-changing");
+delete valEl.__cesLastLabel; delete valEl.__cesLastKey;
+}
+if (_isF(offSeat)) offSeat();
+if (_isF(offSettings)) offSettings();
 _wEv("removeEventListener");
 for (var _ri = 0; _ri < _trkEvs.length; _ri += 1) trackEl.removeEventListener(_trkEvs[_ri][0], _trkEvs[_ri][1]);
 rootEl.removeEventListener("keydown", onKeyDown);
-if (rootEl.parentNode === container) {
-container.removeChild(rootEl);
-}
+if (rootEl.parentNode === container) container.removeChild(rootEl);
 },
-refresh: function () {
-syncFromExternal();
-}
+refresh: syncFromExternal
 };
 }
-// 菜单观察器
 function installMenuObserver(options) {
-var o = options || {}, d = o.document || (typeof document !== "undefined" ? document : null);
-var w = o.window || d?.defaultView || (typeof window !== "undefined" ? window : globalRoot);
-var onC = typeof o.onChange === "function" ? o.onChange : () => {};
+var o = options || {}, d = o.document || _doc();
+var w = o.window || d?.defaultView || _win();
+var onC = _isF(o.onChange) ? o.onChange : () => {};
 if (!d?.body) return { stop: () => {}, rescan: () => {}, getCurrent: () => null };
 var cur = null, obs = null, SKS = ["height", "flexWrap", "paddingTop", "paddingBottom"];
 var detach = () => {
@@ -1424,10 +1454,9 @@ onC(cur);
 };
 scan();
 var MO = o.MutationObserver || w?.MutationObserver || (typeof MutationObserver === "function" ? MutationObserver : null);
-if (typeof MO === "function") { obs = new MO(scan); obs.observe(d.body, { childList: true, subtree: true }); }
+if (_isF(MO)) { obs = new MO(scan); obs.observe(d.body, { childList: true, subtree: true }); }
 return { stop: () => { obs?.disconnect(); obs = null; detach(); }, rescan: scan, getCurrent: () => cur };
 }
-// 模型选择器桥接器
 var EFFORT_MEMORY_KEY = "ag.prism.effortMemory.v1", _EFF_V = Object.create(null);
 AG_EFFORT_ORDER.forEach((k) => { _EFF_V[k] = 1; });
 function _loadEffMem(w) {
@@ -1476,79 +1505,124 @@ el.__cesLastText = txt;
 _setTxtNode(el, txt, fd);
 }
 function installAntigravityObserver(options) {
-var opts = options || {}, doc = opts.document || (typeof document !== "undefined" ? document : null);
-var win = opts.window || doc?.defaultView || (typeof window !== "undefined" ? window : globalRoot);
+var opts = options || {}, doc = opts.document || _doc();
+var win = opts.window || doc?.defaultView || _win();
 var memOnly = Boolean(opts.memoryOnly);
-if (!doc?.body) return { stop: () => {}, rescan: () => {}, setRememberEffort: () => {}, getMemory: () => ({ models: {}, orch: {} }) };
+if (!doc?.body) return { stop: () => {}, rescan: () => {}, setRememberEffort: () => {}, setPanelLayout: () => {}, getMemory: () => ({ models: {}, orch: {} }) };
 if (!memOnly) installStyles(doc);
 var rememberEffort = memOnly ? true : opts.rememberEffort !== false;
-var _lay = opts.panelLayout === "classic" ? "classic" : "codex", _vw = "effort";
 var _loadedMem = rememberEffort ? _loadEffMem(win) : { models: new Map(), orch: new Map() };
 var _effMap = _loadedMem.models, _orchEffMap = _loadedMem.orch;
 var _curEffMap = () => (rememberEffort ? _effMap : null);
 var _recEff = (m, b, e) => { if (!rememberEffort || !b || !e || !_EFF_V[e] || m.get(b) === e) return; m.set(b, e); _saveEffMem(win, _effMap, _orchEffMap); };
 var lk = null, qM = typeof queueMicrotask === "function" ? queueMicrotask : (fn) => Promise.resolve().then(fn);
-var activeMount = null, activePanel = null, activeSection = null, activeRow = null, activeValueEl = null, activeHostEl = null, _cx = null, _rstT = null, _vt = null, _vtCl = null;
+var activeMount = null, activePanel = null, activeShell = null, activeSection = null, activeRow = null, activeValueEl = null, activeHostEl = null, _scanCtx = null, _mnting = 0, _seatLs = new Set(), activeBaseOverride = null, _actOptOvr = null, _orchPlanOvr = null, _lastHostLbl = "", _boundSubs = new Set(), _hiddenL3 = new Map(), _hiddenEffSubs = new Set(), observer = null, _intMut = false, trackedTrigger = null, trackedPane = null;
 var _sa = (e, k, v) => { if (e && e.getAttribute(k) !== v) e.setAttribute(k, v); };
 var _mk = (t, c, p, par, tx) => { var e = doc.createElement(t); if (c) e.className = c; if (p) e.setAttribute("data-ces-part", p); e.setAttribute("data-ag-owned", "1"); if (tx) e.textContent = tx; if (par) par.appendChild(e); return markNoTranslate(e); };
-var _bt = (c, par, f) => { var b = _mk("button", "ces-cx-b " + c, 0, par); b.type = "button"; b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); f(e); }); return b; };
-var _seatLs = new Set();
-var activeBaseOverride = null;
-var _actOptOvr = null;
-var _orchPlanOvr = null;
-var _lastHostLbl = "";
-var _boundSubs = new Set(), _hiddenL3 = new Map(), _hiddenEffSubs = new Set();
-var observer = null;
-var _intMut = false;
-var trackedTrigger = null;
-var trackedPane = null;
+var _cxC = null;
+var _getCxC = () => _cxC || (_cxC = _getSlMod(win)?.createCodexLayoutCtrl?.({ doc, win, panelLayout: opts.panelLayout, markNoTranslate, orchDef: _orchDef, parseModelLabel, slug: _slug, isPrismMotionOff, getPrismRootAttr, normSliderLang: _normSliderLang, isTrigLocked: _isTrigLocked, resolveCurTrigger: _resolveCurTrigger, getLiveContext, getActiveProfile, effMap: _effMap, orchEffMap: _orchEffMap, saveEffMem: _saveEffMem, selectEffort: (df) => agSeatAdapter.selectEffort(df), withMut: _withMut, syncAgDom: _syncAgDom, notifySeatListeners, getShell: () => activeShell }) || { isCx: () => false, vw: () => "classic", cx: () => null, apV: () => {}, syCx: () => {}, mountHead: () => null, unmount: () => {}, setLay: () => {} });
+function findPanelShell(panel) {
+if (!panel) return null;
+var parent = panel.parentElement || panel.parentNode;
+if (parent && parent !== doc && parent !== doc.body && parent !== doc.documentElement) {
+var isOverlay = Boolean(parent.classList && parent.classList.contains && parent.classList.contains("agy-overlay"));
+var role = parent.getAttribute ? parent.getAttribute("role") : "";
+var modelOverlay = parent.getAttribute ? parent.getAttribute("data-ag-cs-model-overlay") : "";
+if (isOverlay || role === "menu" || modelOverlay === "1") return parent;
+}
+var closest = typeof panel.closest === "function" ? panel.closest('.agy-overlay, [role="menu"]') : null;
+return closest && closest !== panel && closest !== doc.body && closest !== doc.documentElement ? closest : null;
+}
+function syncPanelShell(panel) {
+var nextShell = findPanelShell(panel);
+if (activeShell && activeShell !== nextShell) {
+try { activeShell.removeAttribute(PANEL_SHELL_ATTR); } catch (e) {}
+}
+activeShell = nextShell;
+if (activeShell && activeShell.setAttribute && activeShell.getAttribute(PANEL_SHELL_ATTR) !== "1") {
+activeShell.setAttribute(PANEL_SHELL_ATTR, "1");
+}
+}
 function _trackTarget(ev) {
 try {
-var t = ev?.target;
-if (!t?.closest) return;
-var tr = t.closest(_AG_TRIG_SEL);
-if (tr && !_isSubTrigger(tr)) { trackedTrigger = tr; var p0 = tr.closest(_AG_PANE_SEL); if (p0 && !_isSubTrigger(p0)) trackedPane = p0; return _rememberActiveTrigger(doc, trackedTrigger, trackedPane); }
-var pn = t.closest(_AG_PANE_SEL);
-if (pn && !_isSubTrigger(pn)) { trackedPane = pn; var it = _findTriggerInNode(pn); if (it) trackedTrigger = it; _rememberActiveTrigger(doc, trackedTrigger, trackedPane); }
-} catch {}
+var t = ev && ev.target;
+if (!t || typeof t.closest !== "function") return;
+var trig = t.closest(_AG_TRIG_SEL);
+if (trig && !_isSubTrigger(trig)) {
+trackedTrigger = trig;
+var p0 = trig.closest(_AG_PANE_SEL);
+if (p0 && !_isSubTrigger(p0)) trackedPane = p0;
+_rememberActiveTrigger(doc, trackedTrigger, trackedPane);
+return;
+}
+var pane = t.closest(_AG_PANE_SEL);
+if (pane && !_isSubTrigger(pane)) {
+trackedPane = pane;
+var innerTrig = _findTriggerInNode(pane);
+if (innerTrig) trackedTrigger = innerTrig;
+_rememberActiveTrigger(doc, trackedTrigger, trackedPane);
+}
+} catch (e) {}
 }
 var _trackOpts = { capture: true, passive: true };
 doc.addEventListener?.("pointerdown", _trackTarget, _trackOpts);
 doc.addEventListener?.("focusin", _trackTarget, _trackOpts);
 function _resolveCurTrigger() {
 var allM = _mainTrigs(doc);
-if (allM.length === 1) return (trackedTrigger = allM[0]);
+if (allM.length === 1) { trackedTrigger = allM[0]; return allM[0]; }
 var p = findAntigravityPanel(doc);
 if (p) {
-var fo = findAntigravityTrigger(doc);
-if (fo && _isTrigExpanded(fo)) return (trackedTrigger = fo);
-var pc = _rdAgFiber(p);
-if (pc?.conversationId && doc.querySelectorAll) for (var c of doc.querySelectorAll(_AG_TRIG_SEL)) if (c && !_isSubTrigger(c) && _isTrigVisible(c) && _rdAgFiber(c)?.conversationId === pc.conversationId) return (trackedTrigger = c);
+var fromOpen = findAntigravityTrigger(doc);
+if (fromOpen && _isTrigExpanded(fromOpen)) { trackedTrigger = fromOpen; return fromOpen; }
+var pCtx = _rdAgFiber(p);
+if (pCtx && pCtx.conversationId && doc.querySelectorAll) {
+var allTr = doc.querySelectorAll(_AG_TRIG_SEL);
+for (var i = 0; i < allTr.length; i += 1) {
+var cTr = allTr[i];
+if (!cTr || _isSubTrigger(cTr) || !_isTrigVisible(cTr)) continue;
+var tc = _rdAgFiber(cTr);
+if (tc && tc.conversationId === pCtx.conversationId) { trackedTrigger = cTr; return cTr; }
 }
-if (trackedTrigger && trackedTrigger.isConnected !== false && !_isSubTrigger(trackedTrigger) && _isTrigVisible(trackedTrigger)) return trackedTrigger;
-if (trackedPane && trackedPane.isConnected !== false && !_isSubTrigger(trackedPane)) { var pt = _findTriggerInNode(trackedPane); if (pt && _isTrigVisible(pt)) return (trackedTrigger = pt); }
+}
+}
+if (trackedTrigger && trackedTrigger.isConnected !== false && !_isSubTrigger(trackedTrigger) && _isTrigVisible(trackedTrigger)) {
+return trackedTrigger;
+}
+if (trackedPane && trackedPane.isConnected !== false && !_isSubTrigger(trackedPane)) {
+var pt = _findTriggerInNode(trackedPane);
+if (pt && _isTrigVisible(pt)) { trackedTrigger = pt; return pt; }
+}
 return findAntigravityTrigger(doc);
 }
 function _setTxt(el, s) { _setTxtNode(el, s, doc); }
 function _setEffTxt(el, s) { _setEffTxtNode(el, s, doc); }
-function notifySeatListeners() { _seatLs.forEach((f) => { try { f(); } catch {} }); }
-function _withMut(fn) { _intMut = true; try { return fn(); } finally { try { observer?.takeRecords?.(); } catch {} _intMut = false; } }
-function _hasValidCtx(c) { return Boolean(c && (c.effortIndex?.size > 0 || c.orchPlanners?.length > 0)); }
-function _setReady(on) { var r = doc?.documentElement; if (r) on ? _sa(r, "data-ces-slider-ready", "1") : r.removeAttribute?.("data-ces-slider-ready"); }
-var _scanCtx = null, _mnting = 0;
+function notifySeatListeners() { _seatLs.forEach(function (fn) { try { fn(); } catch (e) {} }); }
+function _withMut(fn) {
+_intMut = true;
+try { return fn(); }
+finally { try { if (observer && observer.takeRecords) observer.takeRecords(); } catch (e) {} _intMut = false; }
+}
+function _hasValidCtx(c) { return Boolean(c && ((c.effortIndex && c.effortIndex.size > 0) || (c.orchPlanners && c.orchPlanners.length > 0))); }
+function _setReady(on) {
+var r = doc && doc.documentElement;
+if (!r) return;
+if (on) { if (r.setAttribute && r.getAttribute("data-ces-slider-ready") !== "1") r.setAttribute("data-ces-slider-ready", "1"); }
+else if (r.removeAttribute && (!r.hasAttribute || r.hasAttribute("data-ces-slider-ready"))) r.removeAttribute("data-ces-slider-ready");
+}
+function _orchTxt(e) { return e && (e.getAttribute?.("data-model-label") || (e.childNodes?.length ? Array.from(e.childNodes, (n) => n.textContent || "").join(" ") : e.textContent || "")); }
 function getLiveContext() {
 if (_scanCtx) return _scanCtx;
-var p = findAntigravityPanel(doc), t = _resolveCurTrigger();
-return (p && _rdAgFiber(p)) || (t && _rdAgFiber(t)) || null;
+var p = findAntigravityPanel(doc), t = _resolveCurTrigger(), c = (p && _rdAgFiber(p)) || (t && _rdAgFiber(t)) || null;
+if (c && c.orchPlanners?.length) {
+var oi = c.orchIdx?.size ? c.orchIdx : c.effortIndex;
+c.orchDomOpt = _parseOrchText(_orchTxt(t), oi);
+c.orchRowOpt = _parseOrchText(_orchTxt(p?.querySelector?.(_S_MO)), oi);
+}
+return c;
 }
 function getActiveProfile(ctx) {
 return ctx ? resolveModelEffortProfile(ctx, _actOptOvr || activeBaseOverride || ctx.selectedModel, _curEffMap(), _orchPlanOvr) : null;
 }
-/**
-* 立即同步更新：
-* 1. 底部 Composer 折叠触发按钮的模型名与档位颜色
-* 2. 展开菜单中每一行模型右侧的档位文字与颜色、以及选中态高亮
-*/
 function _syncAgDom(ctx, activeProfile) {
 var profile = ctx && (activeProfile || getActiveProfile(ctx));
 if (!profile) return;
@@ -1592,7 +1666,7 @@ var _sh = (e, h) => { _sa(e, "data-row-hidden", "" + h); _sa(e, "aria-hidden", "
 ot ? _sa(panel, _A_OT, "true") : panel.removeAttribute(_A_OT);
 ao ? _sa(panel, "data-ag-cs-orch-active", "1") : panel.removeAttribute("data-ag-cs-orch-active");
 _sh(activeRow, ao); _sh(ob, !ao);
-_syCx(panel, ctx, profile, ob);
+_getCxC().syCx(panel, ctx, profile, ob);
 for (var oRow of panel.querySelectorAll(_S_MO)) {
 var oM = oRow.closest?.('[role^="menuitem"]') || oRow;
 _mkSel(oM, Boolean(profile.isOrchestrator));
@@ -1619,70 +1693,104 @@ _mkSel(sItem, !profile.isOrchestrator && (profile.modelOption?.label === sLabel 
 function _curProf() { return getActiveProfile(getLiveContext()); }
 function _syP() { try { win?.__agPrism?.sync?.(); } catch {} }
 var agSeatAdapter = {
-_read: () => { var p = _curProf(); return p && _isTrigLocked(doc, _resolveCurTrigger()) ? Object.assign({}, p, { locked: true }) : p; },
+_read: function () { var p = _curProf(); return p && _isTrigLocked(doc, _resolveCurTrigger()) ? Object.assign({}, p, { locked: true }) : p; },
 get effortLevels() { return _curProf()?.levels || []; },
 get currentEffort() { return _curProf()?.currentEffort || ""; },
 get locked() { return _isTrigLocked(doc, _resolveCurTrigger()) || (_curProf()?.locked ?? true); },
 get baseName() { return _curProf()?.baseName || ""; },
-get isClaude() { return !!_curProf()?.isClaude; },
+get isClaude() { return Boolean(_curProf()?.isClaude); },
 get theme() { return _curProf()?.theme || "codex"; },
-selectEffort: (lv) => {
-var t = _resolveCurTrigger();
-if (_isTrigLocked(doc, t)) return;
-var c = getLiveContext(), o = lv && (lv.modelOption || lv.raw?.modelOption);
-if (!c || !o) return;
-var p = getActiveProfile(c), pa = parseModelLabel(o.label);
-if (p?.isOrchestrator && p.orchestratorTunable) {
-if (pa) _recEff(_orchEffMap, pa.base, pa.effort);
-_orchPlanOvr = o; _commitAgOpt(c, o, true, true, t);
-return _withMut(() => { var np = resolveModelEffortProfile(c, _actOptOvr || c.selectedModel, _curEffMap(), o); _syncAgDom(c, np); _sySubs(activePanel, c, np); notifySeatListeners(); _syP(); });
+selectEffort: function (levelItem) {
+var curTrig = _resolveCurTrigger();
+if (_isTrigLocked(doc, curTrig)) return;
+var ctx = getLiveContext(), targetOpt = levelItem && (levelItem.modelOption || levelItem.raw?.modelOption);
+if (!ctx || !targetOpt) return;
+var curProf = getActiveProfile(ctx);
+if (curProf?.isOrchestrator && curProf.orchestratorTunable) {
+var opP = parseModelLabel(targetOpt.label);
+if (opP) _recEff(_orchEffMap, opP.base, opP.effort);
+_orchPlanOvr = targetOpt;
+_commitAgOpt(ctx, targetOpt, true, true, curTrig);
+_withMut(() => { var np = resolveModelEffortProfile(ctx, _actOptOvr || ctx.selectedModel, _curEffMap(), targetOpt); _syncAgDom(ctx, np); _sySubs(activePanel, ctx, np); notifySeatListeners(); _syP(); });
+return;
 }
-if (pa) { _recEff(_effMap, pa.base, pa.effort); activeBaseOverride = pa.base; }
-_actOptOvr = o; _lastHostLbl = c.selectedModel?.label || ""; _orchPlanOvr = null;
-_commitAgOpt(c, o, false, true, t);
-_withMut(() => { _syncAgDom(c, resolveModelEffortProfile(c, o, _curEffMap())); _syP(); });
+var parsed = parseModelLabel(targetOpt.label);
+if (parsed) { _recEff(_effMap, parsed.base, parsed.effort); activeBaseOverride = parsed.base; }
+_actOptOvr = targetOpt;
+_lastHostLbl = (ctx.selectedModel && ctx.selectedModel.label) || "";
+_orchPlanOvr = null;
+_commitAgOpt(ctx, targetOpt, false, true, curTrig);
+_withMut(function () {
+_syncAgDom(ctx, resolveModelEffortProfile(ctx, targetOpt, _curEffMap()));
+_syP();
+});
 },
-subscribe: (fn) => { _seatLs.add(fn); return () => { _seatLs.delete(fn); }; }
+subscribe: function (fn) {
+_seatLs.add(fn);
+return function () {
+_seatLs.delete(fn);
 };
-function _stp(ev) { ev.stopPropagation(); ev.stopImmediatePropagation?.(); }
-function _okOpt(o) { return !!(o && !o.disabled && !o.isCustom && o.label); }
-function _canCm(c) { return !!(c && (typeof c.setModelConfigByLabelForConversation === "function" || typeof c.unwrappedSetSelectedModel === "function" || typeof c.setCurrentModelConfigByLabel === "function")); }
-function _hasOrch(c) { return !!(c?.orchPick?.select && c.orchPlanners?.length); }
+}
+};
+function _stp(ev) { ev.stopPropagation(); if (_isF(ev.stopImmediatePropagation)) ev.stopImmediatePropagation(); }
+function _okOpt(o) { return Boolean(o && !o.disabled && !o.isCustom && o.label); }
+function _canCm(c) { return Boolean(c && (_isF(c.setModelConfigByLabelForConversation) || _isF(c.unwrappedSetSelectedModel) || _isF(c.setCurrentModelConfigByLabel))); }
+function _hasOrch(c) { return Boolean(c && c.orchPick && _isF(c.orchPick.select) && Array.isArray(c.orchPlanners) && c.orchPlanners.length); }
 function _fOrch(c) {
 if (!c) return null;
 if (_okOpt(c.selectedModel) && _isOrch(c.selectedModel)) return c.selectedModel;
-var f = null, dp = c.orchDef && parseModelLabel(c.orchDef.label), dt = dp ? (_slug(dp.base).split("-").pop() || "") : "";
-for (var o of c.modelOptions || []) { if (!_okOpt(o) || !_isOrch(o)) continue; if (!f) f = o; if (dt && _slug(o.label).includes(dt)) return o; }
+var os = Array.isArray(c.modelOptions) ? c.modelOptions : [], f = null, rd = _orchDef(c), dp = rd && parseModelLabel(rd.label), dt = dp ? (_slug(dp.base).split("-").pop() || "") : "";
+for (var i = 0; i < os.length; i += 1) {
+var o = os[i];
+if (!_okOpt(o) || !_isOrch(o)) continue;
+if (!f) f = o;
+if (dt && _slug(o.label).indexOf(dt) !== -1) return o;
+}
 return f;
 }
 function _isDis(t, it) {
-if (!t?.closest) return true;
+if (!t || typeof t.closest !== "function") return true;
 if (t.closest('[aria-disabled="true"],[disabled]')) return true;
 var d = t.closest("[data-disabled]");
-return !!((d && d.getAttribute("data-disabled") !== "false") || it?.disabled);
+return Boolean((d && d.getAttribute("data-disabled") !== "false") || (it && it.disabled));
 }
-function _isBox(e) { return !e || /^(?:menu|listbox|presentation|group|dialog|status)$/.test(e.getAttribute?.("role") || "") || !!e.classList?.contains("agy-overlay"); }
+function _isBox(e) {
+return !e || /^(?:menu|listbox|presentation|group|dialog|status)$/.test((e.getAttribute && e.getAttribute("role")) || "") || !!(e.classList && e.classList.contains("agy-overlay"));
+}
 function _mPlan(it, c) {
 if (!it || !_hasOrch(c)) return null;
-var g = it.querySelector?.(_S_EG), raw = (g && (g.getAttribute("data-model-base") || g.textContent)) || it.getAttribute("data-model-label") || it.getAttribute("data-model-base") || it.textContent || "";
-var cl = String(raw).replace(/\b(?:new|notice|beta|preview|recommended|default)\b|默认|自动/gi, " ").replace(/\s+/g, " ").trim();
+var g = it.querySelector?.(_S_EG);
+var raw = (g && (g.getAttribute("data-model-base") || g.textContent)) || it.getAttribute("data-model-label") || it.getAttribute("data-model-base") || it.textContent || "";
+var cl = String(raw).replace(_NOISE_RE, " ").replace(/\s+/g, " ").trim();
 if (_isOrch(cl) || cl.length > 80) return null;
-if (!cl) { if (!/^(?:default|auto|默认|自动)\b/i.test(String(raw).trim())) return null; var d = c.orchDef || c.orchPlanners[0]; return _okOpt(d) ? { opt: d, base: parseModelLabel(d.label)?.base || d.label, fam: true } : null; }
-var es = _slug(cl), bp = parseModelLabel(cl), bc = bp ? bp.base : cl, sp;
+if (!cl) {
+if (!/^(?:default|auto|默认|自动)\b/i.test(String(raw).trim())) return null;
+var d = _orchDef(c) || c.orchPlanners[0];
+return _okOpt(d) ? { opt: d, base: (parseModelLabel(d.label) || {}).base || d.label, fam: true } : null;
+}
+var ps = c.orchPlanners, es = _slug(cl), bp = parseModelLabel(cl), bc = bp ? bp.base : cl, sp;
 if (!bp) while ((sp = bc.lastIndexOf(" ")) > 0 && /^(?:off|minimal|low|medium|high|xhigh|extra|max)$/i.test(bc.slice(sp + 1))) bc = bc.slice(0, sp).trim();
-var bs = _slug(bc), mb = "", bl = 0, fb = null;
-for (var p of c.orchPlanners) {
+var bs = _slug(bc);
+var mb = "", bl = 0, fb = null, i, p, ep;
+for (i = 0; i < ps.length; i += 1) {
+p = ps[i];
 if (!_okOpt(p)) continue;
-var ob = parseModelLabel(p.label)?.base || p.label;
+ep = parseModelLabel(p.label);
+var ob = ep ? ep.base : p.label;
 if (p.label === cl || _slug(p.label) === es) return { opt: p, base: ob, fam: false };
 var os = _slug(ob);
-if (os && (os === bs || (os.length > bl && (es === os || es.startsWith(os))))) { bl = os === bs ? 999 : os.length; mb = ob; fb = p; }
+if (os && (os === bs || (os.length > bl && (es === os || es.indexOf(os) === 0)))) { bl = os === bs ? 999 : os.length; mb = ob; fb = p; }
 }
 if (!mb) return null;
 var by = _luEff(c.orchIdx instanceof Map && c.orchIdx.size ? c.orchIdx : c.effortIndex, mb);
-if (by?.size) {
-var ok = (k) => k && by.has(k) && _okOpt(by.get(k)), cur = getActiveProfile(c), dp2 = c.orchDef && parseModelLabel(c.orchDef.label);
-var ek = [bp?.effort, rememberEffort && _orchEffMap.get(mb), cur?.isOrchestrator && cur.currentEffort, dp2 && _slug(dp2.base) === _slug(mb) && dp2.effort, "medium"].concat(AG_EFFORT_ORDER).find(ok) || "";
+if (by && by.size) {
+var ok = function (k) { return k && by.has(k) && _okOpt(by.get(k)); }, cur = getActiveProfile(c), rd = _orchDef(c), dp2 = rd && parseModelLabel(rd.label), ek = "";
+if (bp && ok(bp.effort)) ek = bp.effort;
+else if (rememberEffort && ok(_orchEffMap.get(mb))) ek = _orchEffMap.get(mb);
+else if (cur && cur.isOrchestrator && ok(cur.currentEffort)) ek = cur.currentEffort;
+else if (dp2 && _slug(dp2.base) === _slug(mb) && ok(dp2.effort)) ek = dp2.effort;
+else if (ok("medium")) ek = "medium";
+for (i = 0; !ek && i < AG_EFFORT_ORDER.length; i += 1) if (ok(AG_EFFORT_ORDER[i])) ek = AG_EFFORT_ORDER[i];
 p = ek ? by.get(ek) : fb;
 return _okOpt(p) ? { opt: p, base: mb, fam: true } : null;
 }
@@ -1691,23 +1799,27 @@ return _okOpt(fb) ? { opt: fb, base: mb, fam: true } : null;
 var _SUB_BOX = '[role="menu"],[role="listbox"],[data-testid="context-menu-submenu-popup"],.agy-overlay,[data-side]';
 var _SUB_IT = '[role^="menuitem"],[role="option"],.agy-overlay-item';
 var _S_ML = '[role="menu"],[role="listbox"]', _S_OV = '.agy-overlay,[data-radix-popper-content-wrapper],[role="presentation"],[data-side]', _OP_R = "orchestrator-picker-row", _OP_E = "orchestrator-picker-effort", _S_OR = '[data-testid="' + _OP_R + '"]', _S_OE = '[data-testid="' + _OP_E + '"]';
-var _L3_RE = /^(?:off|minimal|low|medium|high|xhigh|extra(?: high)?|max)(?:\s+thinking)?$|^(?:关闭|关|极低|最低|最小|低|中|中等|高|超高|极高|特高|最高|最大)(?:思考|推理|强度)?$/i;
+var _L3_RE = /^(?:off|minimal|low|medium|high|xhigh|extra(?:\s+high)?|max)(?:\s+thinking)?$|^(?:关闭|关|极低|最低|最小|低|中|中等|高|超高|极高|特高|最高|最大)(?:思考|推理|强度)?$/i;
 function _subIts(m) {
 if (!m?.querySelectorAll) return [];
 var raw = m.querySelectorAll(_SUB_IT);
 if (!raw.length) raw = m.querySelectorAll("button,[tabindex]");
-var out = [], mr = m.getAttribute?.("role"), isM = mr === "menu" || mr === "listbox", ef;
-for (var el of raw) {
+var out = [], i, j, el, mr = m.getAttribute?.("role"), isM = mr === "menu" || mr === "listbox", ef;
+for (i = 0; i < raw.length; i += 1) {
+el = raw[i];
 if (!el || el === m || _isBox(el) || (el.closest && (el.closest(".ces-ag-section") || ((ef = el.closest(_S_OE)) && ef !== m) || (isM && el.closest(_S_ML) !== m))) || !String(el.textContent || "").trim()) continue;
-if (!out.some((o) => o.contains?.(el))) out.push(el);
+for (j = 0; j < out.length; j += 1) if (out[j].contains?.(el)) { el = null; break; }
+if (el) out.push(el);
 }
 return out;
 }
-function _badBox(m) { return !m || !activePanel || m === activePanel || !!m.contains?.(activePanel) || !!m.querySelector?.(_S_MP + "," + _S_MO + ',[data-testid="quota-progress-circle"],.ces-ag-section'); }
+function _badBox(m) {
+return !m || !activePanel || m === activePanel || !!m.contains?.(activePanel) || !!m.querySelector?.(_S_MP + "," + _S_MO + ',[data-testid="quota-progress-circle"],.ces-ag-section');
+}
 function _isSub(m, c) {
 if (_badBox(m) || !_hasOrch(c)) return false;
-var its = _subIts(m), n = 0;
-for (var it of its) if (_mPlan(it, c)) n++;
+var its = _subIts(m), n = 0, i;
+for (i = 0; i < its.length; i += 1) if (_mPlan(its[i], c)) n += 1;
 return n >= 1 && n * 2 >= its.length;
 }
 function _isL3(m, c) {
@@ -1715,87 +1827,100 @@ if (_badBox(m) || !_hasOrch(c)) return false;
 var mt = m.getAttribute?.("data-testid");
 if (mt === _OP_R || m.querySelector?.(_S_OR) || m.getAttribute?.(_A_L2) === "1") return false;
 if (mt === _OP_E || (m.matches && m.matches('[data-testid="orchestrator-picker-effort"]')) || m.querySelector?.(_S_OE)) return true;
-var its = _subIts(m);
-return its.length >= 2 && its.length <= 7 && its.every((it) => _L3_RE.test(String(it.textContent || "").replace(/[✓✔•·]/g, " ").replace(/\s+/g, " ").trim()));
+var its = _subIts(m), i;
+if (its.length < 2 || its.length > 7) return false;
+for (i = 0; i < its.length; i += 1) if (!_L3_RE.test(String(its[i].textContent || "").replace(/[✓✔•·]/g, " ").replace(/\s+/g, " ").trim())) return false;
+return true;
 }
 function _wrapOv(m, strict) {
 var p = m.parentElement && m.parentElement !== doc.body ? m.parentElement : null;
 var o = p?.closest?.(_S_OV) || (!strict && p && p.id !== "root" && !m.matches?.('.agy-overlay,[role="presentation"],[data-side]') ? p : null);
-if (!o || o === activePanel || o.contains?.(activePanel) || o.querySelector?.(_S_MP) || o.getAttribute?.(_A_L2) === "1" || o.querySelector?.("[" + _A_L2 + '="1"]')) return null;
-for (var b of _boundSubs) if (b && (b === o || o.contains?.(b))) return null;
-return o;
+if (!o || o === activePanel || o.contains?.(activePanel) || o.querySelector?.(_S_MP)) return null;
+if (o.getAttribute?.(_A_L2) === "1" || o.querySelector?.("[" + _A_L2 + '="1"]')) return null;
+var hasL2 = false;
+_boundSubs.forEach((b) => { if (b && (b === o || o.contains?.(b))) hasL2 = true; });
+return hasL2 ? null : o;
 }
-function _ubSub(m) { if (m) { try { m.__cesSubUb?.(); } catch {} _boundSubs.delete(m); } }
+function _ubSub(m) { if (m) { try { if (_isF(m.__cesSubUb)) m.__cesSubUb(); } catch (e) {} _boundSubs.delete(m); } }
 function _clrL3(ov, m) { try { m?.removeAttribute(_A_L3); if (ov && ov !== m) ov.removeAttribute(_A_L3); } catch {} _hiddenL3.delete(m); }
 function _sySubDom(m, c, p) {
 if (!m || !c || !p) return;
-for (var it of _subIts(m)) {
-var h = _mPlan(it, c);
+var its = _subIts(m), i, h, v, lc, lch, ok;
+for (i = 0; i < its.length; i += 1) {
+h = _mPlan(its[i], c);
 if (!h) continue;
-_sa(it, _A_OR, "1");
-_sa(it, _A_SEL, p.isOrchestrator && p.baseName && _slug(p.baseName) === _slug(h.base) ? "true" : "false");
-var lc = it.lastElementChild;
-if (lc && lc !== it.firstElementChild && /^span$/i.test(lc.tagName)) {
-var lch = lc.children || [], ok = lch.length === 1 && /^svg$/i.test(lch[0].tagName) && !lch[0].classList?.contains("lucide-check");
-ok ? _sa(lc, _A_HI, "1") : lc.removeAttribute(_A_HI);
+if (its[i].getAttribute(_A_OR) !== "1") its[i].setAttribute(_A_OR, "1");
+v = p.isOrchestrator && p.baseName && _slug(p.baseName) === _slug(h.base) ? "true" : "false";
+if (its[i].getAttribute(_A_SEL) !== v) its[i].setAttribute(_A_SEL, v);
+lc = its[i].lastElementChild;
+if (lc && lc !== its[i].firstElementChild && /^span$/i.test(lc.tagName)) {
+lch = lc.children || [];
+ok = lch.length === 1 && /^svg$/i.test(lch[0].tagName) && !lch[0].classList?.contains("lucide-check");
+ok ? (lc.getAttribute(_A_HI) !== "1" && lc.setAttribute(_A_HI, "1")) : lc.removeAttribute(_A_HI);
 }
 }
 }
 function _bdSub(m) {
 if (!m || m.__cesSubBd) return;
 m.__cesSubBd = true;
-var ov = _wrapOv(m), ovs = [ov, ov ? _wrapOv(ov, 1) : null];
+var ov = _wrapOv(m), ov2 = ov ? _wrapOv(ov, 1) : null, ovs = [ov, ov2];
 try {
-_sa(m, _A_SUB, "1"); _sa(m, _A_L2, "1"); m.removeAttribute?.(_A_HP);
-for (var w of ovs) if (w && w !== m) { _sa(w, _A_SUB, "1"); w.removeAttribute?.(_A_L3); w.removeAttribute?.(_A_HP); }
-} catch {}
+m.setAttribute(_A_SUB, "1"); m.setAttribute(_A_L2, "1"); m.removeAttribute(_A_HP);
+for (var w of ovs) if (w && w !== m) { w.setAttribute(_A_SUB, "1"); w.removeAttribute(_A_L3); w.removeAttribute(_A_HP); }
+} catch (e) {}
 function rAct(t) {
-if (_isTrigLocked(doc) || !t?.closest || t.closest('button[aria-label="Edit Model"],a[href]')) return null;
+if (_isTrigLocked(doc) || !t || typeof t.closest !== "function" || t.closest('button[aria-label="Edit Model"],a[href]')) return null;
 var it = t.closest(_SUB_IT);
 if (!it || !m.contains(it)) it = t.closest("button,[tabindex]");
 if (!it || it === m || _isBox(it) || !m.contains(it) || _isDis(t, it)) return null;
 var c = getLiveContext() || _rdAgFiber(m), h = _mPlan(it, c);
-if (!h?.opt) return null;
-var cur = getActiveProfile(c), need = !cur?.isOrchestrator, oo = need ? _fOrch(c) : (_actOptOvr || c.selectedModel || _fOrch(c));
+if (!h || !h.opt) return null;
+var cur = getActiveProfile(c), need = !cur || !cur.isOrchestrator, oo = need ? _fOrch(c) : (_actOptOvr || c.selectedModel || _fOrch(c));
 if (need && (!_canCm(c) || !oo)) return null;
-if (!need && cur?.baseName && _slug(cur.baseName) === _slug(h.base) && (h.fam || cur.modelOption?.value === h.opt.value)) return null;
+if (!need && cur && cur.baseName && _slug(cur.baseName) === _slug(h.base) && (h.fam || (cur.modelOption && cur.modelOption.value === h.opt.value))) return null;
 return { ctx: c, oo: oo, po: h.opt, need: need };
 }
-var onUp = (ev) => { if (rAct(ev.target)) _stp(ev); };
-var onMd = (ev) => { if (rAct(ev.target)) { ev.preventDefault(); _stp(ev); } };
-var onCk = (ev) => {
+function onUp(ev) { if (rAct(ev.target)) _stp(ev); }
+function onMd(ev) { if (rAct(ev.target)) { ev.preventDefault(); _stp(ev); } }
+var fOr = (t) => { var r = t?.closest?.(_S_OR + '[aria-haspopup="menu"],[' + _A_OR + '="1"][aria-haspopup="menu"]'); return r && m.contains(r) ? r : null; };
+function onHv(ev) { if (fOr(ev.target)) _stp(ev); }
+function onKd(ev) { if (ev.key === "ArrowRight" && fOr(ev.target)) { ev.preventDefault(); _stp(ev); } }
+function onCk(ev) {
 var a = rAct(ev.target);
 if (!a || (a.need && !_commitAgOpt(a.ctx, a.oo, false)) || !_commitAgOpt(a.ctx, a.po, true)) return;
 ev.preventDefault(); _stp(ev);
-activeBaseOverride = null; _actOptOvr = a.oo; _lastHostLbl = a.ctx.selectedModel?.label || ""; _orchPlanOvr = a.po;
+activeBaseOverride = null; _actOptOvr = a.oo; _lastHostLbl = (a.ctx.selectedModel && a.ctx.selectedModel.label) || ""; _orchPlanOvr = a.po;
 _withMut(() => {
 var p = resolveModelEffortProfile(a.ctx, a.oo, _curEffMap(), a.po);
 _syncAgDom(a.ctx, p); _sySubDom(m, a.ctx, p); _sySubs(activePanel, a.ctx, p);
-if (_isCx() && _vw === "models" && activePanel) _apV(activePanel, "effort", 0);
+if (_getCxC().isCx() && _getCxC().vw() === "models" && activePanel) _getCxC().apV(activePanel, "effort", 0);
 notifySeatListeners(); _syP();
 });
-};
-var evs = [["pointerdown", onUp], ["mousedown", onMd], ["pointerup", onUp], ["mouseup", onUp], ["click", onCk]];
-for (var e of evs) m.addEventListener(e[0], e[1], true);
-m.__cesSubUb = () => {
-for (var e of evs) m.removeEventListener(e[0], e[1], true);
+}
+var evs = [["pointerenter", onHv], ["pointerover", onHv], ["pointermove", onHv], ["mouseenter", onHv], ["mouseover", onHv], ["mousemove", onHv], ["keydown", onKd], ["pointerdown", onUp], ["mousedown", onMd], ["pointerup", onUp], ["mouseup", onUp], ["click", onCk]], i;
+for (i = 0; i < evs.length; i += 1) m.addEventListener(evs[i][0], evs[i][1], true);
+m.__cesSubUb = function () {
+for (var u = 0; u < evs.length; u += 1) m.removeEventListener(evs[u][0], evs[u][1], true);
 try {
 m.removeAttribute(_A_SUB); m.removeAttribute(_A_L2);
 for (var w of ovs) if (w && w !== m) w.removeAttribute(_A_SUB);
 for (var r of m.querySelectorAll?.("[" + _A_OR + "]") || []) { r.removeAttribute(_A_OR); r.removeAttribute(_A_SEL); }
 for (var hi of m.querySelectorAll?.("[" + _A_HI + "]") || []) hi.removeAttribute(_A_HI);
-} catch {}
+} catch (e) {}
 delete m.__cesSubUb; delete m.__cesSubBd;
 };
 _boundSubs.add(m);
 }
 function _syHide(p) {
 var nh = new Set(), ga = (e, k) => e?.getAttribute?.(k), hp = (e) => !!(e && (e === p || e.contains?.(p) || e.querySelector?.(_S_MP))), l2 = (e) => { if (!e) return false; if (ga(e, _A_L2) === "1" || e.querySelector?.("[" + _A_L2 + '="1"],' + _S_OR)) return true; for (var b of _boundSubs) if (b && (b === e || e.contains?.(b))) return true; return false; }, isPr = (e) => e && /^div$/i.test(e.tagName) && ga(e, "role") === "presentation", m, q, oe, c, isO;
-if (p) for (oe of doc?.querySelectorAll?.(_S_EOPT + "," + _S_OE) || []) {
+if (p) {
+if (activeSection?.hasAttribute?.("data-base-ui-inert")) activeSection.removeAttribute("data-base-ui-inert");
+for (oe of doc?.querySelectorAll?.(_S_EOPT + "," + _S_OE + "," + _S_EH) || []) {
 isO = ga(oe, "data-testid") === _OP_E;
 if (isO && !hp(oe) && ga(oe, _A_L2) !== "1") nh.add(oe);
 if ((m = oe.closest?.('[role="menu"]')) && !hp(m) && (!isO || !l2(m))) { nh.add(m); if (!isO && isPr(q = m.parentElement) && !hp(q)) nh.add(q); }
 if (isO) for (c = oe.parentElement; c && c !== doc.body; c = c.parentElement) if (isPr(c) && !hp(c) && !l2(c)) nh.add(c);
+}
 }
 for (c of _hiddenEffSubs) if (!c || c.isConnected === false || !nh.has(c)) { try { c?.removeAttribute(_A_HP); } catch {} _hiddenEffSubs.delete(c); }
 for (c of nh) { try { if (ga(c, _A_HP) !== "1") c.setAttribute(_A_HP, "1"); } catch {} _hiddenEffSubs.add(c); }
@@ -1805,20 +1930,27 @@ _boundSubs.forEach((m) => { if (!m || m.isConnected === false || !panel || !_isS
 _hiddenL3.forEach((ov, m) => { if (!m || m.isConnected === false || !panel || !_isL3(m, c)) _clrL3(ov, m); });
 if (!panel) { _syHide(null); return; }
 if (_hasOrch(c)) {
-var seen = new Set(), cands = [], qm = doc?.querySelectorAll?.(_SUB_BOX + "," + _S_OE) || [], mis = doc?.querySelectorAll?.(_SUB_IT) || [];
-for (var q of qm) if (q !== panel && (!panel.contains?.(q) || q.hasAttribute?.("data-nested") || q.matches?.(_S_OE)) && !seen.has(q)) { seen.add(q); cands.push(q); }
-for (var mi of mis) { var mt = mi.getAttribute?.("data-testid"), pr = mi.parentElement; if (pr && (!panel.contains?.(mi) || mt === _OP_R || mt === _OP_E) && !seen.has(pr) && !_badBox(pr)) { seen.add(pr); cands.push(pr); } }
+var seen = new Set(), cands = [], qm = doc?.querySelectorAll?.(_SUB_BOX + "," + _S_OE) || [], mis = doc?.querySelectorAll?.(_SUB_IT) || [], i, j;
+for (i = 0; i < qm.length; i += 1) if (qm[i] !== panel && (!panel.contains?.(qm[i]) || qm[i].hasAttribute?.("data-nested") || qm[i].matches?.(_S_OE)) && !seen.has(qm[i])) { seen.add(qm[i]); cands.push(qm[i]); }
+for (i = 0; i < mis.length; i += 1) { var mt = mis[i].getAttribute?.("data-testid"), pr = mis[i].parentElement; if (pr && (!panel.contains?.(mis[i]) || mt === _OP_R || mt === _OP_E) && !seen.has(pr) && !_badBox(pr)) { seen.add(pr); cands.push(pr); } }
 var l2 = cands.filter((x) => _isSub(x, c));
-for (var x of l2) if (!l2.some((y) => y !== x && x.contains?.(y))) { _bdSub(x); _sySubDom(x, c, p); }
+for (i = 0; i < l2.length; i += 1) {
+for (j = 0; j < l2.length; j += 1) if (i !== j && l2[i].contains?.(l2[j])) { l2[i] = null; break; }
+if (l2[i]) { _bdSub(l2[i]); _sySubDom(l2[i], c, p); }
+}
 if (_boundSubs.size > 0 || panel.getAttribute(_A_OT) === "true") {
-for (var m3 of cands) {
+for (i = 0; i < cands.length; i += 1) {
+var m3 = cands[i], inL2 = false;
 if (_boundSubs.has(m3) || !_isL3(m3, c)) continue;
-var isEff = m3.getAttribute?.("data-testid") === _OP_E || !!m3.querySelector?.(_S_OE), inL2 = false;
+var isEff = m3.getAttribute?.("data-testid") === _OP_E || !!m3.querySelector?.(_S_OE);
 _boundSubs.forEach((b) => { if (b === m3 || m3.contains?.(b) || (!isEff && b.contains?.(m3))) inL2 = true; });
 if (inL2) continue;
 var ov3 = _wrapOv(m3);
 if (ov3 && ov3 !== m3 && ov3.querySelector?.(_S_OR)) ov3 = null;
-try { _sa(m3, _A_L3, "1"); if (ov3 && ov3 !== m3) _sa(ov3, _A_L3, "1"); } catch {}
+try {
+if (m3.getAttribute(_A_L3) !== "1") m3.setAttribute(_A_L3, "1");
+if (ov3 && ov3 !== m3 && ov3.getAttribute(_A_L3) !== "1") ov3.setAttribute(_A_L3, "1");
+} catch (e) {}
 _hiddenL3.set(m3, ov3);
 }
 }
@@ -1828,209 +1960,168 @@ _syHide(panel);
 function _bindPnl(panel) {
 if (!panel || panel.__cesAgBound) return;
 panel.__cesAgBound = true;
-function rKeep(t) {
-if (_isTrigLocked(doc) || !t?.closest || t.closest('.ces-ag-section,.ces-cx-list-head,.ces-set,button[aria-label="Edit Model"]')) return null;
-var mi = t.closest('[role^="menuitem"]');
-if (_isDis(t, mi)) return null;
-var oe = t.closest(_S_MO) || mi?.querySelector?.(_S_MO);
-if (!oe && mi && panel.contains(mi) && !mi.querySelector(_S_EG + "," + _S_MI) && _isOrch(mi.textContent)) oe = mi;
+function rKeep(target) {
+if (_isTrigLocked(doc) || !target || typeof target.closest !== "function" || target.closest('.ces-ag-section,.ces-cx-list-head,.ces-set,button[aria-label="Edit Model"]')) return null;
+var menuItem = target.closest('[role^="menuitem"]');
+if (_isDis(target, menuItem)) return null;
+var oe = target.closest(_S_MO) || (menuItem?.querySelector?.(_S_MO));
+if (!oe && menuItem && panel.contains(menuItem) && !menuItem.querySelector(_S_EG + "," + _S_MI) && _isOrch(menuItem.textContent)) oe = menuItem;
 if (oe && panel.contains(oe)) {
 var oc = getLiveContext();
-if (!_canCm(oc) || getActiveProfile(oc)?.isOrchestrator) return null;
+if (!_canCm(oc)) return null;
+var oCur = getActiveProfile(oc);
+if (oCur && oCur.isOrchestrator) return null;
 var oo = _fOrch(oc);
 return oo ? { ctx: oc, base: null, targetOption: oo, isOrch: true } : null;
 }
-if (t.closest(_S_MI)) return null;
-var gs = mi && panel.contains(mi) && mi.querySelector(_S_EG);
+if (target.closest(_S_MI)) return null;
+var gs = menuItem && panel.contains(menuItem) && menuItem.querySelector(_S_EG);
 if (!gs) return null;
 var base = (gs.getAttribute("data-model-base") || gs.textContent || "").trim(), bp = parseModelLabel(base);
-if (bp?.base) base = bp.base;
+if (bp && bp.base) base = bp.base;
 if (!base || _isOrch(base)) return null;
 var ctx = getLiveContext();
 if (!_canCm(ctx)) return null;
-var prof = resolveModelEffortProfile(ctx, base, _curEffMap()), opt = prof && !prof.locked && prof.levels?.length >= 2 ? prof.modelOption : null;
-if (!_okOpt(opt) || (ctx.modelOptions?.length && !ctx.modelOptions.some((o) => _okOpt(o) && (o === opt || o.label === opt.label)))) return null;
+var prof = resolveModelEffortProfile(ctx, base, _curEffMap()), opt = prof && !prof.locked && prof.levels && prof.levels.length >= 2 ? prof.modelOption : null;
+if (!_okOpt(opt)) return null;
+if (Array.isArray(ctx.modelOptions) && ctx.modelOptions.length && !ctx.modelOptions.some(function (o) { return _okOpt(o) && (o === opt || o.label === opt.label); })) return null;
 var cur = getActiveProfile(ctx);
 if (cur && !cur.isOrchestrator && cur.baseName === prof.baseName) return null;
 return { ctx: ctx, base: prof.baseName || base, targetOption: opt, isOrch: false };
 }
-var onUpC = (ev) => { if (rKeep(ev.target)) _stp(ev); };
-var onCkC = (ev) => {
-var a = rKeep(ev.target);
-if (!a || !_commitAgOpt(a.ctx, a.targetOption)) return;
+function fEg(target) {
+if (!target || typeof target.closest !== "function") return null;
+var r = target.closest(_S_ER + ',[role="menuitem"][' + _A_EG + '="1"]');
+return r && panel.contains(r) && !r.matches?.(_S_MO) ? r : null;
+}
+function onMdC(ev) {
+var uTr = fUsg(ev.target);
+if (uTr && !uOk) {
+if (uTm) { clearTimeout(uTm); uTm = null; }
+uEl = uTr;
+try { uTr.addEventListener("pointerleave", rstUsg, { once: true }); uTr.addEventListener("mouseleave", rstUsg, { once: true }); } catch {}
+_emitUsg(uTr, ev.clientX, ev.clientY, ev.pointerId || 1, ev.pointerType || "mouse");
+}
+if (rKeep(ev.target)) { ev.preventDefault(); _stp(ev); }
+}
+function onUpC(ev) { if (rKeep(ev.target)) _stp(ev); }
+function onKdC(ev) {
+if (!ev) return;
+if (ev.key === "ArrowRight" && fEg(ev.target)) { ev.preventDefault(); _stp(ev); return; }
+var xc = _getCxC();
+if (!xc.isCx()) return;
+if (ev.key === "Escape" && xc.vw() === "models") { ev.preventDefault(); _stp(ev); xc.apV(panel, "effort", 1); }
+else if ((ev.key === "ArrowDown" || ev.key === "ArrowRight") && xc.vw() === "effort" && ev.target === xc.cx()?.m) { ev.preventDefault(); _stp(ev); xc.apV(panel, "models", 1); }
+}
+function onCkC(ev) {
+var act = rKeep(ev.target);
+if (!act || !_commitAgOpt(act.ctx, act.targetOption)) return;
 ev.preventDefault(); _stp(ev);
-activeBaseOverride = a.isOrch ? null : a.base; _actOptOvr = a.targetOption; _lastHostLbl = a.ctx.selectedModel?.label || ""; _orchPlanOvr = null;
+activeBaseOverride = act.isOrch ? null : act.base;
+_actOptOvr = act.targetOption;
+_lastHostLbl = (act.ctx.selectedModel && act.ctx.selectedModel.label) || "";
+_orchPlanOvr = null;
 _withMut(() => {
-var np = resolveModelEffortProfile(a.ctx, a.targetOption, _curEffMap());
-_syncAgDom(a.ctx, np); _sySubs(panel, a.ctx, np);
-if (_isCx() && _vw === "models") _apV(panel, "effort", 0);
+var nextProf = resolveModelEffortProfile(act.ctx, act.targetOption, _curEffMap());
+_syncAgDom(act.ctx, nextProf); _sySubs(panel, act.ctx, nextProf);
+if (_getCxC().isCx() && _getCxC().vw() === "models") _getCxC().apV(panel, "effort", 0);
 notifySeatListeners();
 });
-};
-var uTm = null, uEl = null, uOk = false, uSyn = false;
-function fUsg(t) {
-if (!t?.closest) return null;
-var it = t.closest('[role="menuitem"],.agy-overlay-item,button');
-if (!it) { var d = t.closest("div"), dt = d && d !== panel && panel.contains(d) ? (d.textContent || "").trim() : ""; if (dt && /^(?:View Usage|Usage$|查看用量)/.test(dt) && !/Claude|Gemini|GPT/.test(dt)) it = d; }
-return it && it !== panel && panel.contains(it) && /View Usage|查看用量|\bUsage\b/.test((it.textContent || "").trim()) ? it : null;
 }
-function rstUsg() { if (uTm) { clearTimeout(uTm); uTm = null; } uOk = false; uEl = null; }
+var uTm = null, uEl = null, uOk = false, uSyn = false;
+function fUsg(target) {
+if (!target || typeof target.closest !== "function") return null;
+var item = target.closest('[role="menuitem"],.agy-overlay-item,button'), uRe = /View Usage|查看用量|\bUsage\b/;
+if (!item) {
+var div = target.closest("div"), dt = div && div !== panel && panel.contains(div) ? (div.textContent || "").trim() : "";
+if (dt && /^(?:View Usage|Usage$|查看用量)/.test(dt) && !/Claude|Gemini|GPT/.test(dt)) item = div;
+}
+return item && item !== panel && panel.contains(item) && uRe.test((item.textContent || "").trim()) ? item : null;
+}
+var rstUsg = () => { if (uTm) { clearTimeout(uTm); uTm = null; } uOk = false; uEl = null; };
+function _emitUsg(trigger, cx, cy, pid, pt) {
+if (!trigger || !panel.contains(trigger)) return;
+uOk = true; uSyn = true;
+try {
+var PE = win?.PointerEvent || (typeof PointerEvent !== "undefined" ? PointerEvent : null);
+var ME = win?.MouseEvent || (typeof MouseEvent !== "undefined" ? MouseEvent : null);
+var EV = win?.Event || (typeof Event !== "undefined" ? Event : null);
+if (_isF(PE)) [["pointerenter", false], ["pointerover", true], ["pointermove", true]].forEach((it) => trigger.dispatchEvent(new PE(it[0], { bubbles: it[1], cancelable: true, pointerId: pid, pointerType: pt, clientX: cx, clientY: cy })));
+if (_isF(ME)) [["mouseenter", false], ["mouseover", true], ["mousemove", true]].forEach((it) => trigger.dispatchEvent(new ME(it[0], { bubbles: it[1], cancelable: true, clientX: cx, clientY: cy })));
+else if (!_isF(PE) && _isF(EV)) trigger.dispatchEvent(new EV("pointerenter", { bubbles: false, cancelable: true }));
+} catch {} finally { uSyn = false; }
+}
 function onPeC(ev) {
 if (uSyn) return;
-var tr = fUsg(ev.target);
-if (!tr) return rstUsg();
-if (uOk && uEl === tr) return;
-_stp(ev); rstUsg(); uEl = tr;
-try { tr.addEventListener("pointerleave", rstUsg, { once: true }); tr.addEventListener("mouseleave", rstUsg, { once: true }); } catch {}
+if (fEg(ev.target)) { rstUsg(); _stp(ev); return; }
+var trigger = fUsg(ev.target);
+if (!trigger) { rstUsg(); return; }
+if ((uOk || uTm) && uEl === trigger) { if (!uOk) _stp(ev); return; }
+_stp(ev); rstUsg(); uEl = trigger;
+try { trigger.addEventListener("pointerleave", rstUsg, { once: true }); trigger.addEventListener("mouseleave", rstUsg, { once: true }); } catch {}
 var cx = ev.clientX, cy = ev.clientY, pid = ev.pointerId || 1, pt = ev.pointerType || "mouse";
-uTm = setTimeout(() => {
-uTm = null;
-if (!tr || !panel.contains(tr)) return;
-uOk = uSyn = true;
-try {
-var PE = win?.PointerEvent || (typeof PointerEvent < "u" && PointerEvent), ME = win?.MouseEvent || (typeof MouseEvent < "u" && MouseEvent), EV = win?.Event || (typeof Event < "u" && Event);
-if (typeof PE === "function") [["pointerenter", 0], ["pointerover", 1], ["pointermove", 1]].forEach((x) => tr.dispatchEvent(new PE(x[0], { bubbles: !!x[1], cancelable: true, pointerId: pid, pointerType: pt, clientX: cx, clientY: cy })));
-else if (typeof ME === "function") tr.dispatchEvent(new ME("mouseenter", { bubbles: false, cancelable: true, clientX: cx, clientY: cy }));
-else if (typeof EV === "function") tr.dispatchEvent(new EV("pointerenter", { bubbles: false, cancelable: true }));
-} catch {} finally { uSyn = false; }
-}, 300);
+uTm = setTimeout(() => { uTm = null; _emitUsg(trigger, cx, cy, pid, pt); }, 300);
 }
-var onPoC = (ev) => { if (uSyn) return; var t = fUsg(ev.target); if (!t) { if (uOk || uTm) rstUsg(); } else if (!uOk) _stp(ev); };
-var onPouC = (ev) => { if (uSyn) return; var t = fUsg(ev.target); if (t && (!ev.relatedTarget || !t.contains(ev.relatedTarget))) rstUsg(); };
-var onPmC = (ev) => { if (!uSyn && fUsg(ev.target) && !uOk) _stp(ev); };
-var onPlC = (ev) => { if (!ev.relatedTarget || !panel.contains(ev.relatedTarget)) rstUsg(); };
-var onKdC = (ev) => {
-if (!ev || !_isCx()) return;
-if (ev.key === "Escape" && _vw === "models") { ev.preventDefault(); _stp(ev); _apV(panel, "effort", 1); }
-else if ((ev.key === "ArrowDown" || ev.key === "ArrowRight") && _vw === "effort" && ev.target === _cx?.m) { ev.preventDefault(); _stp(ev); _apV(panel, "models", 1); }
-};
-var evPairs = [["pointerenter", onPeC], ["pointerover", onPoC], ["pointerout", onPouC], ["pointerleave", onPlC], ["pointermove", onPmC], ["pointerup", onUpC], ["mouseup", onUpC], ["click", onCkC], ["keydown", onKdC]];
-for (var p of evPairs) panel.addEventListener(p[0], p[1], true);
+function onPoC(ev) {
+if (uSyn) return;
+if (fEg(ev.target)) { if (uOk || uTm) rstUsg(); _stp(ev); return; }
+var trigger = fUsg(ev.target);
+if (!trigger) { if (uOk || uTm) rstUsg(); return; }
+if (!uOk) {
+if (!uTm || uEl !== trigger) onPeC(ev);
+else _stp(ev);
+}
+}
+function onPouC(ev) {
+if (uSyn) return;
+var trigger = fUsg(ev.target);
+if (trigger && (!ev.relatedTarget || !trigger.contains(ev.relatedTarget))) rstUsg();
+}
+function onPmC(ev) {
+if (uSyn) return;
+if (fEg(ev.target)) { _stp(ev); return; }
+if (fUsg(ev.target) && !uOk) _stp(ev);
+}
+function onPlC(ev) { if (!ev.relatedTarget || !panel.contains(ev.relatedTarget)) rstUsg(); }
+var evPairs = [
+["pointerenter", onPeC], ["mouseenter", onPeC], ["pointerover", onPoC], ["mouseover", onPoC],
+["pointerout", onPouC], ["pointerleave", onPlC], ["pointermove", onPmC], ["mousemove", onPmC],
+["keydown", onKdC], ["pointerdown", onMdC], ["mousedown", onMdC], ["pointerup", onUpC], ["mouseup", onUpC], ["click", onCkC]
+];
+for (var ei = 0; ei < evPairs.length; ei++) panel.addEventListener(evPairs[ei][0], evPairs[ei][1], true);
 panel.__cesAgResetUsageHover = rstUsg;
-panel.__cesAgUnbindPanel = () => { for (var p of evPairs) panel.removeEventListener(p[0], p[1], true); delete panel.__cesAgResetUsageHover; delete panel.__cesAgUnbindPanel; delete panel.__cesAgBound; };
-}
-var _isCx = () => _lay !== "classic";
-var _al = (e, s) => { if (e && e.getAttribute("aria-label") !== s) { e.setAttribute("aria-label", s); e.title = s; } };
-function _defE(c, p) {
-var ls = p && !p.locked && p.levels;
-if (!ls || ls.length < 2) return null;
-var dp = p.orchestratorTunable && c?.orchDef?.label && parseModelLabel(c.orchDef.label), f = (fn) => ls.find(fn);
-return (dp && _slug(dp.base) === _slug(p.baseName) && f((x) => x.effort === dp.effort)) || f((x) => x.modelOption?.isDefault || x.modelOption?.default) || f((x) => x.effort === "medium") || f((x) => x.effort === "high") || ls[(ls.length - 1) >> 1];
-}
-function _clrVt(sk) {
-if (sk && _vt) try { _vt.skipTransition?.(); } catch {}
-_vt = null;
-var fn = _vtCl; _vtCl = null; if (fn) try { fn(); } catch {}
-}
-function _apV(p, nv, kb) {
-if (!p) return;
-var l = _isCx() ? "codex" : "classic", v = l === "codex" ? (nv === "models" ? "models" : "effort") : "classic", ov = p.closest?.(".agy-overlay");
-var pv = p.getAttribute?.("data-ces-view"), sw = l === "codex" && ((pv === "effort" && v === "models") || (pv === "models" && v === "effort")), d = v === "models" ? "f" : "b";
-var go = (fb) => {
-_vw = v; _sa(p, "data-ces-layout", l); _sa(p, "data-ces-view", v);
-if (sw && fb) _sa(p, "data-cd", d); else p.removeAttribute?.("data-cd");
-if (ov) l === "codex" ? _sa(ov, "data-ces-ov", v) : ov.removeAttribute("data-ces-ov");
-_sa(_cx?.m, "aria-expanded", String(v === "models"));
-if (v === "models") try { win?.__agPrism?.syncModelPanel?.(); } catch {}
-if (kb) try { (v === "models" ? p.querySelector('[data-ces-model-selected="true"],[role="menuitem"],[data-testid="model-selector-item"]') : _cx?.m)?.focus?.(); } catch {}
-else if (v === "effort" && doc?.activeElement === _cx?.m) try { _cx.m.blur?.(); } catch {}
+panel.__cesAgUnbindPanel = function () {
+for (var ui = 0; ui < evPairs.length; ui++) panel.removeEventListener(evPairs[ui][0], evPairs[ui][1], true);
+delete panel.__cesAgResetUsageHover;
+delete panel.__cesAgUnbindPanel;
+delete panel.__cesAgBound;
 };
-_clrVt(1);
-if (sw && ov && typeof doc?.startViewTransition === "function" && !isPrismMotionOff(doc, win) && getPrismRootAttr(doc, win, "data-ag-cs-motion") !== "low") {
-var e = doc.documentElement, pR = e?.style?.viewTransitionName || "", s = ov.style, r0 = ov.getBoundingClientRect?.(), p0 = ov.parentElement, pm = p0?.style?.transform?.match?.(/translate(?:3d)?\(\s*([-\d.]+)px\s*,\s*([-\d.]+)px/), sd = ov.getAttribute?.("data-side") === "bottom" ? "b" : "t";
-_vw = v;
-_vtCl = () => { if (s) s.viewTransitionName = ""; if (e?.style) e.style.viewTransitionName = pR; e?.removeAttribute?.("data-cv"); };
-if (e?.style) e.style.viewTransitionName = "none";
-if (s) s.viewTransitionName = "cm";
-_sa(e, "data-cv", sd);
-try {
-var vt = doc.startViewTransition({ update: () => {
-_withMut(() => go(0));
-if (r0 && pm) {
-var r1 = ov.getBoundingClientRect?.(), al = ov.getAttribute?.("data-align"), dx = al === "end" ? r1.right - r0.right : al === "center" ? (r1.left + r1.right - r0.left - r0.right) / 2 : 0, dy = sd === "b" ? 0 : r1.bottom - r0.bottom;
-if (dx * dx + dy * dy > .25) p0.style.transform = "translate(" + (+pm[1] - dx).toFixed(1) + "px," + (+pm[2] - dy).toFixed(1) + "px)";
 }
-}, types: ["c" + d] });
-_vt = vt;
-var dn = () => { if (_vt === vt) _clrVt(0); };
-vt?.ready?.catch?.(() => {});
-vt?.finished?.then?.(dn, dn);
-return;
-} catch { _clrVt(0); }
+function _unmntSec(){
+_setReady(false);_boundSubs.forEach(_ubSub);_boundSubs.clear();_hiddenL3.forEach(_clrL3);_hiddenL3.clear();_syHide(null);
+for(var gi of activePanel?.querySelectorAll?.("["+_A_EG+"]")||[])gi.removeAttribute(_A_EG);
+if(activePanel){try{activePanel.__cesAgResetUsageHover?.();activePanel.__cesAgUnbindPanel?.();activePanel.classList?.remove?.("ces-ag-panel-enhanced");}catch{}}
+_cxC?.unmount(activePanel,activeShell);
+if(activeShell){try{activeShell.removeAttribute(PANEL_SHELL_ATTR);}catch{}activeShell=null;}
+if(doc?.activeElement&&activeSection?.contains(doc.activeElement)){try{doc.activeElement.blur();}catch{}}
+if(activeValueEl){delete activeValueEl.__cesLastLabel;delete activeValueEl.__cesLastKey;}
+_clrSibs(activePanel);if(activeMount){activeMount.unmount();activeMount=null;}
+activeSection?.parentNode?.removeChild(activeSection);
+activeSection=activeRow=activeValueEl=activeHostEl=activePanel=activeBaseOverride=_actOptOvr=_orchPlanOvr=null;
 }
-go(1);
-}
-function _clrRstT() {
-if (!_rstT) return;
-var ct = win?.clearTimeout || (typeof clearTimeout === "function" ? clearTimeout : null);
-if (ct) ct(_rstT);
-_rstT = null;
-}
-function _rstE() {
-if (_isTrigLocked(doc, _resolveCurTrigger())) return;
-var c = getLiveContext(), p = getActiveProfile(c), d = _defE(c, p);
-if (!p || !d) return;
-if (p.baseName && (p.isOrchestrator ? _orchEffMap : _effMap).delete(p.baseName)) _saveEffMem(win, _effMap, _orchEffMap);
-if (p.currentEffort !== d.effort) agSeatAdapter.selectEffort(d);
-else _withMut(() => { _syncAgDom(c, p); });
-_withMut(notifySeatListeners);
-var st = win?.setTimeout || (typeof setTimeout === "function" ? setTimeout : null);
-if (_cx?.r && st && !isPrismMotionOff(doc, win)) { _clrRstT(); _cx.r.classList?.remove?.("is-spin"); _cx.r.classList?.add?.("is-spin"); _rstT = st(() => { _rstT = null; _cx?.r?.classList?.remove?.("is-spin"); }, 380); }
-}
-function _syCx(p, c, pf, ob) {
-if (!p || !pf || !_cx) return;
-var l = _isCx() ? "codex" : "classic", tx = (CX_I18N[_normSliderLang(getPrismRootAttr(doc, win, "data-ag-cs-lang"), win)] || CX_I18N.en).split("|");
-var mt = pf.isOrchestrator ? "Orchestrator" + (pf.orchestratorTunable && pf.baseName ? " · " + pf.baseName : "") : (pf.baseName || pf.modelOption?.label || "");
-if (p.getAttribute("data-ces-layout") !== l || !p.getAttribute("data-ces-view")) _apV(p, _vw, 0);
-if (_cx.n.textContent !== mt) _cx.n.textContent = mt;
-_sa(_cx.m, "aria-label", tx[0] + (mt ? ": " + mt : ""));
-var dl = _defE(c, pf), dis = Boolean(pf.locked || _isTrigLocked(doc, _resolveCurTrigger()) || !dl);
-_cx.r.disabled = dis; _sa(_cx.r, "data-at-default", dis || pf.currentEffort === dl.effort ? "1" : "0"); _al(_cx.r, tx[1]);
-if (_cx.t.textContent !== tx[0]) _cx.t.textContent = tx[0];
-_al(_cx.b, tx[2]);
-var oh = ob && _isCx() && ob.querySelector(".ag-cs-orch-head");
-if (oh && !oh.querySelector(".ces-cx-m")) { var omb = _bt("ces-cx-m", oh, (e) => _apV(p, "models", !e.detail)); _mk("span", "ces-cx-model-name", 0, omb, "Orchestrator"); _sa(_mk("span", "", 0, omb, "›"), "aria-hidden", "true"); }
-}
-function _unmntSec() {
-_setReady(false); _clrRstT(); _clrVt(1); _syHide(null);
-_boundSubs.forEach(_ubSub); _boundSubs.clear(); _hiddenL3.forEach(_clrL3); _hiddenL3.clear();
-for (var gi of activePanel?.querySelectorAll?.("[" + _A_EG + "]") || []) gi.removeAttribute(_A_EG);
-if (activePanel) {
-try { activePanel.__cesAgResetUsageHover?.(); activePanel.__cesAgUnbindPanel?.(); } catch {}
-activePanel.removeAttribute?.("data-ces-layout"); activePanel.removeAttribute?.("data-ces-view"); activePanel.removeAttribute?.("data-cd");
-activePanel.closest?.(".agy-overlay")?.removeAttribute?.("data-ces-ov");
-for (var os of activePanel.querySelectorAll?.(".ag-cs-orch-head .ces-cx-m") || []) os.remove?.();
-}
-if (doc?.activeElement && activeSection?.contains(doc.activeElement)) try { doc.activeElement.blur(); } catch {}
-if (activeValueEl) { delete activeValueEl.__cesLastLabel; delete activeValueEl.__cesLastKey; }
-_clrSibs(activePanel); activeMount?.unmount(); activeMount = null;
-_cx?.h?.remove?.(); activeSection?.remove?.();
-activeSection = activeRow = activeValueEl = activeHostEl = _cx = activePanel = activeBaseOverride = _actOptOvr = _orchPlanOvr = null;
-_vw = "effort";
-}
-function _mntSec(panel, ctx) {
-panel.classList.add("ces-ag-panel-enhanced"); _vw = "effort"; _bindPnl(panel);
-var section = _mk("div", "ces-ag-section", "ag-section"), sep = doc.createElement("div"), sp = (ev) => ev?.stopPropagation?.();
-_sa(sep, "role", "separator"); _sa(sep, "aria-orientation", "horizontal"); sep.className = "h-px bg-border my-1 -mx-1"; section.appendChild(sep);
-var row = _mk("div", "ces-ag-effort-row text-foreground", 0, section), head = _mk("div", "ces-ag-effort-head", 0, row), title = _mk("span", "ces-ag-effort-title", 0, head, resolveEffortTitle(doc, win)), valueEl = _mk("span", "ces-ag-effort-value", "value", head);
-_sa(row, "data-ces-effort-row", "true");
-var ip = getActiveProfile(ctx);
-if (ip?.currentLabel) { valueEl.textContent = valueEl.__cesLastLabel = ip.currentLabel; valueEl.__cesLastKey = _normEffTxt(ip.currentLabel) || _normEffTxt(ip.currentEffort) || String(ip.currentLabel || ip.currentEffort || "").trim().toLowerCase(); }
-var mBtn = _bt("ces-cx-m ces-cx-model-btn", head, (e) => _apV(panel, "models", !e.detail)), mNm = _mk("span", "ces-cx-model-name", 0, mBtn), chv = _mk("span", "", 0, mBtn, "›"), rBtn = _bt("ces-cx-reset", head, _rstE);
-if (typeof doc.createElementNS === "function") { var rNS = "http://www.w3.org/2000/svg", rSv = doc.createElementNS(rNS, "svg"), rPt = doc.createElementNS(rNS, "path"), rAt = { width: "15", height: "15", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2" }; for (var rk in rAt) rSv.setAttribute(rk, rAt[rk]); rPt.setAttribute("d", "M21 12a9 9 0 1 1-3-6.7M21 3v6h-6"); rSv.appendChild(rPt); rBtn.appendChild(rSv); } else rBtn.textContent = "↺";
-_sa(mBtn, "aria-haspopup", "menu"); _sa(chv, "aria-hidden", "true");
-Promise.resolve().then(() => { if (_vw === "effort" && doc?.activeElement === mBtn) try { mBtn.blur?.(); } catch {} });
-var hostEl = _mk("div", "ces-inline", "host", row);
-var lH = _mk("div", "ces-cx-list-head"), bBtn = _bt("ces-cx-back", lH, (e) => _apV(panel, "effort", !e.detail)), lT = _mk("span", "", 0, lH);
-bBtn.textContent = "‹";
-for (var n of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) { section.addEventListener(n, sp); lH.addEventListener(n, sp); }
-var mw = panel.firstElementChild;
-if (mw?.nextSibling) { panel.insertBefore(lH, mw.nextSibling); panel.insertBefore(section, lH.nextSibling); } else { panel.appendChild(lH); panel.appendChild(section); }
-activePanel = panel; activeSection = section; activeRow = row; activeValueEl = valueEl; activeHostEl = hostEl; _cx = { m: mBtn, n: mNm, r: rBtn, h: lH, t: lT, b: bBtn };
-_apV(panel, "effort", 0);
-_mnting = 1;
-try { activeMount = mountCodexEffortSlider({ container: hostEl, panel: panel, row: row, valueElement: valueEl, seat: agSeatAdapter, document: doc, window: win, onVisualChange: (v) => { if (v?.dragging || _mnting) return; _withMut(() => { var c = getLiveContext(); c ? _syncAgDom(c, getActiveProfile(c)) : syncTriggerColor(doc, v.label, v.index, v.count, v.isMax, false); }); } }); }
-finally { _mnting = 0; }
+function _mntSec(panel,ctx){
+panel.classList.add("ces-ag-panel-enhanced");syncPanelShell(panel);_bindPnl(panel);
+var section=_mk("div","ces-ag-section","ag-section"),_stopProp=(ev)=>{ev?.stopPropagation?.();},sep=doc.createElement("div");
+_sa(sep,"role","separator");_sa(sep,"aria-orientation","horizontal");sep.className="h-px bg-border my-1 -mx-1";section.appendChild(sep);
+var row=_mk("div","ces-ag-effort-row text-foreground",0,section),head=_mk("div","ces-ag-effort-head",0,row),title=_mk("span","ces-ag-effort-title",0,head,resolveEffortTitle(doc,win)),valueEl=_mk("span","ces-ag-effort-value","value",head);
+_sa(row,"data-ces-effort-row","true");var initProf=getActiveProfile(ctx);
+if(initProf?.currentLabel){valueEl.textContent=valueEl.__cesLastLabel=initProf.currentLabel;valueEl.__cesLastKey=_normEffTxt(initProf.currentLabel)||_normEffTxt(initProf.currentEffort)||String(initProf.currentLabel||initProf.currentEffort||"").trim().toLowerCase();}
+var hostEl=_mk("div","ces-inline","host",row),xc=_getCxC(),lH=xc.mountHead(panel,head,_stopProp);
+["pointerdown","mousedown","pointerup","mouseup","click"].forEach((n)=>section.addEventListener(n,_stopProp));
+var mw=panel.firstElementChild;
+if(mw?.nextSibling){if(lH)panel.insertBefore(lH,mw.nextSibling);panel.insertBefore(section,lH?lH.nextSibling:mw.nextSibling);}else{if(lH)panel.appendChild(lH);panel.appendChild(section);}
+activePanel=panel;activeSection=section;activeRow=row;activeValueEl=valueEl;activeHostEl=hostEl;xc.apV(panel,"effort",0);
+_mnting=1;try{activeMount=mountCodexEffortSlider({container:hostEl,panel,row,valueElement:valueEl,seat:agSeatAdapter,document:doc,window:win,onVisualChange:(vState)=>{if(vState?.dragging||_mnting)return;_withMut(()=>{var liveCtx=getLiveContext();if(liveCtx)_syncAgDom(liveCtx,getActiveProfile(liveCtx));else syncTriggerColor(doc,vState.label,vState.index,vState.count,vState.isMax,false);});}});}finally{_mnting=0;}
 }
 function scan() {
 if (_intMut) return;
@@ -2082,6 +2173,7 @@ if (!_hasValidCtx(ctx)) { activeSection || activePanel ? _unmntSec() : _setReady
 var isNew = activePanel !== panel || !activeSection || !panel.contains(activeSection);
 if (isNew) { _unmntSec(); _mntSec(panel, ctx); }
 else {
+syncPanelShell(panel);
 _setTxt(activeSection.querySelector(".ces-ag-effort-title"), resolveEffortTitle(doc, win));
 activeMount?.refresh?.();
 }
@@ -2091,157 +2183,91 @@ _syncAgDom(ctx, liveProf); _sySubs(panel, ctx, liveProf); if (!isNew) notifySeat
 } finally { _scanCtx = null; }
 });
 }
-var onMemCk = null;
-if (memOnly) {
-var qOrch = (c, ob) => {
-var or = ob ? _orchEffMap.get(ob) : "", oi = c ? (c.orchIdx instanceof Map && c.orchIdx.size ? c.orchIdx : c.effortIndex) : null, oby = oi && or ? _luEff(oi, ob) : null, ot = oby?.get(or);
-var dp = c?.orchDef && parseModelLabel(c.orchDef.label), defEff = dp && _slug(dp.base) === _slug(ob) && oby?.has(dp.effort) ? dp.effort : "";
-if (ot && _okOpt(ot) && or !== defEff) { lk = { o: true, b: ob, t: ot, u: Date.now() + 300 }; qM(() => { if (!_isTrigLocked(doc)) _commitAgOpt(c, ot, true, false); }); }
+var onMC=null;
+if(memOnly){
+var qO=(c,ob)=>{
+var or=ob?_orchEffMap.get(ob):"",oi=c?(c.orchIdx instanceof Map&&c.orchIdx.size?c.orchIdx:c.effortIndex):null,oy=oi&&or?_luEff(oi,ob):null,ot=oy?.get(or);
+var rd=_orchDef(c),dp=rd&&parseModelLabel(rd.label),dE=dp&&_slug(dp.base)===_slug(ob)&&oy?.has(dp.effort)?dp.effort:"";
+if(ot&&_okOpt(ot)&&or!==dE){lk={o:true,b:ob,t:ot,u:Date.now()+300};qM(()=>{if(!_isTrigLocked(doc))_commitAgOpt(c,ot,true,false);});}
 };
-onMemCk = (ev) => {
-var t = ev?.target;
-if (!t?.closest || _isTrigLocked(doc) || _isDis(t)) return;
-if (t.closest(_S_EOPT + "," + _S_OE)) { lk = null; return; }
-if (t.closest('button[aria-label="Edit Model"],a[href]')) return;
-var oRow = t.closest(_S_OR + "[data-model-base]");
-if (oRow) { qOrch(getLiveContext(), (oRow.getAttribute("data-model-base") || "").trim()); return; }
-var pnl = findAntigravityPanel(doc);
-if (pnl && !pnl.contains(t)) {
-var sm = t.closest(_SUB_BOX);
-if (sm && sm !== pnl) {
-var sc = getLiveContext() || _rdAgFiber(sm);
-if (sc && _hasOrch(sc)) {
-var it3 = t.closest(_SUB_IT) || t.closest("button,[tabindex]");
-if (it3 && _L3_RE.test(String(it3.textContent || "").replace(/[✓✔•·]/g, " ").replace(/\s+/g, " ").trim())) { lk = null; return; }
-if (it3 && !_isBox(it3) && !_isDis(t, it3)) {
-var hm = _mPlan(it3, sc);
-if (hm) { if (hm.fam && hm.base) qOrch(sc, hm.base); else lk = null; return; }
+onMC=(ev)=>{
+var t=ev?.target;if(!t?.closest||_isTrigLocked(doc)||_isDis(t))return;
+if(t.closest(_S_EOPT+","+_S_OE)){lk=null;return;}
+if(t.closest('button[aria-label="Edit Model"],a[href]'))return;
+var oR=t.closest(_S_OR+"[data-model-base]");if(oR){qO(getLiveContext(),(oR.getAttribute("data-model-base")||"").trim());return;}
+var pnl=findAntigravityPanel(doc);
+if(pnl&&!pnl.contains(t)){
+var sm=t.closest(_SUB_BOX),sc=sm&&sm!==pnl?(getLiveContext()||_rdAgFiber(sm)):null;
+if(sc&&_hasOrch(sc)){
+var it3=t.closest(_SUB_IT)||t.closest("button,[tabindex]");
+if(it3&&_L3_RE.test(String(it3.textContent||"").replace(/[✓✔•·]/g," ").replace(/\s+/g," ").trim())){lk=null;return;}
+if(it3&&!_isBox(it3)&&!_isDis(t,it3)){var hm=_mPlan(it3,sc);if(hm){if(hm.fam&&hm.base)qO(sc,hm.base);else lk=null;return;}}
 }
 }
-}
-}
-var mi = pnl?.contains(t) && t.closest('[role^="menuitem"]');
-if (!mi || !pnl.contains(mi) || t.closest(_S_MI + "," + _S_MO)) return;
-var g = mi.querySelector(_S_EG);
-if (!g) return;
-var b = (g.getAttribute("data-model-base") || g.textContent || "").trim(); b = parseModelLabel(b)?.base || b;
-var r = b ? _effMap.get(b) : "", c = r ? getLiveContext() : null;
-if (!c) return;
-var curP = c.selectedModel && !_isOrch(c.selectedModel) ? parseModelLabel(c.selectedModel.label) : null;
-if (curP?.base === b) return;
-var by = _luEff(c.effortIndex, b), tgt = by?.get(r);
-if (tgt && _okOpt(tgt)) { lk = { o: false, b, t: tgt, u: Date.now() + 300 }; qM(() => { if (_isTrigLocked(doc)) { lk = null; return; } var live = getLiveContext() || c; if (live?.selectedModel?.label === tgt.label) { lk = null; return; } _commitAgOpt(live, tgt, false, false); }); }
+var mi=pnl?.contains(t)&&t.closest('[role^="menuitem"]');if(!mi||!pnl.contains(mi)||t.closest(_S_MI+","+_S_MO))return;
+var g=mi.querySelector(_S_EG);if(!g)return;
+var b=(g.getAttribute("data-model-base")||g.textContent||"").trim();b=parseModelLabel(b)?.base||b;
+var r=b?_effMap.get(b):"",c=r?getLiveContext():null;if(!c)return;
+var cP=c.selectedModel&&!_isOrch(c.selectedModel)?parseModelLabel(c.selectedModel.label):null;if(cP?.base===b)return;
+var tgt=_luEff(c.effortIndex,b)?.get(r);
+if(tgt&&_okOpt(tgt)){lk={o:false,b,t:tgt,u:Date.now()+300};qM(()=>{if(_isTrigLocked(doc)){lk=null;return;}var lv=getLiveContext()||c;if(lv?.selectedModel?.label===tgt.label){lk=null;return;}_commitAgOpt(lv,tgt,false,false);});}
 };
-doc.addEventListener?.("click", onMemCk, true);
+doc.addEventListener?.("click",onMC,true);
 }
 scan();
-var MO = opts.MutationObserver || win?.MutationObserver || (typeof MutationObserver === "function" ? MutationObserver : null);
-if (typeof MO === "function") {
-var ctrlSel = _AG_TRIG_SEL + "," + _S_MP + ',[role="menu"]';
-var noiseSel = '[data-testid="autoscroll-viewport"],.toast-viewport,[data-testid="sidebar-split"]>div:first-child,aside,[data-hover-card-popup]';
-observer = new MO((recs) => {
-if (_intMut) return;
-if (Array.isArray(recs) && recs.length) {
-if (!memOnly && activeSection && activePanel?.contains(activeSection) && recs.every((sr) => { var st = sr?.target, sel = st && (st.nodeType === 1 ? st : st.parentElement); return sel && (activeSection.contains(sel) || (_cx?.h && _cx.h.contains(sel))); })) return;
-if (!activePanel) {
-var rel = recs.some((r) => {
-var t = r?.target, el = t && (t.nodeType === 1 ? t : t.parentElement);
-if (!el?.closest) return true;
-return (r.type === "characterData" || r.type === "attributes") ? Boolean(el.closest(ctrlSel)) : Boolean(el.closest(ctrlSel) || !el.closest(noiseSel));
+var MO=opts.MutationObserver||win?.MutationObserver||(typeof MutationObserver==="function"?MutationObserver:null);
+if(_isF(MO)){
+var cS=_AG_TRIG_SEL+","+_S_MP+',[role="menu"]',nS='[data-testid="autoscroll-viewport"],.toast-viewport,[data-testid="sidebar-split"]>div:first-child,aside,[data-hover-card-popup]';
+var oCfg={childList:true,subtree:true,characterData:false,attributes:true,attributeFilter:["aria-expanded","data-state","hidden","data-selected","disabled","aria-disabled","data-disabled"]};
+var oP=null,sR=trackedTrigger?.closest?.('[data-testid="composer"],.surface-composer-card,[data-ag-cs-conv-seat="1"],form')||doc.querySelector?.('.surface-composer-card');
+var bP=()=>{if(sR&&activePanel&&activePanel!==oP&&!sR.contains?.(activePanel)){oP=activePanel;try{observer.observe(activePanel,oCfg);}catch{}}};
+observer=new MO((recs)=>{
+if(_intMut)return;
+if(Array.isArray(recs)&&recs.length){
+if(!memOnly&&activeSection&&activePanel?.contains(activeSection)&&recs.every((sr)=>{var st=sr?.target,sel=st&&(st.nodeType===1?st:st.parentElement),ch=_cxC?.cx()?.h;return sel&&(activeSection.contains(sel)||(ch&&ch.contains(sel)));}))return;
+if(!recs.some((r)=>{var t=r?.target,el=t&&(t.nodeType===1?t:t.parentElement);return!el?.closest||((r.type==="characterData"||r.type==="attributes")?Boolean(el.closest(cS)):Boolean(el.closest(cS)||!el.closest(nS)));}))return;
+}
+scan();bP();
 });
-if (!rel) return;
+if(sR&&sR.isConnected!==false){observer.observe(sR,oCfg);observer.observe(doc.body,{childList:true,subtree:false});bP();}
+else observer.observe(doc.body,oCfg);
 }
-}
-scan();
-});
-observer.observe(doc.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-expanded", "data-state", "hidden", "data-selected", "disabled", "aria-disabled", "data-disabled"] });
-}
-return {
-stop: () => {
-observer?.disconnect(); observer = null;
-doc.removeEventListener?.("pointerdown", _trackTarget, _trackOpts);
-doc.removeEventListener?.("focusin", _trackTarget, _trackOpts);
-trackedTrigger = trackedPane = null;
-if (_lastTrigStateByDoc) _lastTrigStateByDoc.delete(doc);
-if (memOnly) { if (onMemCk) doc.removeEventListener?.("click", onMemCk, true); lk = null; _clrSibs(doc); }
-else { _unmntSec(); _clrAgDom(doc); }
+return{
+stop:()=>{
+observer?.disconnect();observer=null;doc.removeEventListener?.("pointerdown",_trackTarget,_trackOpts);doc.removeEventListener?.("focusin",_trackTarget,_trackOpts);
+trackedTrigger=trackedPane=null;if(_lastTrigStateByDoc)_lastTrigStateByDoc.delete(doc);
+if(memOnly){if(onMC)doc.removeEventListener?.("click",onMC,true);lk=null;_clrSibs(doc);}else{_unmntSec();_clrAgDom(doc);}
 },
-rescan: scan,
-setRememberEffort: (on) => {
-var next = on !== false;
-if (next === rememberEffort) return;
-rememberEffort = next;
-if (next) {
-var ld = _loadEffMem(win);
-ld.models.forEach((v, k) => { if (!_effMap.has(k)) _effMap.set(k, v); });
-ld.orch.forEach((v, k) => { if (!_orchEffMap.has(k)) _orchEffMap.set(k, v); });
-} else {
-_effMap.clear();
-_orchEffMap.clear();
-}
+rescan:scan,
+setRememberEffort:(on)=>{
+var nx=on!==false;if(nx===rememberEffort)return;rememberEffort=nx;
+if(nx){var ld=_loadEffMem(win);ld.models.forEach((v,k)=>{if(!_effMap.has(k))_effMap.set(k,v);});ld.orch.forEach((v,k)=>{if(!_orchEffMap.has(k))_orchEffMap.set(k,v);});}
+else{_effMap.clear();_orchEffMap.clear();}
 scan();
 },
-setPanelLayout: (nl) => {
-var nx = nl === "classic" ? "classic" : "codex";
-if (nx === _lay) return;
-_lay = nx;
-if (activePanel) _withMut(() => { _apV(activePanel, "effort", 0); var c = getLiveContext(); if (c) _syncAgDom(c, getActiveProfile(c)); });
-},
-getMemory: () => ({ models: Object.fromEntries(_effMap), orch: Object.fromEntries(_orchEffMap) }),
+setPanelLayout:(nl)=>{_getCxC().setLay(nl,activePanel);},
+getMemory:()=>({models:Object.fromEntries(_effMap),orch:Object.fromEntries(_orchEffMap)}),
 _bindPnl
 };
 }
-function installEffortMemoryGuard(options) {
-return installAntigravityObserver(Object.assign({}, options, { memoryOnly: true, rememberEffort: true }));
-}
-function installCodexEffortSlider(options) {
-var o = options || {}, d = o.document || (typeof document !== "undefined" ? document : null), w = o.window || d?.defaultView || (typeof window !== "undefined" ? window : globalRoot);
-if (!d?.body) return null;
-try { w?.__agCodexEffortSliderInstance?.stop?.(); } catch {}
+function installEffortMemoryGuard(o){return installAntigravityObserver(Object.assign({},o,{memoryOnly:true,rememberEffort:true}));}
+function installCodexEffortSlider(o={}){
+var d=o.document||_doc(),w=o.window||d?.defaultView||_win();if(!d?.body)return null;
+try{w?.__agCodexEffortSliderInstance?.stop?.();}catch{}
 installStyles(d);
-var _onStoInv = (ev) => { if (!ev || ev.key === SETTINGS_KEY || ev.key === LEGACY_SETTINGS_KEY) _invCfg(); };
-w?.addEventListener?.("storage", _onStoInv); w?.addEventListener?.(SETTINGS_EVENT, _onStoInv);
-var noop = { stop: () => {}, rescan: () => {} };
-var sUi = o.disableContextMenuSettings ? noop : installSettingsUi({ document: d, window: w });
-var agObs = installAntigravityObserver({ document: d, window: w, MutationObserver: o.MutationObserver, rememberEffort: o.rememberEffort, panelLayout: o.panelLayout });
-var _actGenMnt = null;
-var menuObs = o.skipGenericMenuObserver ? noop : installMenuObserver({
-document: d, window: w, MutationObserver: o.MutationObserver,
-onChange: (cur) => {
-_actGenMnt?.unmount(); _actGenMnt = null;
-var seat = cur?.container && (o.seat || findSeatEffort(w));
-if (seat) _actGenMnt = mountCodexEffortSlider({ container: cur.container, row: cur.row, seat, document: d, window: w });
-}
-});
-var inst = {
-stop: () => {
-_actGenMnt?.unmount(); _actGenMnt = null;
-menuObs.stop(); agObs.stop(); sUi.stop();
-w?.removeEventListener?.("storage", _onStoInv); w?.removeEventListener?.(SETTINGS_EVENT, _onStoInv);
-_invCfg();
-if (w?.__agCodexEffortSliderInstance === inst) delete w.__agCodexEffortSliderInstance;
-},
-rescan: () => { agObs.rescan(); menuObs.rescan(); },
-setRememberEffort: (on) => { agObs.setRememberEffort?.(on); },
-setPanelLayout: (lay) => { agObs.setPanelLayout?.(lay); }
+var _onS=(ev)=>{if(!ev||ev.key===SETTINGS_KEY||ev.key===LEGACY_SETTINGS_KEY)_invCfg();},noop={stop:()=>{},rescan:()=>{}};
+w?.addEventListener?.("storage",_onS);w?.addEventListener?.(SETTINGS_EVENT,_onS);
+var sUi=o.disableContextMenuSettings?noop:installSettingsUi({document:d,window:w}),agObs=installAntigravityObserver({document:d,window:w,MutationObserver:o.MutationObserver,rememberEffort:o.rememberEffort,panelLayout:o.panelLayout}),_act=null;
+var menuObs=o.skipGenericMenuObserver?noop:installMenuObserver({document:d,window:w,MutationObserver:o.MutationObserver,onChange:(cur)=>{_act?.unmount();_act=null;var seat=cur?.container&&(o.seat||findSeatEffort(w));if(seat)_act=mountCodexEffortSlider({container:cur.container,row:cur.row,seat,document:d,window:w});}});
+var inst={
+stop:()=>{_act?.unmount();_act=null;menuObs.stop();agObs.stop();sUi.stop();w?.removeEventListener?.("storage",_onS);w?.removeEventListener?.(SETTINGS_EVENT,_onS);_invCfg();if(w?.__agCodexEffortSliderInstance===inst)delete w.__agCodexEffortSliderInstance;},
+rescan:()=>{agObs.rescan();menuObs.rescan();},setRememberEffort:(on)=>{agObs.setRememberEffort?.(on);},setPanelLayout:(lay)=>{agObs.setPanelLayout?.(lay);}
 };
-if (w) w.__agCodexEffortSliderInstance = inst;
-return inst;
+if(w)w.__agCodexEffortSliderInstance=inst;return inst;
 }
-// 浏览器自动挂载
-if (
-typeof window !== "undefined" &&
-typeof document !== "undefined" &&
-!window.__agCodexEffortSliderDisableAutoBoot && !(globalRoot && globalRoot.__agCodexEffortSliderDisableAutoBoot)
-) {
-var boot = function () {
-if (document.body) installCodexEffortSlider({ document: document, window: window });
-};
-if (document.readyState === "loading") {
-document.addEventListener("DOMContentLoaded", boot, { once: true });
-} else {
-boot();
+if(typeof window!=="undefined"&&typeof document!=="undefined"&&!window.__agCodexEffortSliderDisableAutoBoot&&!(globalRoot&&globalRoot.__agCodexEffortSliderDisableAutoBoot)){
+var boot=()=>{if(document.body)installCodexEffortSlider({document:document,window:window});};
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
 }
-}
-return {mountCodexEffortSlider,installMenuObserver,installAntigravityObserver,installEffortMemoryGuard,installCodexEffortSlider,findAntigravityTrigger,findAntigravityPanel,resolveModelEffortProfile,normalizeEffortIndex,motionMode,openSettingsPanel,fillColorFor,fillBackgroundFor,valueColorFor,geminiVisualFor,isGeminiModel,paintDither,paintGeminiAurora,surfaceIsDark,markNoTranslate};
+return{mountCodexEffortSlider,installMenuObserver,installAntigravityObserver,installEffortMemoryGuard,installCodexEffortSlider,findAntigravityTrigger,findAntigravityPanel,resolveModelEffortProfile,normalizeEffortIndex,motionMode,openSettingsPanel,fillColorFor,fillBackgroundFor,valueColorFor,geminiVisualFor,isGeminiModel,paintDither,paintGeminiAurora,surfaceIsDark,markNoTranslate};
 });

@@ -16,7 +16,7 @@
 1. **已进仓**：代码已合入唯一集成仓，跑通 `npm run test:gates`（28/28）与全量单元测试（`0 fail`）；
 2. **已热同步实机**：通过 [`src/platform/install-manifest.cjs`](./src/platform/install-manifest.cjs) 或全量扫描实现实机目录 **0-DIFF 同步**（严禁手写易漏白名单、严禁留死文件、100% 校验受保护用户配置与壁纸 SHA-256 未变），清空 `.bundle-cache` 并仅重启 `.daemon.pid`；
 3. **原生二进制已重编**：凡改动 `installer/` 下 C# / Swift 源码（Watcher / Installer），必须重新编译并替换实机可执行文件后才算生效，否则一律标注「**实机仍失效（旧二进制）**」；
-4. **实机真验通过**：在真实 Antigravity 窗口通过 CDP DOM/CSSOM 读取与肉眼/2x 截图核验效果（`profile-live-perf.mjs` 为 `HEALTHY` 且 `probe-host-compat.mjs --live` `brokenCritical=0`）。
+4. **实机真验通过**：在真实 Antigravity 窗口通过 CDP DOM/CSSOM 读取与肉眼/2x 截图核验效果（`profile-live-perf.mjs` 为 `HEALTHY` 且 `probe-host-compat.mjs --live` `brokenCritical=0`）；**浮层/弹窗类改动额外强制两项铁律**：① 必查至最外层带背景/边框的可视外壳并实测几何包含不变量（全子元素 `childRect.left >= outerRect.left && childRect.right <= outerRect.right`，0px 穿框，严禁仅给内层硬锁像素宽）；② 必同时出具目标区域局部特写图核对四边外框完整闭合，杜绝全屏缩略审图漏检。
 
 > **阶段备份与边界**：每轮大合入后必查 `RMvdesi/obsidian-prism-dev` 备份落差并主动呈报（只从集成仓推 `HEAD:refs/heads/main`，不碰本地 `obsidian-prism-dev` 未提交草稿）；一切公开云端写操作（push / tag / Release / 评论 / 关单）必须获维护者明示批准。
 
@@ -37,7 +37,7 @@
 
 ### ① 新增功能、按需通道与配置契约
 - **PR/PM 双闸门与 `Ch18+` 先领号**：改动 `> 3` 个文件的新功能或新增 `Ch18+` 按需通道动工前必须先提交 Issue / RFC 对齐 [`docs/ROADMAP.md`](./docs/ROADMAP.md)（遵循 Non-Goals 边界并预约通道槽位）；所有 PR 均须过「**第一闸门（产品必要性 / 长期维护税 / 按需隔离度 / 视觉克制）** + **第二闸门（代码、安全与 300Hz 体验红线）**」双闸门审查。
-- **唯一通道注册与 Wave P3 性能约束**：仅在 [`src/channels/registry.cjs`](./src/channels/registry.cjs) 注册新通道（当前已登记 **17 条按需通道 `Ch2–Ch17`**，配齐 `configKeys`、`files`、`budgetBytes`、`shouldEnable()`、`build()` 及 [`src/channels/channel-teardowns.cjs`](./src/channels/channel-teardowns.cjs) 清理函数）；开关 `off` 时必须 **0 编译、0 注入、0 常驻内存**；严禁把非首屏重模块硬塞进 Channel 1（[`ui-runtime.js`](./ui-runtime.js)，W6 棘轮 `<= 389,200 B`，当前实测 `378,896 B`）。同时严守 Wave P3 防性能回退红线（编译期展开顶层 `:is()` 保持零运行时通用规则、禁止全页 `characterData` 广播、禁止鼠标/指针热路径触发同步布局回流）。
+- **唯一通道注册、合理预算与反混淆红线**：仅在 [`src/channels/registry.cjs`](./src/channels/registry.cjs) 注册新通道（当前已登记 **24 条按需通道（`Ch2–Ch17` 含 `Ch4.5`/`Ch10.5`、`Ch18 sidePanelVtabs`、`Ch19 customAssets`、`Ch20 prismDock`、`Ch22 visualAccents`、`Ch23 promptEnhancer`、`Ch24 contextGuard`；`Ch21` 合并至 `Ch20` 预留）**，配齐 `configKeys`、`files`、`budgetBytes`、`shouldEnable()`、`build()` 及 [`src/channels/channel-teardowns.cjs`](./src/channels/channel-teardowns.cjs) 清理函数）；开关 `off` 时必须 **0 编译、0 注入、0 常驻内存**；严禁把非首屏重模块硬塞进 Channel 1（[`ui-runtime.js`](./ui-runtime.js)，预算上限 `< 450,000 B`，见 [`ADR-008`](./docs/adr/ADR-008-budget-headroom-and-anti-obfuscation.md)），**且严禁靠将可读变量名缩成单字母或拆碎关键选择器字面量来凑预算**。同时严守 Wave P3 防性能回退红线（编译期展开顶层 `:is()` 保持零运行时通用规则、禁止全页 `characterData` 广播、禁止鼠标/指针热路径触发同步布局回流）。
 - **配置单源同步**：在 [`src/config/schema.cjs`](./src/config/schema.cjs) 声明键、默认值与校验器，同步更新 [`config.example.json`](./config.example.json)，并检查原生端 [`installer/common/CdpClient.cs`](./installer/common/CdpClient.cs) 与 [`installer/macos/Common/CdpClient.swift`](./installer/macos/Common/CdpClient.swift) 配置同步状态，防止漂移扩大。
 - **9 语种一等公民**：完整覆盖 `zh-CN` / `zh-TW` / `en` / `ja` / `ko` / `es` / `fr` / `de` / `tr`（非 CJK 语种 **0 汉字**，严禁新增 `yue` 独立词典或语言选项，严禁出现禁用项目外游戏术语）。
 
@@ -68,7 +68,7 @@
 编写与审查代理交卷前必须逐项核对（任一失败即退回）：
 
 - [ ] **1. 分层与边界**：0 外部依赖、`src/` 单向无环、`.cjs`/`.mjs` 不混用、新建模块 `<= 800` 行 / `<= 40 KB`；
-- [ ] **2. 通道与预算**：`Ch1` 全 9 语（+`auto`）`< 390,000 B`（W6 棘轮 `<= 389,200 B`，当前实测 `378,896 B`）、`configRefresh < 4,096 B`、当前 **17 条按需通道（`Ch2–Ch17`）** 各通道不破预算、开关 `off` 为 `0 B`；
+- [ ] **2. 通道与预算**：`Ch1` 全 9 语（+`auto`）`< 450,000 B`、`pulse-vial-bridge.js < 36,864 B`、`configRefresh < 6,144 B`、当前 **24 条按需通道（`Ch2–Ch24` 含 `Ch4.5`/`Ch10.5`，`Ch21` 合并至 `Ch20` 预留）** 各通道不破预算、开关 `off` 为 `0 B`，且**绝不靠把可读变量名缩成单字母来凑预算**（[`ADR-008`](./docs/adr/ADR-008-budget-headroom-and-anti-obfuscation.md)）；
 - [ ] **3. 体验与 Wave P3 红线**：无默认档低帧 `steps()`、无默认砍核心毛玻璃/滚轮闪屏、无切窗冻死宿主运行圈、无破 `sticky` 的 `content-visibility: auto`；严守 Wave P3 防回退约束（编译期展开顶层 `:is()` 零通用规则、禁止全页 `characterData` 广播、禁止鼠标热路径同步回流）；
 - [ ] **4. 契约与 9 语种**：`schema.cjs` 与 `config.example.json` 100% 对齐、9 语种齐全且非 CJK 0 汉字、0 `yue` 独立词典；
 - [ ] **5. 安全与原子落盘**：0 `innerHTML`、0 `:has(`、0 新增 AV 红线、保护全部用户配置与壁纸资产；

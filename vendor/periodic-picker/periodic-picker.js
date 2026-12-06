@@ -947,7 +947,7 @@
 
       function placeMiniBadgeInButton(btn, badge) {
         if (!btn || !badge) return;
-        var glyph = isFn(btn.querySelector) ? btn.querySelector('.ag-cs-model-glyph') : null;
+        var glyph = isFn(btn.querySelector) ? btn.querySelector('[data-testid="model-selector-icon"]') : null;
         if (glyph && glyph.parentNode === btn && isFn(btn.insertBefore)) {
           if (badge.parentNode !== btn || glyph.nextSibling !== badge) {
             if (glyph.nextSibling) btn.insertBefore(badge, glyph.nextSibling);
@@ -1103,8 +1103,11 @@
           if (p.ringTimer) clearTimer(p.ringTimer);
           if (p.prewarmTimer) clearTimer(p.prewarmTimer);
           if (p.openTimer) clearTimer(p.openTimer);
-          if (p.ring && p.ring.raf && cancelRaf) cancelRaf(p.ring.raf);
-          if (p.ring && p.ring.el) safeRemove(p.ring.el);
+          if (p.ring && typeof p.ring.remove === 'function') p.ring.remove();
+          else {
+            if (p.ring && p.ring.raf && cancelRaf) cancelRaf(p.ring.raf);
+            if (p.ring && p.ring.el) safeRemove(p.ring.el);
+          }
           holdState = null;
         }
         ringOn = false;
@@ -1155,20 +1158,9 @@
             var popOpen = triggerBtn.getAttribute('data-popup-open');
             if (popOpen !== null && popOpen !== 'false') return true;
           }
-          if (docRef && typeof docRef.querySelector === 'function') {
-            var directPanel = docRef.querySelector('[data-testid="model-selector-panel"]');
-            if (directPanel) {
-              var dpClosed =
-                typeof directPanel.getAttribute === 'function' &&
-                (directPanel.getAttribute('data-state') === 'closed' ||
-                  directPanel.getAttribute('aria-hidden') === 'true' ||
-                  (directPanel.hasAttribute && directPanel.hasAttribute('hidden')));
-              if (!dpClosed) return true;
-            }
-          }
           if (docRef && typeof docRef.querySelectorAll === 'function') {
             var menus = docRef.querySelectorAll(
-              '[role="menu"], [data-radix-popper-content-wrapper], [data-radix-menu-content]'
+              '[data-testid="model-selector-panel"], [role="menu"], [data-radix-popper-content-wrapper], [data-radix-menu-content]'
             );
             for (var i = 0; i < menus.length; i += 1) {
               var m = menus[i];
@@ -1179,10 +1171,10 @@
                 if (m.getAttribute('aria-hidden') === 'true') continue;
                 if (m.hasAttribute && m.hasAttribute('hidden')) continue;
               }
-              var hasText = Boolean(m.textContent && String(m.textContent).trim());
-              if (!hasText && typeof m.getBoundingClientRect === 'function') {
+              if (typeof m.getBoundingClientRect === 'function') {
                 var mr = m.getBoundingClientRect();
-                if (mr && mr.width === 0 && mr.height === 0) continue;
+                var hasText = Boolean(m.textContent && String(m.textContent).trim());
+                if (mr && mr.width === 0 && mr.height === 0 && !hasText) continue;
               }
               return true;
             }
@@ -5588,24 +5580,7 @@
         if (isDestroyed || currentMode === 'off' || !ev || isReplayingNativeTrigger) return;
         if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
 
-        if (overlayEl) {
-          if (!isDrawerClosing && ev.target && typeof ev.target.closest === 'function') {
-            var hitBadge = ev.target.closest('.ag-pp-mini-keycap');
-            if (hitBadge && !hostBridge.isInsideExcludedZone(hitBadge)) {
-              cancelHold(false);
-              pendingLongPressReleaseBtn = null;
-              var badgeBtn =
-                (typeof hitBadge.closest === 'function' && hitBadge.closest('button')) || hitBadge;
-              armSuppressNextClick(badgeBtn);
-              if (typeof ev.preventDefault === 'function') ev.preventDefault();
-              if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
-              if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-              collapseDrawerAndClose();
-              return;
-            }
-          }
-          if (isTargetWithinNode(overlayEl, ev.target)) return;
-        }
+        if (overlayEl && isTargetWithinNode(overlayEl, ev.target)) return;
 
         var triggerBtn = hostBridge.matchModelTriggerButton(ev.target, root, doc);
         if (!triggerBtn) return;

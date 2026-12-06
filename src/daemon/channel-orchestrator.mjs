@@ -80,6 +80,7 @@ export class ChannelOrchestrator {
       thoughtService: deps.thoughtService || null,
       wallpaperService: deps.wallpaperService || null,
       suggesterService: deps.suggesterService || null,
+      promptEnhancerService: deps.promptEnhancerService || null,
       onOmniServerStarted: (srv) => {
         const cdp = this.getCdp();
         if (typeof cdp?.buildOmniClientExpression === 'function') {
@@ -585,9 +586,11 @@ export class ChannelOrchestrator {
     return { applied: true, hash: res.hash, configSeq: this._configSeq };
   }
 
-  updateConfigBatch(entriesObj) {
-    if (!entriesObj || typeof entriesObj !== 'object' || Array.isArray(entriesObj)) return false;
+  updateConfigBatchWithResult(entriesObj) {
     const cdp = this.getCdp();
+    if (!entriesObj || typeof entriesObj !== 'object' || Array.isArray(entriesObj)) {
+      return { ok: false, config: cdp?.readConfig?.() || null, error: 'invalid_config' };
+    }
     const validPatch = {};
     let count = 0;
     for (const [k, v] of Object.entries(entriesObj)) {
@@ -596,22 +599,30 @@ export class ChannelOrchestrator {
         count += 1;
       }
     }
-    if (count === 0) return false;
-    const cfgPath = path.join(this._rootDir, 'config.json');
     const current = cdp.readConfig();
+    if (count === 0) return { ok: false, config: current, error: 'empty_config_patch' };
+    const cfgPath = path.join(this._rootDir, 'config.json');
     const expandedPatch = typeof cdp.reconcileConfigAliases === 'function' ? cdp.reconcileConfigAliases(validPatch) : validPatch;
     const next = { ...current, ...expandedPatch };
-    this._configFingerprintTracker.recordSelfWrite(next);
-    writeFileAtomicSync(cfgPath, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
-    cdp?.invalidateConfigCache?.();
-    if (Object.prototype.hasOwnProperty.call(expandedPatch, 'autoArchiveOnExit')) {
-      this._deps.onAutoArchiveSettingChanged?.();
+    try {
+      this._configFingerprintTracker.recordSelfWrite(next);
+      writeFileAtomicSync(cfgPath, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
+      cdp?.invalidateConfigCache?.();
+      if (Object.prototype.hasOwnProperty.call(expandedPatch, 'autoArchiveOnExit')) {
+        this._deps.onAutoArchiveSettingChanged?.();
+      }
+      this._configSeq += 1;
+      for (const entry of this.sessionRegistry.sessions.values()) {
+        resetAllChannelCircuits(entry);
+      }
+      return { ok: true, config: next };
+    } catch {
+      return { ok: false, config: current, error: 'config_write_failed' };
     }
-    this._configSeq += 1;
-    for (const entry of this.sessionRegistry.sessions.values()) {
-      resetAllChannelCircuits(entry);
-    }
-    return true;
+  }
+
+  updateConfigBatch(entriesObj) {
+    return this.updateConfigBatchWithResult(entriesObj).ok;
   }
 
   updateConfigSetting(key, value) {
@@ -719,4 +730,21 @@ export class ChannelOrchestrator {
   ensureThoughtService() { return this.services.ensureThoughtService(); }
   ensureWallpaperService() { return this.services.ensureWallpaperService(); }
   ensureSuggesterService() { return this.services.ensureSuggesterService(); }
+  ensurePromptEnhancerService() { return this.services.ensurePromptEnhancerService(); }
+
+  async refreshCustomAssetsChannel(opts = {}) {
+    const cdp = this.getCdp();
+    const cfg = typeof cdp?.readConfig === 'function' ? cdp.readConfig() : null;
+    this.buildChannelExpr('customAssets', cfg, opts?.forceEval ? { noCache: true } : this.getChannelCacheOpts(true));
+    let updated = 0;
+    const sessions = this.sessionRegistry?.sessions?.values?.();
+    if (sessions) {
+      for (const entry of sessions) {
+        if (!entry || entry.session?.closed || !entry.sidebarHostVerified) continue;
+        await this.syncChannelOnEntry('customAssets', entry, cfg, { runCleanup: true });
+        updated += 1;
+      }
+    }
+    return { ok: true, refreshed: true, updated };
+  }
 }

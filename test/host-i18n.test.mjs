@@ -399,15 +399,17 @@ function createTestEnv(initialTime = 1000) {
   };
 }
 
-test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4804 exact + 466 patterns, zero private terms, compact JSON, and safe regexes', () => {
+test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4830 exact + 469 patterns, zero private terms, compact JSON, and safe regexes', () => {
   const dictPath = path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json');
   const raw = fs.readFileSync(dictPath, 'utf8');
   assert.equal(raw.includes('\n  '), false, 'zh-CN.json must be compact JSON without pretty-print indentation');
 
   const dict = JSON.parse(raw);
   const exactKeys = Object.keys(dict.exact || {});
-  assert.equal(exactKeys.length, 4804);
-  assert.equal((dict.patterns || []).length, 466);
+  assert.equal(exactKeys.length, 4830);
+  assert.equal((dict.patterns || []).length, 469);
+  assert.equal(dict.exact.Uninstall, '卸载');
+  assert.equal(dict.exact['You said'], '你说');
   assert.equal(dict.exact['Unlock the power of agent swarms.'], '解锁智能体 Swarm 协作的强大能力。');
   assert.ok(
     dict.exact["Live view of the native swarm board, roster and @mention graph for the current conversation's swarm."]?.includes('Swarm'),
@@ -430,6 +432,30 @@ test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4804 exact + 466 patte
   assert.equal(eng.translate('3 of 8'), '第 3 轮（共 8 轮）');
   assert.equal(eng.translate('Created worker alpha'), null, 'Negative lookahead must keep Swarm "Created worker ..." untranslated');
   assert.equal(eng.translate('Created 2026-11-24'), '创建于 2026-11-24');
+  // Antigravity v2.38.0 seasonal snow, turn navigator, subagents & model effort header coverage
+  assert.equal(eng.translate('Hide snow'), '隐藏飘雪');
+  assert.equal(eng.translate('Hide Seasonal Touches'), '隐藏季节彩蛋');
+  assert.equal(eng.translate('Scroll turns up'), '向上滚动轮次');
+  assert.equal(eng.translate('Scroll turns down'), '向下滚动轮次');
+  assert.equal(eng.translate('Turn 511 of 517'), '第 511 轮（共 517 轮）');
+  assert.equal(eng.translate('2 subagents running'), '2 个运行中的子智能体');
+  assert.equal(eng.translate('Pinned Actions'), '置顶操作');
+  assert.equal(eng.translate('Open in External Browser'), '在外部浏览器中打开');
+  assert.equal(eng.translate('Thinking effort'), '推理强度');
+  assert.equal(eng.translate('Model'), '模型');
+  assert.equal(eng.translate('View Usage'), '查看用量明细');
+  assert.equal(eng.translate('Load older messages, showing 170 of 19484'), '加载更早的消息（当前显示 170 / 19484）');
+
+  const trDict238 = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'tr.json'), 'utf8'));
+  const trEng238 = runtime.createHostI18nEngine(trDict238);
+  assert.equal(trEng238.translate('Hide snow'), 'Karı gizle');
+  assert.equal(trEng238.translate('Hide Seasonal Touches'), 'Mevsimsel dokunuşları gizle');
+  assert.equal(trEng238.translate('Scroll turns up'), 'Turları yukarı kaydır');
+  assert.equal(trEng238.translate('Scroll turns down'), 'Turları aşağı kaydır');
+  assert.equal(trEng238.translate('Turn 511 of 517'), 'Tur 511 / 517');
+  assert.equal(trEng238.translate('2 subagents running'), '2 alt ajan çalışıyor');
+  assert.equal(trEng238.translate('Pinned Actions'), 'Sabitlenen Eylemler');
+  assert.equal(trEng238.translate('Open in External Browser'), 'Harici Tarayıcıda Aç');
 
   const privRe = /ema-persona|emoji_emma|C:\\Users\\Administrator|\/Users\/|\/home\/|\.hermes|obsidian-prism/i;
   for (const k of exactKeys) {
@@ -871,7 +897,15 @@ test('Channel 4 isolation: main bundle < 690 KiB without dict, shouldEnableHostI
 
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'off', language: 'zh-CN' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'off', language: 'en' }), true);
-  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'en' }), true);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'en' }), false);
+  for (const nonSupportedLang of ['en', 'ja', 'ko', 'zh-TW', 'es', 'fr', 'de']) {
+    assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: nonSupportedLang }), false, `${nonSupportedLang} must not enable zh-CN host i18n even when hostLocalization=on`);
+    assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: nonSupportedLang }), false);
+    assert.equal(cdp.getHostI18nDictionaryPath({ hostLocalization: 'on', language: nonSupportedLang }), '');
+    assert.equal(cdp.buildHostI18nExpression({ hostLocalization: 'on', language: nonSupportedLang }), '');
+  }
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'zh-CN' }), true);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'tr' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'zh-CN' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'tr' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'tr-TR'), true);
@@ -882,6 +916,10 @@ test('Channel 4 isolation: main bundle < 690 KiB without dict, shouldEnableHostI
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'zh-TW' }), false);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'zh-CN'), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'en-US'), false);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'auto' }, 'en-US'), true);
+  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ hostLocalization: 'on', language: 'auto' }, 'en-US')), 'zh-CN.json');
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'auto' }, 'tr-TR'), true);
+  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ hostLocalization: 'on', language: 'auto' }, 'tr-TR')), 'tr.json');
 
   const offExpr = cdp.buildHostI18nExpression({ hostLocalization: 'off', language: 'zh-CN' });
   assert.ok(Buffer.byteLength(offExpr, 'utf8') > 100000, 'off mode must mount Channel 4 for reverse English restore');
@@ -4126,11 +4164,33 @@ test('domBus omits global characterData:true and capture pointerenter O(1) skips
   });
 
   try {
-    // 1) domBus subscription must NOT subscribe global characterData:true
+    // 1) domBus subscription omits global characterData:true (Wave P3) and keeps scoped 5-attr filter, while O(1) parent-chain short-circuit skips prose/editable/code
     const domSub = subscriptions.find((s) => s.id === 'host-i18n-dom');
     assert.ok(domSub, 'host-i18n must subscribe via __agDomBus when available');
-    assert.notEqual(domSub.opts?.observeOptions?.characterData, true, 'host-i18n-dom must not enable global characterData:true on domBus');
-    assert.notEqual(domSub.opts?.characterData, true, 'host-i18n-dom opts.characterData must not be true');
+    assert.notEqual(domSub.opts?.observeOptions?.characterData, true, 'host-i18n-dom must omit global characterData:true (Wave P3 redline)');
+    assert.equal(domSub.opts?.observeOptions?.attributes, true, 'host-i18n-dom must enable attributes:true with scoped attributeFilter');
+    assert.deepEqual(domSub.opts?.observeOptions?.attributeFilter, ['title', 'placeholder', 'aria-label', 'data-tooltip', 'aria-description']);
+
+    // Verify characterData inside planner-response-text / agent-response / contenteditable / monaco-editor / code / pre does NOT enqueue or translate
+    const streamProse = env.makeEl('div', { attrs: { 'data-testid': 'planner-response-text' } });
+    const streamTxt = env.makeText('Settings');
+    streamProse.append(streamTxt);
+    const monaco = env.makeEl('div', { className: 'monaco-editor' });
+    const monacoTxt = env.makeText('Copy');
+    monaco.append(monacoTxt);
+    const editable = env.makeEl('div', { attrs: { contenteditable: 'true' } });
+    const editableTxt = env.makeText('Settings');
+    editable.append(editableTxt);
+    env.doc.body.append(streamProse, monaco, editable);
+    domSub.cb([
+      { type: 'characterData', target: streamTxt },
+      { type: 'characterData', target: monacoTxt },
+      { type: 'characterData', target: editableTxt },
+    ]);
+    env.advanceTime(200);
+    assert.equal(streamTxt.nodeValue, 'Settings');
+    assert.equal(monacoTxt.nodeValue, 'Copy');
+    assert.equal(editableTxt.nodeValue, 'Settings');
 
     // Clear initial timers after mount
     env.advanceTime(1500);
@@ -4630,6 +4690,385 @@ test('host-i18n exempts [data-testid="commentable-content"] right-side file view
     env.flushObservers();
     env.advanceTime(80);
     assert.equal(dynLine.textContent, 'Settings');
+  } finally {
+    inst.destroy();
+  }
+});
+
+test('side-question header promote & stop tooltips and aria-labels translate in zh-CN & tr and restore losslessly', () => {
+  const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const trDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'tr.json'), 'utf8'));
+  const expectedPairs = [
+    ['Continue as a New Conversation', '作为新会话继续', 'Yeni sohbet olarak devam et'],
+    ['Continue as a new conversation', '作为新会话继续', 'Yeni sohbet olarak devam et'],
+    ['Stop Side Question', '停止旁路提问', 'Yan soruyu durdur'],
+    ['Stop side question', '停止旁路提问', 'Yan soruyu durdur'],
+  ];
+  const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+  for (const [enText, zhText, trText] of expectedPairs) {
+    assert.equal(zhDict.exact[enText], zhText);
+    assert.equal(trDict.exact[enText], trText);
+    assert.equal(cjkRe.test(trText), false);
+  }
+
+  const env = createTestEnv(1000);
+  const promoteWrap = env.makeEl('span', { attrs: { 'data-tooltip-id': 'side-question-tab-promote-tooltip' } });
+  const promoteBtn = env.makeEl('button', {
+    attrs: { 'data-testid': 'side-question-tab-promote', 'aria-label': 'Continue as a new conversation' },
+  });
+  promoteWrap.append(promoteBtn);
+  const stopBtn = env.makeEl('button', {
+    attrs: { 'data-testid': 'side-question-tab-stop', 'aria-label': 'Stop side question' },
+  });
+  env.doc.body.append(promoteWrap, stopBtn);
+
+  const inst = runtime.mountHostI18n({
+    root: env.win,
+    doc: env.doc,
+    dict: zhDict,
+    mode: 'on',
+    nowFn: env.nowFn,
+    setTimeoutFn: env.setTimeoutFn,
+    clearTimeoutFn: env.clearTimeoutFn,
+    rafFn: env.rafFn,
+    cancelRafFn: env.cancelRafFn,
+  });
+
+  try {
+    assert.equal(promoteBtn.getAttribute('aria-label'), '作为新会话继续');
+    assert.equal(stopBtn.getAttribute('aria-label'), '停止旁路提问');
+
+    const promoteTooltip = env.makeEl('div', {
+      text: 'Continue as a New Conversation',
+      attrs: { id: 'side-question-tab-promote-tooltip', role: 'tooltip' },
+    });
+    const stopTooltip = env.makeEl('div', {
+      text: 'Stop Side Question',
+      attrs: { id: 'side-question-tab-stop-tooltip', role: 'tooltip' },
+    });
+    env.doc.body.append(promoteTooltip, stopTooltip);
+    env.flushObservers();
+    env.advanceTime(80);
+
+    assert.equal(promoteTooltip.textContent, '作为新会话继续');
+    assert.equal(stopTooltip.textContent, '停止旁路提问');
+
+    inst.destroy();
+    assert.equal(promoteBtn.getAttribute('aria-label'), 'Continue as a new conversation');
+    assert.equal(stopBtn.getAttribute('aria-label'), 'Stop side question');
+    assert.equal(promoteTooltip.textContent, 'Continue as a New Conversation');
+    assert.equal(stopTooltip.textContent, 'Stop Side Question');
+  } finally {
+    inst.destroy();
+  }
+});
+
+test('dom-bus normal priority + rAF flush translates streaming/scroll mutations on next frame without background/idle delay while preserving frame slicing and hibernation', () => {
+  const domBusMod = require(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'));
+  const env = createTestEnv(1000);
+  const dict = {
+    exact: {
+      Settings: '设置',
+      Save: '保存',
+      Cancel: '取消',
+    },
+    patterns: [
+      { regex: '^(\\d+) minutes ago$', replacement: '$1 分钟前' },
+    ],
+  };
+
+  let rafCalls = 0;
+  let ricCalls = 0;
+  env.win.requestAnimationFrame = (cb) => {
+    rafCalls++;
+    return env.rafFn(cb);
+  };
+  env.win.cancelAnimationFrame = (id) => env.cancelRafFn(id);
+  env.win.requestIdleCallback = (cb) => {
+    ricCalls++;
+    return env.setTimeoutFn(cb, 250);
+  };
+  env.win.cancelIdleCallback = (id) => env.clearTimeoutFn(id);
+
+  const rawBus = domBusMod.createInstance(env.doc, env.win);
+  const subscriptions = [];
+  const scheduleCalls = [];
+  const spyBus = Object.assign({}, rawBus, {
+    subscribe(id, cb, opts) {
+      subscriptions.push({ id, opts });
+      return rawBus.subscribe(id, cb, opts);
+    },
+    scheduleTask(id, fn, opts) {
+      scheduleCalls.push({ id, priority: opts?.priority });
+      return rawBus.scheduleTask(id, fn, opts);
+    },
+  });
+  env.win.__agDomBus = spyBus;
+  env.win.__agPrismDomBus = spyBus;
+
+  // Omit opts.rafFn so runtime takes the production window.requestAnimationFrame path (hasCustomRaf === false)
+  const inst = runtime.mountHostI18n({
+    root: env.win,
+    doc: env.doc,
+    dict,
+    mode: 'on',
+    nowFn: env.nowFn,
+    setTimeoutFn: env.setTimeoutFn,
+    clearTimeoutFn: env.clearTimeoutFn,
+  });
+
+  try {
+    // 1) host-i18n-dom subscription uses priority: 'normal' (not 'low') and omits global characterData:true (Wave P3)
+    const domSub = subscriptions.find((s) => s.id === 'host-i18n-dom');
+    assert.ok(domSub, 'host-i18n must subscribe host-i18n-dom via dom-bus');
+    assert.equal(domSub.opts?.priority, 'normal', 'host-i18n-dom must subscribe with priority: normal');
+    assert.deepEqual(domSub.opts?.observeOptions, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['title', 'placeholder', 'aria-label', 'data-tooltip', 'aria-description'],
+    });
+
+    // Advance past Layer 2b window and simulate active streaming + scrolling
+    env.advanceTime(1300);
+    rawBus.setStreaming(true);
+    rawBus.bumpScrollBusy(400);
+    env.doc.documentElement.setAttribute('data-ag-cs-stream-active', '1');
+    assert.equal(rawBus.isBusy(), true, 'dom-bus must report busy during streaming + scrolling');
+
+    // 2) Exact button translates synchronously on MO flush (no 180ms low-priority throttle),
+    //    and pattern node translates on the very next rAF frame (no background scheduleTask / requestIdleCallback)
+    const rafBefore = rafCalls;
+    const exactBtn = env.makeEl('button', { text: 'Settings' });
+    const patternSpan = env.makeEl('span', { text: '5 minutes ago' });
+    env.doc.body.append(exactBtn, patternSpan);
+    env.flushObservers();
+
+    assert.equal(exactBtn.textContent, '设置', 'priority:normal must allow fastExactPass pre-paint during streaming/scroll');
+    assert.equal(patternSpan.textContent, '5 minutes ago', 'pattern node queues for next-frame rAF flush');
+    assert.equal(ricCalls, 0, '_sf() must not enter requestIdleCallback 250ms queue');
+    assert.equal(
+      scheduleCalls.filter((c) => c.id === 'conv:host-i18n-flush' || c.priority === 'background').length,
+      0,
+      '_sf() must not schedule background dom-bus task'
+    );
+    assert.ok(rafCalls > rafBefore, '_sf() must schedule flush via requestAnimationFrame');
+
+    // Single next frame (1 rAF, no 180-400ms wait) completes pattern translation
+    env.flushRafOnly();
+    assert.equal(patternSpan.textContent, '5 分钟前', 'pattern node must translate on next animation frame during streaming/scroll');
+
+    // 3) Frame time-slicing (> MAX_NODES_PER_FRAME=80) spans multiple frames cleanly
+    const batchSpans = [];
+    for (let i = 0; i < 120; i++) {
+      const sp = env.makeEl('span', { text: `${i + 1} minutes ago` });
+      batchSpans.push(sp);
+      env.doc.body.append(sp);
+    }
+    env.flushObservers();
+    env.flushRafOnly();
+    const afterFirstFrame = batchSpans.filter((sp) => sp.textContent.endsWith('分钟前')).length;
+    assert.ok(
+      afterFirstFrame > 0 && afterFirstFrame < batchSpans.length,
+      `Expected frame time-slicing after 1 rAF (got ${afterFirstFrame}/${batchSpans.length})`
+    );
+    const pendingRafAfterFirst = [...env.timers.values()].filter((t) => t.isRaf).length;
+    assert.ok(pendingRafAfterFirst >= 1, 'Remaining sliced nodes must queue follow-up rAF');
+
+    env.flushRafOnly();
+    const afterSecondFrame = batchSpans.filter((sp) => sp.textContent.endsWith('分钟前')).length;
+    assert.equal(afterSecondFrame, batchSpans.length, 'Follow-up rAF must finish remaining sliced nodes');
+    assert.equal(ricCalls, 0, 'Multi-frame slicing must never fall back to requestIdleCallback');
+
+    // 4) 0fps hibernation on blur & catch-up on focus remain intact
+    env.win.dispatchEvent({ type: 'blur' });
+    const rafOnBlur = rafCalls;
+    const blurSpan = env.makeEl('span', { text: '12 minutes ago' });
+    env.doc.body.append(blurSpan);
+    env.flushObservers();
+    assert.equal(rafCalls, rafOnBlur, 'Hibernating window must schedule 0 rAF frames');
+    assert.equal(blurSpan.textContent, '12 minutes ago', 'Hibernating window must pause translation');
+
+    env.win.dispatchEvent({ type: 'focus' });
+    env.advanceTime(120);
+    assert.equal(blurSpan.textContent, '12 分钟前', 'Focus wake must catch up deferred nodes');
+  } finally {
+    inst.destroy();
+    rawBus.dispose(env.doc, env.win);
+  }
+});
+
+test('OPT-08: _dObs(true) genuinely invokes domBus unsubscribe on blur hibernation and mode=off, and re-subscribes on wake/mode=on', () => {
+  const env = createTestEnv(1000);
+  const dict = {
+    exact: { Settings: '设置' },
+    patterns: [],
+  };
+  const domBusMod = require(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'));
+  const rawBus = domBusMod.createInstance(env.doc, env.win);
+  let subCount = 0;
+  let unsubCount = 0;
+  const spyBus = Object.assign({}, rawBus, {
+    subscribe(id, cb, opts) {
+      if (id === 'host-i18n-dom') subCount++;
+      const unsub = rawBus.subscribe(id, cb, opts);
+      return () => {
+        if (id === 'host-i18n-dom') unsubCount++;
+        unsub?.();
+      };
+    },
+  });
+  env.win.__agDomBus = spyBus;
+  env.win.__agPrismDomBus = spyBus;
+
+  const inst = runtime.mountHostI18n({
+    root: env.win,
+    doc: env.doc,
+    dict,
+    mode: 'on',
+    nowFn: env.nowFn,
+    rafFn: env.rafFn,
+    cancelRafFn: env.cancelRafFn,
+    setTimeoutFn: env.setTimeoutFn,
+    clearTimeoutFn: env.clearTimeoutFn,
+  });
+
+  try {
+    assert.equal(subCount, 1, 'initial mount must subscribe host-i18n-dom once');
+    assert.equal(unsubCount, 0);
+    assert.equal(subCount - unsubCount, 1, 'initial active host-i18n-dom subscription must be 1');
+
+    // 1) Blur enters hibernation -> _dObs(true) must invoke domBus unsubscribe
+    env.win.dispatchEvent({ type: 'blur' });
+    assert.equal(unsubCount, 1, '_eHib() blur hibernation must genuinely unsubscribe host-i18n-dom');
+    assert.equal(subCount - unsubCount, 0, 'hibernation must leave 0 active host-i18n-dom subscriptions');
+
+    // 2) Focus wakes from hibernation -> _wHib() must re-subscribe host-i18n-dom
+    env.win.dispatchEvent({ type: 'focus' });
+    assert.equal(subCount - unsubCount, 1, '_wHib() focus wake must re-subscribe host-i18n-dom cleanly');
+
+    // 3) Switching mode off/on must genuinely invoke domBus unsubscribe before re-subscribing (no stacked listeners)
+    const unsubsBeforeOff = unsubCount;
+    inst.setMode('off');
+    assert.ok(unsubCount > unsubsBeforeOff, 'setMode("off") must invoke _dObs(true) domBus unsubscribe');
+    assert.equal(subCount - unsubCount, 1, 'mode=off reverse-channel must hold at most 1 active subscription');
+    const unsubsBeforeOn = unsubCount;
+    inst.setMode('on');
+    assert.ok(unsubCount > unsubsBeforeOn, 'setMode("on") must invoke _dObs(true) before re-subscribing');
+    assert.equal(subCount - unsubCount, 1, 'setMode("on") must hold exactly 1 active host-i18n-dom subscription');
+  } finally {
+    inst.destroy();
+    rawBus.dispose(env.doc, env.win);
+  }
+  assert.equal(subCount - unsubCount, 0, 'destroy() must invoke final _dObs(true) unsubscribe with 0 leaks');
+});
+
+test('2.38.0 Customize Sidebar i18n parity & dom-bus filter skips non-button editable childList mutations', () => {
+  const zh = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const tr = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'tr.json'), 'utf8'));
+  assert.equal(zh.exact['Inbox Mode'], '收件箱模式');
+  assert.equal(zh.exact['Locked while grouped by Status'], '按状态分组时已锁定');
+  assert.equal(zh.exact['Show Subtitles'], '显示副标题');
+  assert.equal(tr.exact['Inbox Mode'], 'Gelen Kutusu Modu');
+  assert.equal(tr.exact['Locked while grouped by Status'], 'Duruma göre gruplandırıldığında kilitli');
+  assert.equal(tr.exact['Show Subtitles'], 'Alt Başlıkları Göster');
+
+  const env = createTestEnv(1000);
+  let capturedFilter = null;
+  const fakeBus = {
+    subscribe(id, _cb, opts) {
+      if (id === 'host-i18n-dom') capturedFilter = opts?.filter || null;
+      return () => {};
+    },
+  };
+  env.win.__agDomBus = fakeBus;
+  env.win.__agPrismDomBus = fakeBus;
+  const inst = runtime.mountHostI18n({
+    root: env.win,
+    doc: env.doc,
+    dict: { exact: { Settings: '设置' }, patterns: [] },
+    mode: 'on',
+    nowFn: env.nowFn,
+    rafFn: env.rafFn,
+    cancelRafFn: env.cancelRafFn,
+    setTimeoutFn: env.setTimeoutFn,
+    clearTimeoutFn: env.clearTimeoutFn,
+  });
+  try {
+    assert.equal(typeof capturedFilter, 'function', 'host-i18n-dom must register a dom-bus filter');
+    const editor = env.makeEl('div', { attrs: { contenteditable: 'true', 'data-lexical-editor': 'true' } });
+    const p = env.makeEl('p', { text: 'hello' });
+    const btn = env.makeEl('button', { text: 'Settings' });
+    const nonEd = env.makeEl('div', {});
+    assert.equal(capturedFilter({ type: 'childList', target: editor, addedNodes: [p] }), false, 'Non-button childList inside editor must be filtered out');
+    assert.equal(capturedFilter({ type: 'childList', target: editor, addedNodes: [btn] }), true, 'Button insertion inside editor must still pass filter');
+    assert.equal(capturedFilter({ type: 'childList', target: nonEd, addedNodes: [p] }), true, 'Non-editable childList must pass filter');
+    assert.equal(capturedFilter({ type: 'attributes', target: editor, attributeName: 'aria-label' }), true, 'Attribute mutations must pass filter');
+  } finally {
+    inst.destroy();
+  }
+});
+
+test('#1801 P1-1: host-i18n skips sync addedNode.querySelector on conversation prose & bulk mounts while still translating interactive controls on chunked flush', () => {
+  const env = createTestEnv(1000);
+  const convView = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view' } });
+  const viewport = env.makeEl('div', { attrs: { 'data-testid': 'autoscroll-viewport' } });
+  convView.append(viewport);
+  env.doc.body.append(convView);
+
+  const inst = runtime.mountHostI18n({
+    root: env.win,
+    doc: env.doc,
+    dict: { exact: { Settings: '设置', Cancel: '取消', 'Worked for 12s': '已处理 12s' }, patterns: [] },
+    mode: 'on',
+    nowFn: env.nowFn,
+    rafFn: env.rafFn,
+    cancelRafFn: env.cancelRafFn,
+    setTimeoutFn: env.setTimeoutFn,
+    clearTimeoutFn: env.clearTimeoutFn,
+  });
+
+  try {
+    env.flushRafOnly();
+    let syncQsCalls = 0;
+    let syncQsaCalls = 0;
+
+    // 1) Mount 20 nested prose <p> nodes directly into conversation viewport (each has child <strong> so isOnlyIgnoredElemChildren is false)
+    const proseBatch = [];
+    for (let i = 0; i < 20; i++) {
+      const p = env.makeEl('p');
+      const strong = env.makeEl('strong', { text: 'Settings' });
+      p.append(strong);
+      p.querySelector = () => { syncQsCalls += 1; return null; };
+      p.querySelectorAll = () => { syncQsaCalls += 1; return []; };
+      viewport.append(p);
+      proseBatch.push(p);
+    }
+    env.flushObservers();
+    assert.equal(syncQsCalls, 0, 'Prose mounts inside conversation must perform 0 synchronous addedNode.querySelector calls');
+    assert.equal(syncQsaCalls, 0, 'Prose mounts inside conversation must perform 0 synchronous addedNode.querySelectorAll calls');
+    assert.equal(env.timers.size, 0, 'Pure prose mounts without interactive descendants must schedule 0 flush rAFs');
+    assert.equal(proseBatch[0].textContent, 'Settings', 'Conversation prose text must stay untouched');
+
+    // 2) Mount a bulk conversation container (turn-cards-container) with interactive button + prose -> 0 sync querySelector in MO callback, translates cleanly on chunked rAF flush
+    const bulkWrap = env.makeEl('div', { attrs: { 'data-testid': 'turn-cards-container' } });
+    const bulkBtn = env.makeEl('button', { text: 'Cancel' });
+    const bulkProse = env.makeEl('p', { text: 'Settings' });
+    bulkWrap.append(bulkBtn, bulkProse);
+    let bulkSyncQs = 0;
+    let bulkSyncQsa = 0;
+    const origQsa = bulkWrap.querySelectorAll.bind(bulkWrap);
+    bulkWrap.querySelector = () => { bulkSyncQs += 1; return null; };
+    bulkWrap.querySelectorAll = (sel) => { bulkSyncQsa += 1; return origQsa(sel); };
+    viewport.append(bulkWrap);
+    env.flushObservers();
+    assert.equal(bulkSyncQs, 0, 'Bulk conversation container mount must perform 0 sync querySelector in MO callback');
+    assert.equal(bulkSyncQsa, 0, 'Bulk conversation container mount must defer querySelectorAll out of MO callback');
+
+    // Chunked flush translates the interactive button while keeping prose protected
+    env.flushRafOnly();
+    assert.equal(bulkBtn.textContent, '取消', 'Interactive button inside bulk conversation mount must still translate on chunked flush');
+    assert.equal(bulkProse.textContent, 'Settings', 'Prose inside bulk conversation mount must stay protected');
   } finally {
     inst.destroy();
   }

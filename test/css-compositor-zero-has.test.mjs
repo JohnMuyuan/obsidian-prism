@@ -226,12 +226,13 @@ test('2. All target animations use pure GPU compositor transform/opacity while p
   assert.equal(/@property\s+--_fa\b/.test(styleCss), false, 'style.css must remove @property --_fa');
   assert.equal(/var\(--_fa\)/.test(styleCss), false, 'style.css must remove all var(--_fa) references');
 
-  // Overview running breathing preserves 4s ease-in-out + isolated paint layer (0 will-change)
+  // Overview shell stays free of static idle will-change; running-only ::after promotes opacity to compositor
   const ovShellLine = styleCss.split('\n').find((l) => l.includes('& [data-ag-cs-overview-shell="1"]{')) || '';
   const ovBrLine = styleCss.split('\n').find((l) => l.includes('[data-ag-overview-running="1"]::after') && l.includes('ag-ov-br 4s ease-in-out infinite')) || '';
   assert.ok(ovShellLine.includes('isolation:isolate;'), 'overview shell must set isolation:isolate');
+  assert.equal(ovShellLine.includes('will-change'), false, 'idle overview shell must not declare static will-change');
   assert.ok(ovBrLine.includes('contain:paint;transform:translateZ(0);'), 'ag-ov-br::after must isolate paint & promote compositor layer');
-  assert.equal(ovBrLine.includes('will-change'), false, 'ag-ov-br::after must not declare static will-change');
+  assert.ok(ovBrLine.includes('will-change:opacity;'), 'running-only ag-ov-br::after must promote opacity to compositor');
 
   // Preserve default frosted-glass backdrop-filter (300Hz quality redline)
   assert.ok(styleCss.includes('backdrop-filter:blur(16px) saturate(140%)!important'), 'default frosted-glass backdrop-filter must remain intact');
@@ -250,7 +251,7 @@ test('2. All target animations use pure GPU compositor transform/opacity while p
   assert.equal(scrollLine.includes('margin-left'), false, '.agy-scroll-bottom transition must not animate non-composited margin-left');
 
   // 2c) upstream-client.js: GPU ces-glow-flash / ces-text-bloom, 0 redundant @property, drag-only will-change, explicit .ces-set-opt transition
-  const sliderCss = require(path.join(ROOT, 'vendor', 'effort-slider', 'effort-i18n.js')).SLIDER_CSS || '';
+  const sliderCss = JSON.parse((upstreamSrc.match(/var SLIDER_CSS = ("(?:\\.|[^"\\])*");/) || [])[1] || '""') + (require(path.join(ROOT, 'vendor', 'effort-slider', 'effort-i18n.js')).SLIDER_CSS_EXT || '');
   for (const name of ['ces-glow-flash', 'ces-text-bloom']) {
     const body = extractKeyframesBody(sliderCss, name);
     assert.ok(body, `SLIDER_CSS must define @keyframes ${name}`);
@@ -437,13 +438,22 @@ test('5. style.css .agy-overlay button sizing rule uses zero :has(), skips palet
     flatSel.includes(':not([data-testid="agy-context-popup"]):not([data-testid="agy-subagent-popover"]):not([data-testid="agy-stats-popup"])'),
     'flattened selector must exempt all 3 agy-powertools popup containers'
   );
-  assert.ok(flatSel.includes('button:not(.ces-knob):not([data-testid^="permissions-"]):not([data-testid^="agy-subagent-ctx-"]):not([data-testid="agy-subagent-open-btn"])'), 'flattened selector must exempt agy-powertools subagent buttons');
+  assert.ok(flatSel.includes('button:not(.ces-knob):not([data-testid^="permissions-"]):not([data-testid^="agy-subagent-ctx-"]):not([data-testid="agy-subagent-open-btn"]):not([role="switch"])'), 'flattened selector must exempt agy-powertools subagent buttons and host [role="switch"] toggles');
   assert.ok(
     flatSel.includes(':not(:is([data-testid="agy-context-popup"],[data-testid="agy-subagent-popover"],[data-testid="agy-stats-popup"]) :is(.agy-overlay-item,[role],button))'),
     'flattened selector must preserve all 3 agy-powertools descendant exclusions using explicit tags/attrs without universal *'
   );
   assert.equal(flatSel.replace(/\[[^\]]*\*[^\]]*\]/g, '').includes('*'), false, '.agy-overlay flattened selector must contain 0 universal *');
   assert.ok(flatSel.includes('.agy-overlay-item') && flatSel.includes('[role="menuitem"]'), 'normal host overlay menu items must stay styled');
+
+  // PR #286: dark & light .rounded-full badge-pill rules must exempt [role="switch"] tracks and thumbs
+  const pillExcl = '.rounded-full:not([role="switch"]):not([role="switch"] .rounded-full)';
+  const rawPillLines = styleCss.split('\n').filter((l) => l.includes('[data-testid="model-selector-panel"] [role="menuitem"]) .rounded-full'));
+  assert.equal(rawPillLines.length, 2, 'style.css must have dark and light overlay .rounded-full badge rules');
+  for (const l of rawPillLines) {
+    assert.ok(l.includes(pillExcl), `overlay .rounded-full rule must exempt [role="switch"]: ${l}`);
+  }
+  assert.ok(flatStyleCss.includes(pillExcl), 'flattened CSS must retain [role="switch"] exemption on .rounded-full badge rules');
 });
 
 test('6. style.css bottom-0 fade overlay mask rule excludes [data-testid="conversation-navigator"] and full-height side rails with 0 :has()', () => {
@@ -452,8 +462,8 @@ test('6. style.css bottom-0 fade overlay mask rule excludes [data-testid="conver
 
   const rawLine = styleCss
     .split('\n')
-    .find((l) => l.includes('div.pointer-events-none[class*="bottom-0"]') && l.includes('opacity:0!important'));
-  assert.ok(rawLine, 'style.css must define the bottom-0 fade overlay hide rule');
+    .find((l) => l.includes('div.pointer-events-none.bottom-0') && l.includes('opacity:0!important'));
+  assert.ok(rawLine, 'style.css must define the bottom-0 fade overlay hide rule without [class*=]');
 
   const splitTopLevelSelectors = (selText) => {
     const out = [];
@@ -482,14 +492,14 @@ test('6. style.css bottom-0 fade overlay mask rule excludes [data-testid="conver
     return out.filter(Boolean);
   };
 
-  const requiredExcl = ':not([data-testid="conversation-navigator"]):not([class*="inset-y-0"]):not([class*="top-0"])';
+  const requiredExcl = ':not([data-testid="conversation-navigator"]):not(.inset-y-0):not(.top-0)';
   const rawBodyStart = rawLine.indexOf('{');
   const rawBranches = splitTopLevelSelectors(rawLine.slice(0, rawBodyStart));
   assert.equal(rawBranches.length, 2, `expected 2 selector branches on bottom-0 fade rule, got ${rawBranches.length}`);
   for (const branch of rawBranches) {
     assert.ok(
-      branch.includes(`div.pointer-events-none[class*="bottom-0"]${requiredExcl}`),
-      `source branch must restrict to bottom-0 and exclude conversation-navigator & full-height rails: ${branch}`
+      branch.includes(`div.pointer-events-none.bottom-0${requiredExcl}`),
+      `source branch must restrict to .bottom-0 and exclude conversation-navigator & full-height rails with 0 [class*=]: ${branch}`
     );
   }
 
@@ -501,21 +511,21 @@ test('6. style.css bottom-0 fade overlay mask rule excludes [data-testid="conver
   assert.equal(flatBranches.length, 2, 'flattened bottom-0 fade rule must preserve both branches');
   for (const branch of flatBranches) {
     assert.ok(
-      branch.includes(`div.pointer-events-none[class*="bottom-0"]${requiredExcl}`),
-      `flattened branch must restrict to bottom-0 and exclude conversation-navigator & full-height rails: ${branch}`
+      branch.includes(`div.pointer-events-none.bottom-0${requiredExcl}`),
+      `flattened branch must restrict to .bottom-0 and exclude conversation-navigator & full-height rails with 0 [class*=]: ${branch}`
     );
   }
 
   // Evaluate simplified selector semantics against real host DOM shapes for conversation-navigator vs bottom fade overlay
   const matchesTargetDiv = (branch, divSpec) => {
     const tail = branch.slice(branch.lastIndexOf('div.pointer-events-none'));
-    const cls = String(divSpec.className || '');
+    const tokens = String(divSpec.className || '').split(/\s+/).filter(Boolean);
     const testId = String(divSpec.testId || '');
-    if (!cls.split(/\s+/).includes('pointer-events-none')) return false;
-    if (tail.includes('[class*="bottom-0"]') && !cls.includes('bottom-0')) return false;
+    if (!tokens.includes('pointer-events-none')) return false;
+    if (tail.includes('.bottom-0') && !tokens.includes('bottom-0')) return false;
     if (tail.includes(':not([data-testid="conversation-navigator"])') && testId === 'conversation-navigator') return false;
-    if (tail.includes(':not([class*="inset-y-0"])') && cls.includes('inset-y-0')) return false;
-    if (tail.includes(':not([class*="top-0"])') && cls.includes('top-0')) return false;
+    if (tail.includes(':not(.inset-y-0)') && tokens.includes('inset-y-0')) return false;
+    if (tail.includes(':not(.top-0)') && tokens.includes('top-0')) return false;
     return true;
   };
 

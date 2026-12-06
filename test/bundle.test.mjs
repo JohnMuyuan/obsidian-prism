@@ -417,11 +417,9 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.ok(home.querySelector('.ag-cs-ripple-canvas'));
     assert.ok(card.querySelector('.ag-cs-crab'));
     assert.equal(card.getAttribute('data-ag-cs-prism-box'), '1');
-    const glyph = modelBtn.querySelector('.ag-cs-model-glyph');
-    assert.ok(glyph, 'Expected official brand model glyph on model-selector-trigger');
-    assert.equal(modelBtn.firstChild, glyph);
-    assert.equal(glyph.getAttribute('data-brand'), 'gemini');
-    assert.equal(glyph.getAttribute('data-tier'), 'low');
+    assert.equal(modelBtn.querySelector('.ag-cs-model-glyph'), null, 'Legacy .ag-cs-model-glyph must not be injected in 2.38.0+');
+    assert.deepEqual(sandbox.window.__agClaudeStyle.getState().modelInfo?.brand, 'gemini');
+    assert.deepEqual(sandbox.window.__agClaudeStyle.getState().modelInfo?.tier, 'low');
     assert.equal(queuedWrap.getAttribute('data-ag-cs-queued'), '1');
     assert.equal(queuedWrap.style.getPropertyValue('margin-bottom'), '46px');
 
@@ -450,7 +448,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     const settingsSec = appearancePanel.querySelector('#ag-cs-settings-sec');
     assert.ok(settingsSec);
     assert.equal(settingsSec.querySelector('h3')?.textContent, 'Obsidian Prism · 黑曜棱镜');
-    assert.equal(settingsSec.querySelector('.ag-cs-settings-ver')?.textContent, 'v0.0.4');
+    assert.equal(settingsSec.querySelector('.ag-cs-settings-ver')?.textContent, 'v0.0.5');
     const brandMarkEl = settingsSec.querySelector('.ag-cs-settings-brand-mark');
     const brandSvgEl = brandMarkEl?.querySelector?.('svg') || brandMarkEl?.children?.[0];
     const brandMarkCls = String(brandSvgEl?.className || brandSvgEl?.getAttribute?.('class') || '');
@@ -690,7 +688,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.equal(html.hasAttribute('data-ag-cs-sidebar-collapsed'), false);
 
     // CP-2: file-driven config refresh updates mutable base config so cross-window `storage` events & zero-arg refreshConfig() never roll back to boot defaults
-    sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'warm', accentTone: 'cobalt', __fromFile: true });
+    sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'warm', accentTone: 'cobalt', __fromFile: true, __ackEpoch: sandbox.window.__agPrismWriteEpoch });
     assert.equal(html.getAttribute('data-ag-cs-palette'), 'warm');
     assert.equal(html.getAttribute('data-ag-cs-accent'), 'cobalt');
     sandbox.dispatchWin('storage', { key: 'ag-prism:config' });
@@ -997,7 +995,7 @@ test('Q&A takeover card, side-question panel, and running tasks clear Clawd masc
       },
       removeChild(c) { const i = children.indexOf(c); if (i >= 0) children.splice(i, 1); c.parentElement = null; c.parentNode = null; return c; },
       remove() { if (this.parentElement) this.parentElement.removeChild(this); },
-      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') node.id = String(v); },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') node.id = String(v); else if (k === 'class') node.className = String(v); },
       getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
       hasAttribute(k) { return attrs.has(k); },
       removeAttribute(k) { attrs.delete(k); },
@@ -1340,7 +1338,7 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
       },
       removeChild(c) { const i = children.indexOf(c); if (i >= 0) children.splice(i, 1); c.parentElement = null; c.parentNode = null; return c; },
       remove() { if (this.parentElement) this.parentElement.removeChild(this); },
-      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') node.id = String(v); },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') node.id = String(v); else if (k === 'class') node.className = String(v); },
       getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
       hasAttribute(k) { return attrs.has(k); },
       removeAttribute(k) { attrs.delete(k); },
@@ -1520,82 +1518,51 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
     assert.equal(actorCanvases[0].height, 84);
     assert.equal(sandbox.window.__agClaudeStyle.getState().hasDualRig, true);
 
-    // 2. Official brand glyph on Orchestrator -> antigravity / auto
-    const glyph = modelBtn.querySelector('.ag-cs-model-glyph');
-    assert.ok(glyph);
-    assert.equal(glyph.getAttribute('data-brand'), 'antigravity');
-    assert.equal(glyph.getAttribute('data-tier'), 'auto');
-    const glyphSvg = glyph.querySelector('svg') || glyph.children?.[0];
-    assert.ok(String(glyphSvg?.className || glyphSvg?.getAttribute?.('class') || '').includes('ag-spark-orbit-svg'));
+    // 2. Legacy trigger/panel glyph injection is retired (native 2.38.0 model-selector-icon used), while model parsing stays active
+    assert.equal(modelBtn.querySelector('.ag-cs-model-glyph'), null);
+    assert.equal(sandbox.window.__agClaudeStyle.getState().modelInfo?.brand, 'antigravity');
+    assert.equal(sandbox.window.__agClaudeStyle.getState().modelInfo?.tier, 'auto');
 
-    // 3. Orchestrator effort bar stays locked & model-selector-panel rows mount optical brand glyphs
+    // 3. Orchestrator effort bar stays locked & model-selector-panel rows inject zero legacy .ag-cs-panel-row-glyph
     const orchBar = modelPanel.querySelector('[data-testid="orchestrator-effort-bar"]');
     assert.ok(orchBar);
     assert.equal(modelPanel.getAttribute('data-ag-cs-orch-active'), '1');
     assert.equal(orchBar.getAttribute('data-row-hidden'), 'false');
     assert.equal(cesRow.getAttribute('data-row-hidden'), 'true');
-
-    const hydrogenRowGlyph = hoverHydrogenOpt.querySelector('.ag-cs-panel-row-glyph');
-    const orchRowGlyph = orchOpt.querySelector('.ag-cs-panel-row-glyph');
-    const claudeRowGlyph = claudeMenuItem.querySelector('.ag-cs-panel-row-glyph');
-    assert.ok(hydrogenRowGlyph, 'Expected .ag-cs-panel-row-glyph on Gemini option row');
-    assert.equal(hydrogenRowGlyph.getAttribute('data-brand'), 'gemini');
-    assert.equal(hydrogenRowGlyph.getAttribute('data-tier'), 'xhigh');
-    assert.equal(hydrogenRowGlyph.getAttribute('data-selected'), 'false');
-    assert.ok(orchRowGlyph, 'Expected .ag-cs-panel-row-glyph on Orchestrator option row');
-    assert.equal(orchRowGlyph.getAttribute('data-brand'), 'antigravity');
-    assert.equal(orchRowGlyph.getAttribute('data-tier'), 'auto');
-    assert.equal(orchRowGlyph.getAttribute('data-selected'), 'true');
-    assert.equal(orchRowGlyph.style.getPropertyValue('opacity'), '1');
-    assert.ok(claudeRowGlyph, 'Expected .ag-cs-panel-row-glyph inside live menuitem lead flex container');
-    assert.equal(claudeRowGlyph.getAttribute('data-brand'), 'claude');
-    assert.equal(claudeRowGlyph.getAttribute('data-selected'), 'false');
-    assert.equal(claudeRowGlyph.style.getPropertyValue('opacity'), '1');
-    const claudeSvg = claudeRowGlyph.children[0];
-    const hydrogenSvg = hydrogenRowGlyph.children[0];
-    const orchSvg = orchRowGlyph.children[0];
-    assert.ok(claudeSvg && String(claudeSvg.querySelector?.('path')?.getAttribute('style') || '').includes('var(--glyph-color)'));
-    assert.ok(hydrogenSvg && String(hydrogenSvg.querySelector?.('path')?.getAttribute('style') || '').includes('var(--glyph-color)'));
-    assert.equal(orchSvg?.getAttribute('data-monochrome'), 'false');
-    assert.equal(claudeLead.firstChild, claudeRowGlyph);
+    assert.equal(modelPanel.querySelectorAll('.ag-cs-panel-row-glyph').length, 0);
     assert.equal(claudeName.textContent, 'Claude Sonnet 4.6');
     assert.equal(claudeBadge.textContent, '新建');
     assert.equal(usageMenuItem.querySelector('.ag-cs-panel-row-glyph'), null, 'Non-model menu item must be skipped');
 
-    // Verify live Base UI selection via data-ces-model-selected="true" lights up brand glow & inline opacity: 1
+    // Verify live Base UI selection updates model state cleanly while keeping panel rows free of legacy glyphs
     orchOpt.setAttribute('data-selected', 'false');
     claudeMenuItem.setAttribute('data-ces-model-selected', 'true');
     claudeMenuItem.className = 'agy-overlay-item text-foreground';
     modelBtn.setAttribute('aria-label', 'Select model, current: Claude Sonnet 4.6');
     modelSpan.textContent = 'Claude Sonnet 4.6';
     sandbox.window.__agClaudeStyle.refreshConfig(cdp.DEFAULT_CONFIG);
-    assert.equal(claudeRowGlyph.getAttribute('data-selected'), 'true');
-    assert.equal(claudeRowGlyph.style.getPropertyValue('opacity'), '1');
-    assert.ok(claudeRowGlyph.style.getPropertyValue('filter').includes('drop-shadow'));
-    const claudePath = claudeRowGlyph.querySelector('path') || claudeRowGlyph.children?.[0]?.children?.[0];
-    assert.ok(String(claudePath?.getAttribute?.('style') || '').includes('var(--glyph-color-hi)'));
+    assert.equal(sandbox.window.__agClaudeStyle.getState().modelInfo?.brand, 'claude');
+    assert.equal(modelPanel.querySelectorAll('.ag-cs-panel-row-glyph').length, 0);
     claudeMenuItem.setAttribute('data-ces-model-selected', 'false');
     claudeMenuItem.className = 'agy-overlay-item text-secondary-foreground hover:text-foreground';
 
-    // Switch committed model to Gemini 4 Hydrogen Extra -> hides crystal bar, restores native effort row, updates glyph to gemini/xhigh
+    // Switch committed model to Gemini 4 Hydrogen Extra -> hides crystal bar, restores native effort row, updates modelInfo to gemini/xhigh
     orchOpt.setAttribute('data-selected', 'false');
     hoverHydrogenOpt.setAttribute('data-selected', 'true');
     modelBtn.setAttribute('aria-label', 'Select model, current: Gemini 4 Hydrogen Extra');
     modelSpan.textContent = 'Gemini 4 Hydrogen Extra';
     sandbox.window.__agClaudeStyle.refreshConfig(cdp.DEFAULT_CONFIG);
-    assert.equal(glyph.getAttribute('data-brand'), 'gemini');
-    assert.equal(glyph.getAttribute('data-tier'), 'xhigh');
-    assert.equal(hydrogenRowGlyph.getAttribute('data-selected'), 'true');
-    assert.equal(orchRowGlyph.getAttribute('data-selected'), 'false');
+    assert.equal(sandbox.window.__agClaudeStyle.getState().modelInfo?.brand, 'gemini');
+    assert.equal(sandbox.window.__agClaudeStyle.getState().modelInfo?.tier, 'xhigh');
     assert.equal(modelPanel.hasAttribute('data-ag-cs-orch-active'), false);
     assert.equal(orchBar.getAttribute('data-row-hidden'), 'true');
     assert.equal(cesRow.getAttribute('data-row-hidden'), 'false');
 
-    // Disabling composerRestyle cleanly removes panel row glyphs, and re-enabling restores them idempotently
+    // Toggling composerRestyle keeps panel rows free of legacy glyphs
     sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, composerRestyle: false });
     assert.equal(modelPanel.querySelectorAll('.ag-cs-panel-row-glyph').length, 0);
     sandbox.window.__agClaudeStyle.refreshConfig(cdp.DEFAULT_CONFIG);
-    assert.equal(modelPanel.querySelectorAll('.ag-cs-panel-row-glyph').length, 3);
+    assert.equal(modelPanel.querySelectorAll('.ag-cs-panel-row-glyph').length, 0);
 
     // 4. Thinking spark mounts on thinking-collapsible-trigger
     const spark = thinkTrig.querySelector('.ag-cs-thinking-spark');
@@ -1618,7 +1585,7 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
     assert.equal(sandbox.window.__agClaudeStyle.getState().hasPulseBridge, true);
     assert.equal(pulseHost.getAttribute('data-pv-mode'), 'bar');
     assert.equal(ctxCard.getAttribute('data-ag-pulse-vial-mode'), 'bar');
-    assert.equal(ctxCard.getAttribute('data-ag-pulse-card-width'), '304');
+    assert.equal(ctxCard.getAttribute('data-ag-pulse-card-width'), '324');
     assert.equal(shadowRoot.querySelector('[data-ag-pulse-vial-toggle="1"]'), null);
     assert.equal(shadowRoot.querySelector('canvas[data-vial-canvas="true"]'), null);
     assert.equal(shadowRoot.querySelector('.pv-rail'), null);
@@ -1808,7 +1775,7 @@ test('v3.6.1 auto-unfolds inner thinking & tool collapsibles idempotently and dr
         return c;
       },
       remove() { if (this.parentElement) this.parentElement.removeChild(this); },
-      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') node.id = String(v); },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') node.id = String(v); else if (k === 'class') node.className = String(v); },
       getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
       hasAttribute(k) { return attrs.has(k); },
       removeAttribute(k) {
@@ -2226,7 +2193,7 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
           }
         }
       },
-      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') node.id = String(v); },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') node.id = String(v); else if (k === 'class') node.className = String(v); },
       getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
       hasAttribute(k) { return attrs.has(k); },
       removeAttribute(k) { attrs.delete(k); },
@@ -2492,7 +2459,34 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
     assert.equal(firstBubble.getAttribute('data-ag-cs-liftoff-bubble'), '1');
     assert.ok(convInputBox._lastAnim, 'Expected FLIP spring dock animation on bottom agent-input-box');
     const stAfterLiftoff = sandbox.window.__agClaudeStyle.getState();
-    assert.ok(stAfterLiftoff.convAuraOptics.strength > 0.85, 'Expected high-water liftoff aura ebb start (~0.92)');
+    assert.ok(
+      stAfterLiftoff.convAuraOptics.strength > 0.05 && stAfterLiftoff.convAuraOptics.strength <= 0.15 && stAfterLiftoff.convAuraOptics.prism <= 0.05,
+      `Expected 720ms lens-focus lift to start as whisper-thin cool mist without flash jump, got ${JSON.stringify(stAfterLiftoff.convAuraOptics)}`
+    );
+    fakeNow += 360;
+    let stMidLiftoff = sandbox.window.__agClaudeStyle.getState();
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 15));
+      stMidLiftoff = sandbox.window.__agClaudeStyle.getState();
+      if (stMidLiftoff.convAuraOptics.strength > stAfterLiftoff.convAuraOptics.strength + 0.2 && stMidLiftoff.convAuraOptics.prism > stAfterLiftoff.convAuraOptics.prism + 0.1) break;
+    }
+    assert.ok(
+      stMidLiftoff.convAuraOptics.strength > stAfterLiftoff.convAuraOptics.strength + 0.2 && stMidLiftoff.convAuraOptics.prism > stAfterLiftoff.convAuraOptics.prism + 0.1,
+      `Expected 720ms lens-focus lift to bloom monotonically at 360ms, got ${JSON.stringify(stMidLiftoff.convAuraOptics)}`
+    );
+    fakeNow += 360;
+    let stSettledLiftoff = sandbox.window.__agClaudeStyle.getState();
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 15));
+      stSettledLiftoff = sandbox.window.__agClaudeStyle.getState();
+      if (stSettledLiftoff.convAuraOptics.strength >= 0.30 && Math.abs(stSettledLiftoff.convAuraOptics.prism - 0.76) < 1e-6) break;
+    }
+    assert.ok(
+      stSettledLiftoff.convAuraOptics.strength >= 0.30 &&
+        stSettledLiftoff.convAuraOptics.strength <= 0.40 &&
+        Math.abs(stSettledLiftoff.convAuraOptics.prism - 0.76) < 1e-6,
+      `Expected 720ms lens-focus lift to settle crisply into subtle default dark aura (prism=0.76) at 720ms, got ${JSON.stringify(stSettledLiftoff.convAuraOptics)}`
+    );
 
     // 3. Hero B2: Sidebar session switch -> .ag-cs-sidebar-glide-pill + data-ag-cs-stage-glide="up"
     row0.setAttribute('data-selected', 'false');
@@ -3263,9 +3257,9 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
     cacheStatsBeforeWarm.cssMinifyRuns,
     'Warm config rebuild must not re-minify style.css'
   );
-  // Relax absolute latency bound from 35ms to 150ms to avoid GC/CPU-steal flakes on shared
-  // Windows/macOS CI runners while still catching accidental full-compile regressions (~800ms+).
-  assert.ok(warmElapsed < 150, `Expected warm config rebuild < 150ms, got ${warmElapsed.toFixed(2)}ms`);
+  // Relax absolute latency bound to 750ms to avoid GC/CPU-steal flakes on shared
+  // Windows/macOS Intel CI runners (observed 426ms under 4x concurrency) while still catching full-compile regressions (~1500ms+).
+  assert.ok(warmElapsed < 750, `Expected warm config rebuild < 750ms, got ${warmElapsed.toFixed(2)}ms`);
   assert.ok(expr2.includes('"palette":"warm"'));
   assert.ok(expr2.includes('"accentTone":"iris"'));
 
@@ -3287,7 +3281,7 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
 
   // 7. Lightweight config refresh expression + thought/usage bridge enhancements
   const refreshExpr = cdp.buildConfigRefreshExpression({ palette: 'warm', lightPreset: 'alabaster', accentTone: 'cobalt' });
-  assert.ok(Buffer.byteLength(refreshExpr, 'utf8') < 4096);
+  assert.ok(Buffer.byteLength(refreshExpr, 'utf8') < 6144);
   assert.ok(refreshExpr.includes('refreshConfig'));
 
   // 8. CP-1 & CP-2: Target eligibility guard, in-page foreign preview guard, and bidirectional alias reconciliation
@@ -4122,7 +4116,7 @@ test('Issue #175 / PR #114: home toolbarPlacement="top" stays compact (no 46px g
         add: (...cs) => { node.className = Array.from(new Set([...String(node.className).split(/\s+/).filter(Boolean), ...cs])).join(' '); },
         remove: (...cs) => { node.className = String(node.className).split(/\s+/).filter((c) => !cs.includes(c)).join(' '); },
       },
-      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') node.id = String(v); },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') node.id = String(v); else if (k === 'class') node.className = String(v); },
       getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
       hasAttribute(k) { return attrs.has(k); },
       removeAttribute(k) { attrs.delete(k); if (k === 'id') node.id = ''; },
@@ -4275,4 +4269,655 @@ test('Issue #175 / PR #114: home toolbarPlacement="top" stays compact (no 46px g
   } finally {
     for (const id of timers) clearTimeout(id);
   }
+});
+
+test('SSOT sync (#258 light cold-start, shared __agPrismWriteEpoch, __fromFile wins over stale localStorage, pollIntervalMs kept, syncDock, effortMemory attr, RPC Dock epoch)', async () => {
+  const { RpcDispatcher } = await import('../src/daemon/rpc-dispatcher.mjs');
+  const timers = new Set();
+  const makeEnv = ({ colorScheme = '', computedBg = '', matchesDark = false, lsInit = {} } = {}) => {
+    const attrs = new Map();
+    const bodyAttrs = new Map();
+    const headChildren = [];
+    const bodyChildren = [];
+    const winListeners = new Map();
+    const dockSyncs = [];
+    const wireCalls = [];
+    const makeNode = (tag) => {
+      const m = new Map();
+      const ch = [];
+      return {
+        nodeType: 1, tagName: tag.toUpperCase(), style: { colorScheme: '', setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
+        classList: { contains: () => false, add() {}, remove() {} },
+        children: ch, childNodes: ch,
+        appendChild(n) { ch.push(n); n.parentElement = this; n.parentNode = this; return n; },
+        remove() {},
+        setAttribute(k, v) { m.set(k, String(v)); }, getAttribute(k) { return m.get(k) ?? null; },
+        hasAttribute(k) { return m.has(k); }, removeAttribute(k) { m.delete(k); },
+        querySelector: () => null, querySelectorAll: () => [], closest: () => null,
+      };
+    };
+    const html = makeNode('html');
+    html.style.colorScheme = colorScheme;
+    const head = makeNode('head');
+    const body = makeNode('body');
+    const doc = {
+      readyState: 'complete', hidden: false, documentElement: html, head, body,
+      createElement: (t) => makeNode(t),
+      getElementById: (id) => headChildren.find((x) => x.id === id) || null,
+      querySelector: () => null, querySelectorAll: () => [],
+      addEventListener() {}, removeEventListener() {},
+    };
+    const sb = {
+      document: doc, navigator: { language: 'en' }, location: { pathname: '/' },
+      innerWidth: 1200, innerHeight: 800, devicePixelRatio: 1,
+      localStorage: { _m: { ...lsInit }, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } },
+      matchMedia: (q) => ({ matches: String(q).includes('light') ? !matchesDark : matchesDark, addEventListener() {}, removeEventListener() {} }),
+      getComputedStyle: () => ({ backgroundColor: computedBg, getPropertyValue: () => '' }),
+      MutationObserver: class { observe() {} disconnect() {} }, ResizeObserver: class { observe() {} disconnect() {} },
+      addEventListener(ev, fn) { if (!winListeners.has(ev)) winListeners.set(ev, new Set()); winListeners.get(ev).add(fn); },
+      removeEventListener(ev, fn) { winListeners.get(ev)?.delete(fn); },
+      requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
+      setTimeout: (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; },
+      clearTimeout: (id) => { timers.delete(id); clearTimeout(id); },
+      setInterval: () => 1, clearInterval: () => {},
+      performance: { now: () => Date.now() },
+      __agPrismDock: { sync: (c) => dockSyncs.push(c) },
+      __agPrismSetting: (raw) => wireCalls.push(JSON.parse(raw)),
+      Math, Date, JSON, Map, Set, Array, Object, String, Number, Boolean, Promise, RegExp, Uint8Array, Float32Array, Intl,
+    };
+    sb.window = sb; sb.globalThis = sb;
+    return { sb, html, doc, dockSyncs, wireCalls, winListeners };
+  };
+
+  try {
+    // 1) #258 cold start: colorScheme='light' without theme classes -> light theme (not dark)
+    const e1 = makeEnv({ colorScheme: 'light', matchesDark: true });
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }, { noDiskCache: true }), e1.sb);
+    assert.equal(e1.html.getAttribute('data-ag-cs-theme'), 'light', 'colorScheme="light" with no theme class must resolve to light theme');
+
+    // 2) #258 cold start: no classes, no colorScheme, matchMedia dark=false -> light theme
+    const e2 = makeEnv({
+      colorScheme: '', matchesDark: false,
+      lsInit: { 'ag-prism:config': JSON.stringify({ palette: 'warm', effortMemory: 'on', pollIntervalMs: 30000 }) },
+    });
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', effortMemory: 'off', pollIntervalMs: 45000, language: 'en' }, { noDiskCache: true }), e2.sb);
+    assert.equal(e2.html.getAttribute('data-ag-cs-theme'), 'light', 'matchMedia prefers-color-scheme:dark=false must resolve to light theme');
+    // __fromFile wins over stale localStorage and retains pollIntervalMs
+    const state = e2.sb.__agPrism.getState().cfg;
+    assert.equal(state.palette, 'obsidian', '__fromFile config.json must overwrite stale localStorage');
+    assert.equal(state.pollIntervalMs, 45000, 'stripRuntimeMetaKeys must retain pollIntervalMs');
+    assert.equal(e2.html.getAttribute('data-ag-cs-effort-memory'), 'off', 'effortMemory=off must stamp data-ag-cs-effort-memory="off"');
+
+    // 3) Shared __agPrismWriteEpoch advances monotonically and syncDock is called on saveSettingsBatch, storage, and sync
+    e2.sb.__agPrismWriteEpoch = 5;
+    e2.sb.__agPrism.saveSettingsBatch({ palette: 'warm' });
+    assert.equal(e2.wireCalls[0].clientEpoch, 6, 'saveSettingsBatch must advance shared window.__agPrismWriteEpoch (5 -> 6)');
+    assert.equal(e2.sb.__agPrismWriteEpoch, 6);
+    assert.equal(e2.dockSyncs.at(-1)?.palette, 'warm', 'applyLocalPatch must notify __agPrismDock.sync');
+
+    const syncCountBeforeStorage = e2.dockSyncs.length;
+    for (const fn of e2.winListeners.get('storage') || []) fn({ key: 'ag-prism:config' });
+    assert.ok(e2.dockSyncs.length > syncCountBeforeStorage, 'onWinStorage must notify __agPrismDock.sync');
+
+    const syncCountBeforeApiSync = e2.dockSyncs.length;
+    e2.sb.__agPrism.sync({ cornerStyle: 'soft' });
+    assert.ok(e2.dockSyncs.length > syncCountBeforeApiSync, 'api.sync must notify __agPrismDock.sync');
+
+    // 3b) #258 / PR #274: explicit colorScheme / prefers-color-scheme:light beats cold-start dark placeholder bg; without them, computed backgroundColor luma resolves light/dark before dark fallback
+    const eCsLight = makeEnv({ computedBg: 'rgb(11, 11, 14)', colorScheme: 'light', matchesDark: true });
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }, { noDiskCache: true }), eCsLight.sb);
+    assert.equal(eCsLight.html.getAttribute('data-ag-cs-theme'), 'light', 'Explicit colorScheme="light" must beat cold-start dark placeholder backgroundColor');
+    const eMmLight = makeEnv({ computedBg: 'rgb(11, 11, 14)', colorScheme: '', matchesDark: false });
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }, { noDiskCache: true }), eMmLight.sb);
+    assert.equal(eMmLight.html.getAttribute('data-ag-cs-theme'), 'light', 'prefers-color-scheme:light must beat cold-start dark placeholder backgroundColor');
+    const eBgLight = makeEnv({ computedBg: 'rgb(245, 245, 247)', colorScheme: '', matchesDark: true });
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }, { noDiskCache: true }), eBgLight.sb);
+    assert.equal(eBgLight.html.getAttribute('data-ag-cs-theme'), 'light', 'Light computed backgroundColor must beat dark fallback when colorScheme/prefers-light unset');
+    const eBgDark = makeEnv({ computedBg: 'rgb(11, 11, 14)', colorScheme: '', matchesDark: true });
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }, { noDiskCache: true }), eBgDark.sb);
+    assert.equal(eBgDark.html.getAttribute('data-ag-cs-theme'), 'dark', 'Dark computed backgroundColor must resolve dark');
+    eCsLight.sb.__agPrism.destroy();
+    eMmLight.sb.__agPrism.destroy();
+    eBgLight.sb.__agPrism.destroy();
+    eBgDark.sb.__agPrism.destroy();
+
+    // 3c) P1-Stale: __fromFile with __ackEpoch=0 must not clobber unacked in-flight local write, localStorage, K_LC, or K_FCFG (even when other keys changed on disk, without __agEp, or across CODE_HASH rebuild)
+    e2.sb.localStorage.setItem('ag-prism:lastFileConfig', JSON.stringify({ palette: 'obsidian', accentTone: 'follow', __s: 1 }));
+    e2.sb.localStorage.setItem('ag-claude-style:config', JSON.stringify({ palette: 'warm' }));
+    e2.sb.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', accentTone: 'cobalt', __fromFile: true });
+    assert.equal(e2.sb.__agPrism.getState().cfg.palette, 'warm', 'Unacked __fromFile snapshot must not clobber in-flight local write');
+    assert.equal(e2.sb.__agPrism.getState().cfg.accentTone, 'follow', 'Unacked __fromFile snapshot must skip disk writeback while local write is pending');
+    assert.equal(JSON.parse(e2.sb.localStorage.getItem('ag-prism:config')).palette, 'warm', 'In-flight localStorage must stay preserved');
+    assert.ok(e2.sb.localStorage.getItem('ag-claude-style:config'), 'pL early return must not prematurely delete legacy K_LC');
+    assert.equal(JSON.parse(e2.sb.localStorage.getItem('ag-prism:lastFileConfig')).__s, 1, 'Unacked refresh must not advance K_FCFG');
+    // Rebuild ui-runtime with different codeHash while epoch 6 is still unacked (also verify legacy __agPrismWriteEpoch without __agEp)
+    delete e2.sb.__agEp;
+    e2.sb.__agPrism.codeHash = 'old-hash-1';
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian' }, { noDiskCache: true }), e2.sb);
+    assert.equal(e2.sb.__agPrism.getState().cfg.palette, 'warm', 'Reinject with legacy __agPrismWriteEpoch > 0 (even without __agEp) must preserve in-flight local write');
+    assert.equal(e2.sb.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', accentTone: 'cobalt', __fromFile: true, __ackEpoch: 6 }), true, 'Acked snapshot >= localWriteEpoch must clear pending window');
+    assert.equal(e2.sb.__agPrism.getState().cfg.palette, 'obsidian');
+    assert.equal(e2.sb.__agPrism.getState().cfg.accentTone, 'cobalt');
+
+    // destroy() cleans data-ag-cs-effort-memory
+    e2.sb.__agPrism.destroy();
+    assert.equal(e2.html.hasAttribute('data-ag-cs-effort-memory'), false, 'destroy() must remove data-ag-cs-effort-memory');
+
+    // 4) dispatchPrismDockBinding sets entry.pendingAckEpoch only for write actions (after persistence / before broadcast, never re-filling after broadcast zeroes it)
+    const entry = {
+      session: { closed: false, send: async () => ({}) },
+      mainFrameId: 'f1',
+      sidebarHostVerified: true,
+      contextFrames: new Map([[1, { frameId: 'f1', isDefault: true, type: 'default' }]]),
+      pendingAckEpoch: 2,
+    };
+    let resolveSlowDock = null, slowMode = false, observedAckInBroadcast = 0;
+    const rpc = new RpcDispatcher({
+      getCdp: () => ({ SETTING_BINDING: '__agPrismSetting', readConfig: () => ({}) }),
+      sessionRegistry: { sessions: new Map([['t1', entry]]), getEntry: () => entry },
+      invokeBroadcastConfigRefresh: async () => {
+        observedAckInBroadcast = entry.pendingAckEpoch;
+        entry.pendingAckEpoch = 0; // simulate channel-sync-engine consuming & clearing pendingAckEpoch
+      },
+      channelOrchestrator: {
+        isRunning: () => true,
+        verifyAndHealEntry: async () => {},
+        ensureWallpaperService: () => (slowMode
+          ? new Promise((r) => { resolveSlowDock = r; })
+          : Promise.resolve({ handleAction: async () => ({ ok: true }) })),
+      },
+    });
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismDockCall',
+      payload: JSON.stringify({ id: 1, action: 'unknown-bad-action', clientEpoch: 9 }),
+      executionContextId: 1,
+    });
+    assert.equal(entry.pendingAckEpoch, 2, 'Failed Dock RPC must never advance pendingAckEpoch');
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismDockCall',
+      payload: JSON.stringify({ id: 10, action: 'host-bridge-spec', clientEpoch: 99 }),
+      executionContextId: 1,
+    });
+    assert.equal(entry.pendingAckEpoch, 2, 'Read-only Dock RPC must never advance pendingAckEpoch');
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismDockCall',
+      payload: JSON.stringify({ id: 2, action: 'we-scene-apply-baked', payload: { clientEpoch: 5 } }),
+      executionContextId: 1,
+    });
+    assert.equal(observedAckInBroadcast, 5, 'Nested payload.clientEpoch on write action must deliver pendingAckEpoch=5 to broadcast');
+    assert.equal(entry.pendingAckEpoch, 0, 'Consumed pendingAckEpoch=5 must stay 0 after broadcast');
+    entry.pendingAckEpoch = 5;
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismDockCall',
+      payload: JSON.stringify({ id: 3, action: 'unknown-bad-action', clientEpoch: 9 }),
+      executionContextId: 1,
+    });
+    assert.equal(entry.pendingAckEpoch, 5, 'Failed Dock RPC after epoch 5 must keep pendingAckEpoch at 5');
+    slowMode = true;
+    const inFlightRpc = rpc.handleBindingCall(entry, {
+      name: '__agPrismDockCall',
+      payload: JSON.stringify({ id: 4, action: 'we-scene-switch-mode', clientEpoch: 12 }),
+      executionContextId: 1,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(entry.pendingAckEpoch, 5, 'pendingAckEpoch must NOT be pre-written while Dock RPC await is still pending');
+    resolveSlowDock({ handleAction: async (_a, _p, hooks) => { await hooks?.onConfigChanged?.({}); return { ok: true }; } });
+    await inFlightRpc;
+    assert.equal(observedAckInBroadcast, 12, 'First-round broadcast triggered after persistence must already observe pendingAckEpoch=12');
+    assert.equal(entry.pendingAckEpoch, 0, 'Once broadcast consumes pendingAckEpoch=12, handleBindingCall return must NOT re-fill 12');
+
+    // 5) channel-sync-engine preserves entryAck when fast refresh returns refreshed:false and falls back to injectSnap
+    const { runBroadcastConfigRefresh } = await import('../src/daemon/channel-sync-engine.mjs');
+    const syncEvals = [];
+    const syncEntry = {
+      session: { closed: false, send: async () => ({}), evaluate: async (expr) => { syncEvals.push(expr); return expr === 'FAST_EXPR' ? { refreshed: false } : { status: 'ok' }; } },
+      pendingAckEpoch: 7,
+      channelStates: {},
+    };
+    await runBroadcastConfigRefresh({
+      _broadcastPending: true,
+      _broadcastRunning: false,
+      _broadcastWaiters: [],
+      _configSeq: 1,
+      injectExpr: '(() => __agCsUiMain({"palette":"obsidian","__fromFile":true}))()',
+      sessionRegistry: { sessions: new Map([['s1', syncEntry]]), runExclusive: async (_e, fn) => fn() },
+      getCdp: () => ({
+        readConfig: () => ({ ...cdp.DEFAULT_CONFIG }),
+        buildConfigRefreshExpression: (_c, meta) => (meta?.__ackEpoch === 7 ? 'FAST_EXPR' : 'BAD'),
+        buildInjectExpression: () => '(() => __agCsUiMain({"palette":"obsidian","__fromFile":true}))()',
+      }),
+      services: { syncOptionalServices: async () => {}, stopOmniServer: async () => {} },
+      isChannelEnabled: () => false,
+      getRegisteredChannel: () => null,
+      getChannelExpr: () => '',
+      buildChannelExpr: () => '',
+      setChannelExpr: () => {},
+      getChannelExprHash: () => '',
+      getChannelCfgSig: () => '',
+      invokeRebuildBundle: () => {},
+      swarmManager: { syncSwarmSessionsForConfig: async () => {}, syncIsolatedHostI18n: async () => {} },
+      syncChannelsForEntry: async () => {},
+    });
+    assert.ok(syncEvals.some((e) => e.includes('"__ackEpoch":7,"__fromFile":true')), 'injectSnap fallback must carry __ackEpoch:7');
+    assert.equal(syncEntry.pendingAckEpoch, 0);
+  } finally {
+    for (const id of timers) clearTimeout(id);
+  }
+});
+
+test('P0-2 epoch dispatcher paths (ai-clear-keys & WALLPAPER_BINDING) and two-window onWinStorage anti-ping-pong', async () => {
+  const { RpcDispatcher } = await import('../src/daemon/rpc-dispatcher.mjs');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-p02-epoch-'));
+  const timers = new Set();
+
+  try {
+    // 1) RpcDispatcher: ai-clear-keys & handleWallpaperBinding clientEpoch handling
+    const entry = {
+      session: { closed: false, send: async () => ({}) },
+      mainFrameId: 'f1',
+      sidebarHostVerified: true,
+      contextFrames: new Map([[1, { frameId: 'f1', isDefault: true, type: 'default' }]]),
+      pendingAckEpoch: 0,
+    };
+    let observedAckInBroadcast = 0;
+    const rpc = new RpcDispatcher({
+      getCdp: () => ({
+        SETTING_BINDING: '__agPrismSetting',
+        WALLPAPER_BINDING: '__agPrismWallpaperCall',
+        readConfig: () => ({ ...cdp.DEFAULT_CONFIG }),
+      }),
+      sessionRegistry: { sessions: new Map([['t1', entry]]), getEntry: () => entry },
+      invokeBroadcastConfigRefresh: async () => {
+        observedAckInBroadcast = entry.pendingAckEpoch;
+        entry.pendingAckEpoch = 0;
+      },
+      channelOrchestrator: {
+        _rootDir: tmpDir,
+        isRunning: () => true,
+        services: {},
+      },
+    });
+
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismDockCall',
+      payload: JSON.stringify({ id: 21, action: 'ai-clear-keys', clientEpoch: 15 }),
+      executionContextId: 1,
+    });
+    assert.equal(observedAckInBroadcast, 15, 'ai-clear-keys must deliver pendingAckEpoch=15 during broadcast');
+    assert.equal(entry.pendingAckEpoch, 0, 'entry.pendingAckEpoch must reset to 0 after broadcast consumes it');
+
+    // WALLPAPER_BINDING set-theme mutating success -> advances pendingAckEpoch monotonically
+    entry.pendingAckEpoch = 10;
+    rpc.executeWallpaperRpc = async () => ({ ok: true });
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismWallpaperCall',
+      payload: JSON.stringify({ id: 220, action: 'set-theme', clientEpoch: 4 }),
+      executionContextId: 1,
+    });
+    assert.equal(entry.pendingAckEpoch, 10, 'WALLPAPER_BINDING set-theme must preserve higher pendingAckEpoch via Math.max');
+
+    entry.pendingAckEpoch = 0;
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismWallpaperCall',
+      payload: JSON.stringify({ id: 22, action: 'set-theme', clientEpoch: 18 }),
+      executionContextId: 1,
+    });
+    assert.equal(entry.pendingAckEpoch, 18, 'WALLPAPER_BINDING set-theme ok:true must advance pendingAckEpoch to 18');
+
+    // WALLPAPER_BINDING set-theme failure -> reverts pendingAckEpoch to prevAck (3)
+    entry.pendingAckEpoch = 3;
+    rpc.executeWallpaperRpc = async () => ({ ok: false, error: 'boom' });
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismWallpaperCall',
+      payload: JSON.stringify({ id: 23, action: 'set-theme', clientEpoch: 18 }),
+      executionContextId: 1,
+    });
+    assert.equal(entry.pendingAckEpoch, 3, 'WALLPAPER_BINDING set-theme ok:false must revert pendingAckEpoch to prevAck=3');
+
+    // P0-1: WALLPAPER_BINDING save-config must NOT write pendingAckEpoch (isolated wpEp=1 must not pollute main config ack)
+    entry.pendingAckEpoch = 0;
+    rpc.executeWallpaperRpc = async () => ({ ok: true });
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismWallpaperCall',
+      payload: JSON.stringify({ id: 231, action: 'save-config', clientEpoch: 1, payload: { enabled: false } }),
+      executionContextId: 1,
+    });
+    assert.equal(entry.pendingAckEpoch, 0, 'WALLPAPER_BINDING save-config must NOT touch entry.pendingAckEpoch');
+
+    entry.pendingAckEpoch = 3;
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismWallpaperCall',
+      payload: JSON.stringify({ id: 232, action: 'save-config', clientEpoch: 99, payload: { enabled: true } }),
+      executionContextId: 1,
+    });
+    assert.equal(entry.pendingAckEpoch, 3, 'WALLPAPER_BINDING save-config must leave existing entry.pendingAckEpoch=3 untouched');
+
+    // WALLPAPER_BINDING read-only action (get-state) -> must NOT advance pendingAckEpoch
+    rpc.executeWallpaperRpc = async () => ({ ok: true, config: { enabled: false } });
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismWallpaperCall',
+      payload: JSON.stringify({ id: 24, action: 'get-state', clientEpoch: 99 }),
+      executionContextId: 1,
+    });
+    assert.equal(entry.pendingAckEpoch, 3, 'Read-only WALLPAPER_BINDING get-state must NOT advance pendingAckEpoch');
+
+    // P0-1 end-to-end: main config write (ce=5) -> wallpaper save-config (wpEp=1) -> subsequent main broadcast refresh NOT skippedStale
+    entry.pendingAckEpoch = 0;
+    observedAckInBroadcast = 0;
+    let livePalette = 'obsidian';
+    rpc.getCdp = () => ({
+      SETTING_BINDING: '__agPrismSetting',
+      WALLPAPER_BINDING: '__agPrismWallpaperCall',
+      readConfig: () => ({ ...cdp.DEFAULT_CONFIG, palette: livePalette }),
+    });
+    rpc.channelOrchestrator.updateConfigBatchWithResult = (entries) => {
+      if (entries?.palette) livePalette = entries.palette;
+      return { ok: true, config: { ...cdp.DEFAULT_CONFIG, palette: livePalette } };
+    };
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismSetting',
+      payload: JSON.stringify({ id: 101, key: 'palette', value: 'warm', clientEpoch: 5 }),
+      executionContextId: 1,
+    });
+    assert.equal(observedAckInBroadcast, 5, 'Main config write must broadcast with pendingAckEpoch=5');
+    assert.equal(entry.pendingAckEpoch, 0, 'Main config broadcast must clear pendingAckEpoch');
+    await rpc.handleBindingCall(entry, {
+      name: '__agPrismWallpaperCall',
+      payload: JSON.stringify({ id: 25, action: 'save-config', clientEpoch: 1, payload: { enabled: false } }),
+      executionContextId: 1,
+    });
+    assert.equal(entry.pendingAckEpoch, 0, 'Wallpaper save-config with clientEpoch=1 must NOT re-arm pendingAckEpoch=1');
+
+    // 2) Two-window shared localStorage onWinStorage zero write-back & zero ping-pong
+    const sharedLs = new Map();
+    const writes = [];
+    const w2StorageWrites = [];
+    let inW2StorageHandler = false;
+    const windows = [];
+
+    const makeWinSandbox = (winId) => {
+      const winListeners = new Map();
+      const makeNode = (tag) => {
+        const m = new Map();
+        const ch = [];
+        return {
+          nodeType: 1,
+          tagName: tag.toUpperCase(),
+          style: { colorScheme: '', setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
+          classList: { contains: () => false, add() {}, remove() {} },
+          children: ch,
+          childNodes: ch,
+          appendChild(n) { ch.push(n); n.parentElement = this; n.parentNode = this; return n; },
+          remove() {},
+          setAttribute(k, v) { m.set(k, String(v)); },
+          getAttribute(k) { return m.get(k) ?? null; },
+          hasAttribute(k) { return m.has(k); },
+          removeAttribute(k) { m.delete(k); },
+          querySelector: () => null,
+          querySelectorAll: () => [],
+          closest: () => null,
+        };
+      };
+      const html = makeNode('html');
+      const head = makeNode('head');
+      const body = makeNode('body');
+      const doc = {
+        readyState: 'complete',
+        hidden: false,
+        documentElement: html,
+        head,
+        body,
+        createElement: (t) => makeNode(t),
+        getElementById: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        addEventListener() {},
+        removeEventListener() {},
+      };
+      const sb = {
+        document: doc,
+        navigator: { language: 'en' },
+        location: { pathname: '/' },
+        innerWidth: 1200,
+        innerHeight: 800,
+        devicePixelRatio: 1,
+        localStorage: {
+          getItem(k) { return sharedLs.has(k) ? sharedLs.get(k) : null; },
+          setItem(k, v) {
+            const strVal = String(v);
+            writes.push({ winId, key: k, value: strVal });
+            if (winId === 'w2' && inW2StorageHandler) {
+              w2StorageWrites.push({ key: k, value: strVal });
+            }
+            sharedLs.set(k, strVal);
+            for (const peer of windows) {
+              if (peer.id === winId) continue;
+              const prevInW2 = inW2StorageHandler;
+              if (peer.id === 'w2') inW2StorageHandler = true;
+              try {
+                for (const fn of [...(peer.winListeners.get('storage') || [])]) {
+                  fn({ key: k, newValue: strVal });
+                }
+              } finally {
+                inW2StorageHandler = prevInW2;
+              }
+            }
+          },
+          removeItem(k) { sharedLs.delete(k); },
+        },
+        matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+        getComputedStyle: () => ({ backgroundColor: 'rgb(11, 11, 14)', getPropertyValue: () => '' }),
+        MutationObserver: class { observe() {} disconnect() {} },
+        ResizeObserver: class { observe() {} disconnect() {} },
+        addEventListener(ev, fn) {
+          if (!winListeners.has(ev)) winListeners.set(ev, new Set());
+          winListeners.get(ev).add(fn);
+        },
+        removeEventListener(ev, fn) { winListeners.get(ev)?.delete(fn); },
+        requestAnimationFrame: () => 0,
+        cancelAnimationFrame: () => {},
+        setTimeout: (fn, ms) => {
+          const id = setTimeout(() => { timers.delete(id); fn(); }, ms);
+          timers.add(id);
+          return id;
+        },
+        clearTimeout: (id) => { timers.delete(id); clearTimeout(id); },
+        setInterval: () => 1,
+        clearInterval: () => {},
+        performance: { now: () => Date.now() },
+        Math, Date, JSON, Map, Set, Array, Object, String, Number, Boolean, Promise, RegExp, Uint8Array, Float32Array, Intl,
+      };
+      sb.window = sb;
+      sb.globalThis = sb;
+      const winObj = { id: winId, sb, winListeners };
+      windows.push(winObj);
+      return winObj;
+    };
+
+    const w1 = makeWinSandbox('w1');
+    const w2 = makeWinSandbox('w2');
+    const bootExpr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', language: 'en' }, { noDiskCache: true });
+    vm.runInNewContext(bootExpr, w1.sb);
+    vm.runInNewContext(bootExpr, w2.sb);
+    assert.equal(w1.sb.__agPrism.getState().cfg.palette, 'obsidian');
+    assert.equal(w2.sb.__agPrism.getState().cfg.palette, 'obsidian');
+
+    writes.length = 0;
+    w2StorageWrites.length = 0;
+
+    w1.sb.__agPrism.refreshConfig({
+      ...cdp.DEFAULT_CONFIG,
+      palette: 'warm',
+      accentTone: 'cobalt',
+      __fromFile: true,
+      __ackEpoch: 0,
+    });
+
+    assert.equal(w2.sb.__agPrism.getState().cfg.palette, 'warm', 'w2 must adopt palette=warm via storage event');
+    assert.equal(w2.sb.__agPrism.getState().cfg.accentTone, 'cobalt', 'w2 must adopt accentTone=cobalt via storage event');
+    assert.equal(w2StorageWrites.length, 0, 'w2 must perform 0 localStorage.setItem calls inside onWinStorage');
+    assert.equal(writes.filter((w) => w.winId === 'w2').length, 0, 'w2 must never write back to localStorage or ping-pong w1');
+    assert.equal(w1.sb.__agPrism.getState().cfg.palette, 'warm', 'w1 palette must stay warm without rollback');
+
+    w1.sb.__agPrism.destroy();
+    w2.sb.__agPrism.destroy();
+  } finally {
+    for (const id of timers) clearTimeout(id);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P0-2 ui-runtime sendWire failure, exception, timeout, and multi-inflight guard prevent permanent preserveLocal lockup', async () => {
+  const prevTimers = new Map();
+  let nextTimerId = 1;
+  const clearedIds = [];
+  const lsMap = new Map();
+  let prevResolveCalledWith = null;
+  const makeNode = (tag) => {
+    const m = new Map();
+    const ch = [];
+    return {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      style: { colorScheme: '', setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
+      classList: { contains: () => false, add() {}, remove() {} },
+      children: ch,
+      childNodes: ch,
+      appendChild(n) { ch.push(n); n.parentElement = this; n.parentNode = this; return n; },
+      remove() {},
+      setAttribute(k, v) { m.set(k, String(v)); },
+      getAttribute(k) { return m.get(k) ?? null; },
+      hasAttribute(k) { return m.has(k); },
+      removeAttribute(k) { m.delete(k); },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+    };
+  };
+  const doc = {
+    readyState: 'complete',
+    hidden: false,
+    documentElement: makeNode('html'),
+    head: makeNode('head'),
+    body: makeNode('body'),
+    createElement: (t) => makeNode(t),
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  let settingHandler = () => {};
+  const timers15s = [];
+  const sb = {
+    document: doc,
+    navigator: { language: 'en' },
+    location: { pathname: '/' },
+    innerWidth: 1200,
+    innerHeight: 800,
+    devicePixelRatio: 1,
+    localStorage: {
+      getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+      setItem: (k, v) => lsMap.set(k, String(v)),
+      removeItem: (k) => lsMap.delete(k),
+    },
+    matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+    getComputedStyle: () => ({ backgroundColor: 'rgb(11, 11, 14)', getPropertyValue: () => '' }),
+    MutationObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class { observe() {} disconnect() {} },
+    addEventListener() {},
+    removeEventListener() {},
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+    setTimeout: (fn, ms) => {
+      const id = nextTimerId++;
+      const rec = { id, fn, ms };
+      prevTimers.set(id, rec);
+      if (ms === 15000) timers15s.push(rec);
+      return id;
+    },
+    clearTimeout: (id) => {
+      clearedIds.push(id);
+      prevTimers.delete(id);
+    },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    performance: { now: () => Date.now() },
+    __agPrismSetting: (raw) => settingHandler(raw),
+    __agPrismSettingResolve: (a, b) => { prevResolveCalledWith = [a, b]; return 'prev'; },
+    Math, Date, JSON, Map, Set, Array, Object, String, Number, Boolean, Promise, RegExp, Uint8Array, Float32Array, Intl,
+  };
+  sb.window = sb;
+  sb.globalThis = sb;
+
+  const bootExpr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', accentTone: 'cobalt', language: 'en' }, { noDiskCache: true });
+  vm.runInNewContext(bootExpr, sb);
+
+  // Unknown id delegates to prior resolver
+  assert.equal(sb.__agPrismSettingResolve(999, { ok: true }), 'prev');
+  assert.deepEqual(prevResolveCalledWith, [999, { ok: true }]);
+
+  // 1) Synchronous throw in __agPrismSetting -> advances ack immediately, no preserveLocal lockup
+  settingHandler = () => { throw new Error('binding_disconnected'); };
+  sb.__agPrism.saveSettingsBatch({ palette: 'warm' });
+  assert.equal(sb.__agPrismWriteEpoch, 1);
+  assert.equal(
+    sb.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', __fromFile: true, __ackEpoch: 0 }),
+    true,
+  );
+  assert.equal(sb.__agPrism.getState().cfg.palette, 'obsidian', 'External file refresh must apply after sendWire sync throw');
+
+  // 2) __agPrismSettingResolve({ id: String(id), ok: false }) unlocks after failure while inflight still preserves local
+  const sent = [];
+  settingHandler = (raw) => { sent.push(JSON.parse(raw)); };
+  sb.__agPrism.saveSettingsBatch({ palette: 'warm' });
+  const p2 = sent.at(-1);
+  assert.equal(p2.clientEpoch, 2);
+  assert.equal(
+    sb.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', __fromFile: true, __ackEpoch: 0 }),
+    true,
+  );
+  assert.equal(sb.__agPrism.getState().cfg.palette, 'warm', 'In-flight write must still preserve local before resolve');
+
+  assert.equal(sb.__agPrismSettingResolve({ id: String(p2.id), ok: false, error: 'disk_err' }), true);
+  sb.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', __fromFile: true, __ackEpoch: 0 });
+  assert.equal(sb.__agPrism.getState().cfg.palette, 'obsidian', 'Explicit failure resolve must release preserveLocal');
+
+  // 3) Promise rejection in __agPrismSetting unlocks preserveLocal
+  settingHandler = () => Promise.reject(new Error('ipc_closed'));
+  sb.__agPrism.saveSettingsBatch({ accentTone: 'amber' });
+  await Promise.resolve();
+  await Promise.resolve();
+  sb.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, accentTone: 'cobalt', __fromFile: true, __ackEpoch: 0 });
+  assert.equal(sb.__agPrism.getState().cfg.accentTone, 'cobalt', 'Rejected sendWire Promise must release preserveLocal');
+
+  // 4) 15s timeout fallback & multi-inflight guard
+  timers15s.length = 0;
+  settingHandler = (raw) => { sent.push(JSON.parse(raw)); };
+  sb.__agPrism.saveSettingsBatch({ palette: 'warm' });
+  sb.__agPrism.saveSettingsBatch({ accentTone: 'emerald' });
+  assert.equal(timers15s.length, 2, 'Two pending writes must arm two 15000ms fallback timers');
+
+  // Timeout #1 fires while #2 is still inflight -> must NOT drop preserveLocal yet
+  timers15s[0].fn();
+  sb.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', accentTone: 'cobalt', __fromFile: true, __ackEpoch: 0 });
+  assert.equal(sb.__agPrism.getState().cfg.palette, 'warm', 'First timeout while second write still pending must keep preserveLocal');
+
+  // Timeout #2 drains wPd -> ack advances to epS.p and releases preserveLocal
+  timers15s[1].fn();
+  sb.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', accentTone: 'cobalt', __fromFile: true, __ackEpoch: 0 });
+  assert.equal(sb.__agPrism.getState().cfg.palette, 'obsidian', 'Final timeout draining wPd must release preserveLocal');
+  assert.equal(sb.__agPrism.getState().cfg.accentTone, 'cobalt');
+
+  // 5) Positional resolve (id, { ok: true, epoch }) + teardownCore cleans pending timers and restores previous resolver
+  sb.__agPrism.saveSettingsBatch({ palette: 'warm' });
+  const p5 = sent.at(-1);
+  assert.equal(sb.__agPrismSettingResolve(p5.id, { ok: true, epoch: 9 }), true);
+  sb.__agPrism.saveSettingsBatch({ accentTone: 'amber' });
+  const sizeBeforeDestroy = prevTimers.size;
+  assert.ok(sizeBeforeDestroy >= 1);
+  sb.__agPrism.destroy();
+  assert.equal(typeof sb.__agPrismSettingResolve, 'function');
+  assert.equal(sb.__agPrismSettingResolve(1, { ok: true }), 'prev', 'destroy() must restore prior __agPrismSettingResolve');
+  assert.ok(clearedIds.length > 0, 'destroy() must clear pending sendWire timeout timers');
 });

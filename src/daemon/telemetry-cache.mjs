@@ -240,6 +240,7 @@ export async function ensureMetricsCollector(tel, entry = null) {
       }
     }
     const transportMode = store.client?.server?.mode === 'renderer-proxy' ? 'renderer-proxy' : '';
+    const scopeTag = isolated && scopeKey && scopeKey !== 'local' ? { scopeKey } : {};
     const resolvedCid =
       safeId ||
       (typeof base?.speed?.conversationId === 'string' && GUID_RE.test(base.speed.conversationId)
@@ -255,6 +256,7 @@ export async function ensureMetricsCollector(tel, entry = null) {
     return {
       ...base,
       ...(transportMode ? { transport: transportMode } : {}),
+      ...scopeTag,
       usage: usageSnap,
       ...(safetyMonitor !== undefined ? { safetyMonitor } : {}),
     };
