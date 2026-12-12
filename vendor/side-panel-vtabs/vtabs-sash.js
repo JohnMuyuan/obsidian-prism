@@ -5,16 +5,17 @@
   function init(ns) {
     const {
       NARROW_WIDTH_PX, EXPANDED_WIDTH_PX, MIN_EXPANDED_WIDTH_PX, SNAP_COLLAPSE_WIDTH_PX,
+      HOST_SEL,
       safe, isFn, clampNum, ha, sa, ra, setAttrIfChanged, qs, qa,
-      computeMaxExpandedWidth, markOwned, removeEl, resolveToggleLabels, getOwnDomBus,
-      buildToggleIcon, detectBrowserHole, readElementBoxWidth, findClipTarget,
+      computeMaxExpandedWidth, markOwned, ownedEl, removeEl, resolveToggleLabels, getOwnDomBus,
+      buildToggleIcon, syncToggleIconState, detectBrowserHole, readElementBoxWidth, findClipTarget,
       detectDockSheetYieldSqueeze, readResizeEntryWidth,
     } = ns;
 
     function createSashAndToggleManager(ctx) {
       let toggleHeadEl = null;
       let toggleBtnEl = null;
-      let toggleArrowEl = null;
+      let toggleIcon = null;
       let toggleClickUnsub = null;
       let sashEl = null;
       let sashUnsubs = [];
@@ -30,16 +31,14 @@
 
       function syncToggleChrome(effectiveCollapsed, autoCollapsed) {
         if (!toggleBtnEl) return;
-        const labels = resolveToggleLabels(ctx.resolveLang(), ctx.win);
+        const labels = resolveToggleLabels(ctx.resolveLang());
         const label = effectiveCollapsed ? labels.expand : labels.collapse;
         setAttrIfChanged(toggleBtnEl, 'aria-expanded', effectiveCollapsed ? 'false' : 'true');
         setAttrIfChanged(toggleBtnEl, 'aria-label', label);
         setAttrIfChanged(toggleBtnEl, 'title', label);
         if (autoCollapsed) setAttrIfChanged(toggleBtnEl, 'aria-disabled', 'true');
         else if (ha(toggleBtnEl, 'aria-disabled')) ra(toggleBtnEl, 'aria-disabled');
-        if (toggleArrowEl) {
-          setAttrIfChanged(toggleArrowEl, 'points', effectiveCollapsed ? '7.2 6.2 5.2 8 7.2 9.8' : '5.2 6.2 7.2 8 5.2 9.8');
-        }
+        syncToggleIconState(toggleIcon, Boolean(effectiveCollapsed));
       }
 
       function applyDragClientX(st, clientX, notifyHoleMode) {
@@ -221,12 +220,12 @@
         const mountTarget = isFlat && stripSlot && stripSlot !== strip ? stripSlot : strip;
         qa(doc, '.ag-cs-vtabs-sash').forEach((n) => { if (n !== sashEl) removeEl(n); });
         if (!sashEl) {
-          const sash = markOwned(doc.createElement('div'), false);
+          const sash = ownedEl(doc, 'div');
           sash.className = 'ag-cs-vtabs-sash';
           sa(sash, 'role', 'separator');
           sa(sash, 'aria-orientation', 'vertical');
           sa(sash, 'tabindex', '-1');
-          const line = markOwned(doc.createElement('div'), false);
+          const line = ownedEl(doc, 'div');
           line.className = 'ag-cs-vtabs-sash-line';
           sa(line, 'aria-hidden', 'true');
           sash.appendChild(line);
@@ -245,12 +244,13 @@
         if (toggleClickUnsub) { safe(toggleClickUnsub); toggleClickUnsub = null; }
         if (toggleHeadEl) { removeEl(toggleHeadEl); toggleHeadEl = null; }
         toggleBtnEl = null;
-        toggleArrowEl = null;
+        toggleIcon = null;
       }
 
       function onToggleClick(ev) {
         ev?.preventDefault?.();
         ev?.stopPropagation?.();
+        ctx.onBeforeManualToggle?.();
         ctx.toggleCollapsed();
       }
 
@@ -258,10 +258,12 @@
         const doc = ctx.doc;
         if (!doc || !strip) return;
         qa(doc, '.ag-cs-vtabs-head').forEach((n) => { if (n !== toggleHeadEl) removeEl(n); });
+        qa(doc, '.ag-cs-vtabs-hover-btn').forEach(removeEl);
         if (!toggleHeadEl || !toggleBtnEl) {
-          const head = markOwned(doc.createElement('div'), false);
+          unmountToggle();
+          const head = ownedEl(doc, 'div');
           head.className = 'ag-cs-vtabs-head';
-          const btn = markOwned(doc.createElement('button'), true);
+          const btn = ownedEl(doc, 'button', true);
           btn.type = 'button';
           btn.className = 'ag-cs-vtabs-toggle';
           const icon = buildToggleIcon(doc, Boolean(effectiveCollapsed));
@@ -271,7 +273,7 @@
           toggleClickUnsub = () => btn.removeEventListener?.('click', onToggleClick);
           toggleHeadEl = head;
           toggleBtnEl = btn;
-          toggleArrowEl = icon.arrow;
+          toggleIcon = icon;
         }
         if (toggleHeadEl.parentElement !== strip) strip.appendChild(toggleHeadEl);
       }
@@ -378,9 +380,9 @@
       function attachRo(host) {
         if (!host) return;
         const nextClip = findClipTarget(host);
-        const rawSheet = host.closest?.('.agy-sheet') || null;
+        const rawSheet = host.closest?.(HOST_SEL.agySheet) || null;
         const nextSheet = rawSheet && rawSheet !== host && rawSheet !== nextClip ? rawSheet : null;
-        const rawDock = qs(rawSheet || ctx.doc, '[data-testid="ag-prism-dock-host"][data-dock-layout="pinned"]');
+        const rawDock = qs(rawSheet || ctx.doc, HOST_SEL.pinnedDockHost);
         const nextDock = rawDock && rawDock !== host && rawDock !== nextClip && rawDock !== nextSheet ? rawDock : null;
         if (
           roTarget === host && roClipTarget === nextClip &&

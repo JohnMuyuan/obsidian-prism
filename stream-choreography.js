@@ -81,7 +81,15 @@
     rippleCtl,
     convAuraCtl,
     notifyMascot,
+    onComposerGeomChange,
   }) => {
+    const onAnimDone = (h, reason) => {
+      if (!h || !isF(onComposerGeomChange)) return h;
+      const fire = () => { if (!isDestroyed()) T(() => onComposerGeomChange(reason)); };
+      const fin = h.finished;
+      if (fin && isF(fin.then)) fin.then(fire, fire);
+      return h;
+    };
     let hydrateRaf = 0;
     let sparkQueue = [];
     let iconQueue = [];
@@ -94,7 +102,7 @@
     const transientTimers = new Set();
 
     // 会话进入贴底窗口状态（1400ms 覆盖工作详情与宽表格展开）
-    const ENTRY_PIN_MS = 1400, ENTRY_PIN_NEAR_PX = 140;
+    const ENTRY_PIN_MS = 1400;
     let pinVp = null, lastPinVp = null, pinRo = null, pinTimer = 0, pinRaf = 0, pinDeadline = 0, pinDetach = null, pinAborted = false;
 
     const heroState = {
@@ -180,6 +188,7 @@
       fadeItems.length = 0;
     };
 
+    const canStepFade = () => !isDestroyed() && canStreamMotion() && fadeItems.length && !docOf()?.hidden;
     const scheduleFadeStep = (now, useTimer) => {
       if (isDestroyed() || !fadeItems.length) return;
       if (docOf()?.hidden) return clearHighlightFade();
@@ -189,7 +198,7 @@
         if (fadeTimer) return;
         fadeTimer = ST(() => {
           fadeTimer = 0;
-          if (isDestroyed() || !canStreamMotion() || !fadeItems.length || docOf()?.hidden) return clearHighlightFade();
+          if (!canStepFade()) return clearHighlightFade();
           if (!fadeRaf && !(fadeRaf = rAF(stepHighlightFade))) clearHighlightFade();
         }, mx(8, rd(delay - 6)));
         return;
@@ -200,7 +209,7 @@
 
     function stepHighlightFade(ts) {
       clearFadeTimer(); fadeRaf = 0;
-      if (isDestroyed() || !canStreamMotion() || !fadeItems.length || docOf()?.hidden) return clearHighlightFade();
+      if (!canStepFade()) return clearHighlightFade();
       const now = typeof ts === 'number' && isFin(ts) ? ts : nowOf();
       if (nextFadeDueAt > 0 && now < nextFadeDueAt - 1) return scheduleFadeStep(now, true);
       const buckets = getHlBuckets();
@@ -325,11 +334,12 @@
       return true;
     };
 
+    const clrEntryTimers = () => { convEntryTimer = cT(convEntryTimer); convEntryRaf = cAF(convEntryRaf); };
     const clearTransientTimers = () => {
       convEntrySeq++; convSwapSeq++;
       clearConvEntryPin();
       if (isDestroyed()) lastPinVp = null;
-      convEntryTimer = cT(convEntryTimer); convEntryRaf = cAF(convEntryRaf);
+      clrEntryTimers();
       wfClickTimer = cT(wfClickTimer); sweepTimer = cT(sweepTimer); runHoldTimer = cT(runHoldTimer);
       convSwapExitTm = cT(convSwapExitTm); convDipEl = null; sentBubbleUntil = 0;
       clrAnims(swapAnims); clrAnims(splitAnims);
@@ -340,7 +350,7 @@
     const cancelDeferredHydration = () => {
       convEntrySeq++;
       clearConvEntryPin();
-      convEntryTimer = cT(convEntryTimer); convEntryRaf = cAF(convEntryRaf);
+      clrEntryTimers();
       hydrateRaf = cAF(hydrateRaf); unfoldRaf = cAF(unfoldRaf);
       sparkQueue = []; iconQueue = []; unfoldQueue = [];
     };
@@ -420,7 +430,7 @@
 
     const clearWorkedForAutoUnfoldAttrs = () => { const d = docOf(); raAll(d, A_AU); raAll(d, A_OO); };
 
-    // 批量展开工具组并保护滚动：先读后写、防焦点抢滚 blur、同步+rAF 贴底或上方展开 delta 补偿
+    // Preserve bottom following; native overflow anchoring owns history positions.
     const clickGroupWithScrollSync = (buttons) => {
       if (!buttons?.length) return;
       const d = docOf(), prevActive = d?.activeElement || null, validBtns = [], snaps = new Map();
@@ -432,11 +442,9 @@
         let snap = snaps.get(vp);
         if (!snap) {
           const prevMax = vpMaxScrollTop(vp), prevTop = vp.scrollTop || 0;
-          snap = { prevMax, prevTop, pin: isConvEntryPinActive(vp) || prevMax - prevTop <= ENTRY_PIN_NEAR_PX, vr: rectOf(vp), above: 0, doneDelta: 0 };
+          snap = { top: prevTop, pin: isConvEntryPinActive(vp) || prevMax - prevTop <= 1 };
           snaps.set(vp, snap);
         }
-        const br = rectOf(btn);
-        if (snap.vr?.height > 0 && br && br.top < snap.vr.top + snap.vr.height * 0.45) snap.above++;
       }
       if (!validBtns.length) return;
       for (const btn of validBtns) T(() => btn.click());
@@ -448,18 +456,17 @@
         const writes = [];
         for (const [vp, s] of snaps) {
           if (!isConn(vp)) continue;
-          const nextMax = vpMaxScrollTop(vp), curTop = vp.scrollTop || 0, delta = nextMax - s.prevMax;
-          if (s.pin && !(pinAborted && lastPinVp === vp)) {
-            if (curTop < nextMax - 1) writes.push([vp, nextMax, true, null, 0]);
-            else if (isConvEntryPinActive(vp)) writes.push([vp, null, true, null, 0]);
-          } else if (delta > s.doneDelta && s.above > 0) {
-            writes.push([vp, s.prevTop + delta, false, s, delta]);
-          }
+          if (!s.pin || (pinAborted && lastPinVp === vp)) continue;
+          const curTop = vp.scrollTop || 0;
+          // A gesture or native anchor moved it after the snapshot: yield ownership.
+          if (M.abs(curTop - s.top) > 1) { snaps.delete(vp); continue; }
+          writes.push([vp, vpMaxScrollTop(vp), s]);
         }
-        for (const [vp, nextTop, extend, snapRef, nextDelta] of writes) {
-          if (nextTop !== null) vp.scrollTop = nextTop;
-          if (snapRef) snapRef.doneDelta = nextDelta;
-          if (extend && isConvEntryPinActive(vp)) armPinQuietClose(260);
+        for (let i = 0; i < writes.length; i++) {
+          const wr = writes[i], vp = wr[0], nextTop = wr[1], snap = wr[2];
+          if (nextTop - snap.top > 1) vp.scrollTop = nextTop;
+          snap.top = nextTop;
+          if (isConvEntryPinActive(vp)) armPinQuietClose(260);
         }
       };
       syncScroll();
@@ -605,7 +612,7 @@
         const nr = measuredRect || rectOf(inputBox), rawDelta = r && nr ? rd(r.top - nr.top) : -160;
         const hostFade = !!(closestOf(inputBox, '.animate-fade-in, .no-transitions') || closestOf(formalConv, '.no-transitions') || clHas(formalConv, 'no-transitions'));
         const dy = hostFade ? mx(-24, mn(0, rawDelta === 0 ? -10 : rd(rawDelta * 0.08))) : mx(-420, mn(-24, rawDelta === 0 ? -140 : rawDelta));
-        T(() => motionEngine.spring(inputBox, [{ transform: `translateY(${dy}px) scale(${hostFade ? 0.996 : 0.985})` }, { transform: 'translateY(0) scale(1)' }], { durationMs: hostFade ? 220 : 480, stiffness: hostFade ? 360 : 310, damping: hostFade ? 32 : 28, slot: 'liftoff-dock' }));
+        T(() => onAnimDone(motionEngine.spring(inputBox, [{ transform: `translateY(${dy}px) scale(${hostFade ? 0.996 : 0.985})` }, { transform: 'translateY(0) scale(1)' }], { durationMs: hostFade ? 220 : 480, stiffness: hostFade ? 360 : 310, damping: hostFade ? 32 : 28, slot: 'liftoff-dock' }), 'liftoff-dock'));
       }
       liftoffBubbleUntil = markLiftoffBubble(formalConv) ? 0 : now + 900;
       convAuraCtl?.triggerLiftoffEbb?.(now);
@@ -618,7 +625,7 @@
       rippleCtl?.triggerTideSwell?.();
       if (isF(motionEngine?.stagger)) {
         const items = [qs(home, _ts('home-greeting')), qs(home, '.ag-cs-home-panel'), qs(home, S_IB)].filter(Boolean);
-        if (items.length) T(() => motionEngine.stagger(items, [{ transform: 'translateY(8px)' }, { transform: 'translateY(0px)' }], { durationMs: 200, delayStep: 20, stepMs: 20, stiffness: 360, damping: 32, slot: 'home-return' }));
+        if (items.length) T(() => onAnimDone(motionEngine.stagger(items, [{ transform: 'translateY(8px)' }, { transform: 'translateY(0px)' }], { durationMs: 200, delayStep: 20, stepMs: 20, stiffness: 360, damping: 32, slot: 'home-return' }), 'home-return'));
       }
     };
 
@@ -683,8 +690,9 @@ const isSidebarRowRunning = (row) => !!(row && (qs(row, S_SLS) || (() => { const
       return false;
     };
 
+    const canStampRow = (row) => !!(row && docOf() && !isSbOff());
     const lockSidebarRowRunningOnPointerDown = (row) => {
-      if (!row || !docOf() || isSbOff()) return false;
+      if (!canStampRow(row)) return false;
       const now = nowOf(), cid = getSidebarRowCid(row), heldAt = heldAtOf(row, cid);
       if (!(ha(row, A_RR) || isSidebarRowRunning(row) || (heldAt > 0 && now - heldAt <= SIDEBAR_RUN_HOLD_MS))) return false;
       markRun(row, cid, now);
@@ -694,7 +702,7 @@ const isSidebarRowRunning = (row) => !!(row && (qs(row, S_SLS) || (() => { const
     };
 
     const stampSidebarRowRunningImmediate = (row) => {
-      if (!row || !docOf() || isSbOff()) return false;
+      if (!canStampRow(row)) return false;
       const run = resolveSidebarRowRunning(row, isSidebarRowRunning(row), nowOf());
       if (run) guardMut(() => tA(row, A_RR, true));
       return run;
@@ -740,8 +748,10 @@ states.push([r, run]);
     const wa = (el, k, d, e = SP, f = 'none', dl = 0) => (isF(el?.animate) ? T(() => el.animate(k, { duration: d, easing: e, fill: f, delay: dl })) : null);
     const wO = (el, d, dl = 0) => wa(el, [{ opacity: 0 }, { opacity: 1 }], d, 'ease-out', 'backwards', dl);
     const clrAnims = (list = swapAnims) => {
+      const had = list.length > 0;
       for (const a of list) T(() => a?.cancel?.());
       list.length = 0;
+      if (had && list === swapAnims && isF(onComposerGeomChange) && !isDestroyed()) T(() => onComposerGeomChange('conv-swap-cancel'));
     };
     const trackA = (a, list = swapAnims) => {
       if (a) list.push(a);
@@ -764,8 +774,10 @@ states.push([r, run]);
       if (!row || !canGpuMotion() || ga(row, 'data-selected') === 'true') return null;
       const cv = findFormalConvView();
       if (!cv) return null;
-      const v = qs(cv, S_VP), p = peOf(v), i = AF(qsa(docOf(), S_SBR)).indexOf(row);
-      return [(v && p !== cv ? p : v) || cv, sbIndex >= 0 && i >= 0 && i < sbIndex ? -1 : 1];
+      const v = qs(cv, S_VP), p = peOf(v), target = v && p !== cv ? p : v;
+      if (!target) return null;
+      const i = AF(qsa(docOf(), S_SBR)).indexOf(row);
+      return [target, sbIndex >= 0 && i >= 0 && i < sbIndex ? -1 : 1];
     };
     const prepareConvPressDip = (row) => {
       if (!row) {
@@ -782,14 +794,14 @@ states.push([r, run]);
     const prepareConvSwitchExit = (row) => {
       const c = activeVp(row);
       if (!c) return;
-      const [w, dr] = c, seq = ++convSwapSeq, y = dr * -22;
+      const w = c[0], dr = c[1], seq = ++convSwapSeq, y = dr * -22;
       convDipEl = null; convSwapExitTm = cT(convSwapExitTm); clrAnims();
-      trackA(wa(w, [K1, kf(0, y * 0.6, 1, .92)], 150, 'cubic-bezier(.4,0,1,1)', 'forwards'));
+      trackA(onAnimDone(wa(w, [K1, kf(0, y * 0.6, 1, .92)], 150, 'cubic-bezier(.4,0,1,1)', 'forwards'), 'conv-swap-exit'));
       convSwapExitTm = ST(() => {
         convSwapExitTm = 0;
         if (seq !== convSwapSeq || isDestroyed()) return;
         clrAnims();
-        if (isConn(w)) wa(w, [{ opacity: .92 }, K1], 160, 'ease-out');
+        if (isConn(w)) onAnimDone(wa(w, [{ opacity: .92 }, K1], 160, 'ease-out'), 'conv-swap-recover');
       }, 380);
     };
     const triggerSplitTransition = (splitEl, toDual) => {
@@ -813,7 +825,7 @@ states.push([r, run]);
     const triggerSendLaunch = (scopeEl, btn) => {
       if (!canGpuMotion()) return;
       const card = closestOf(scopeEl, S_SC) || qs(closestOf(scopeEl, S_IB) || docOf(), S_SC);
-      if (card) wa(card, [K0, kf(0, 3, .994), K0], 240);
+      if (card) onAnimDone(wa(card, [K0, kf(0, 3, .994), K0], 240), 'send-launch');
       if (btn) wa(btn, [K0, kf(0, -5, 1.14), K0], 260);
       const cv = closestOf(scopeEl, S_CV) || findFormalConvView();
       if (cv) for (const b of qsa(cv, S_UMB)) seenSentBubbles.add(b);
@@ -826,11 +838,11 @@ states.push([r, run]);
       if (!snap || !d) return;
       if (isSbOff()) {
         rmAll(d, '.ag-cs-sidebar-glide-pill');
-        if (snap.st) for (const [row] of snap.st) tA(row, A_RR, false);
+        if (snap.st) for (let i = 0; i < snap.st.length; i++) tA(snap.st[i][0], A_RR, false);
         runHoldTimer = cT(runHoldTimer); runningCidMap.clear(); clearSwapGuards();
         return rstSb();
       }
-      if (snap.st) for (const [row, run] of snap.st) tA(row, A_RR, run);
+      if (snap.st) for (let i = 0; i < snap.st.length; i++) tA(snap.st[i][0], A_RR, snap.st[i][1]);
       if (snap.e) { clearSwapGuards(); return rstSb(); }
       const selIdx = snap.i, curCid = snap.cid, selRow = snap.r, cs = snap.s, lr = snap.l, st = snap.t;
       if (!selRow) return;
@@ -854,12 +866,13 @@ states.push([r, run]);
           T(() => motionEngine?.glideIndicator?.(pill, fromRect, cs, { durationMs: 240, stiffness: 390, damping: 32, mass: 0.9 }));
           scheduleTransient(() => pill.remove(), 260);
           if (canGpuMotion()) {
-            const dy = dir === 'down' ? -28 : 28, hs = [];
+            const dy = dir === 'down' ? -28 : 28;
             for (const vp of targets) {
               const p = peOf(vp), w = p && ga(p, 'data-ag-cs-vp-wrap') === '1' ? p : vp;
-              hs.push(trackA(wa(w, [kf(0, dy, 1, .92), K1], 240, SP, 'backwards')));
+              trackA(wa(w, [kf(0, dy, 1, .92), K1], 240, SP, 'backwards'));
             }
-            deferPlay(hs, swapAnims);
+            // Existing conversation layers can start immediately on the compositor.
+            // Pausing here adds a blank frame whenever the main thread is busy.
           }
         }
         if (isMotionUltra()) {
@@ -999,14 +1012,14 @@ states.push([r, run]);
         if (vpP && vpP !== cv) setAttrIfChanged(vpP, 'data-ag-cs-vp-wrap', '1');
       }
       if (inHome && !measured?.homeComposerSampled) sampleHomeComposerRect();
-      if (!heroState.routeInitialized) { heroState.routeInitialized = true; heroState.wasInHome = inHome; heroState.wasInFormalConv = inFormalConv; }
+      if (!heroState.routeInitialized) heroState.routeInitialized = true;
       else {
         if (!(suppressEntryMotionUntil > nowOf())) {
           if (heroState.wasInHome && !inHome && inFormalConv) triggerHeroALiftoff(formalConv, measured?.convInputRect || null);
           else if (heroState.wasInFormalConv && !heroState.wasInHome && inHome) triggerHeroBHomeReturn();
         } else liftoffBubbleUntil = 0;
-        heroState.wasInHome = inHome; heroState.wasInFormalConv = inFormalConv;
       }
+      heroState.wasInHome = inHome; heroState.wasInFormalConv = inFormalConv;
       if (formalConv) {
         if (liftoffBubbleUntil > 0 && (nowOf() > liftoffBubbleUntil || markLiftoffBubble(formalConv))) liftoffBubbleUntil = 0;
         if (sentBubbleUntil > 0 && (nowOf() > sentBubbleUntil || markFreshSentBubble(formalConv))) sentBubbleUntil = 0;
@@ -1205,11 +1218,12 @@ trig.el = null;
 }
 return isFin(trig.x) && isFin(trig.y) ? trig : null;
 };
+const eachOvpDiv = (d, fn) => { for (const el of qsa(d, S_OVP)) { const p = peOf(el); if (p && tagOf(p) === 'DIV') fn(p); } };
 const measureNewLensOverlays = () => {
 const d = docOf();
 if (!isMotionStandardOrUltra() || !d) return [];
 const cands = new Set([...qsa(d, `.agy-overlay,.agy-fastpick,${_ts('context-menu-popup')},${_ts('context-menu-submenu-popup')}`)]);
-for (const el of qsa(d, S_OVP)) { const p = peOf(el); if (p && tagOf(p) === 'DIV') cands.add(p); }
+eachOvpDiv(d, (p) => cands.add(p));
 const freshNew = [], bus = getBus();
 for (const ov of cands) if (!ha(ov, 'data-hover-card-popup') && !seenOverlays.has(ov) && !bus?.isSkipped?.(ov)) freshNew.push(ov);
 if (!freshNew.length) return [];
@@ -1240,10 +1254,7 @@ if (idx >= 12) break;
 const syncLensOverlayOrigins = (measuredOverlays) => {
 const d = docOf();
 if (!d) return;
-for (const el of qsa(d, S_OVP)) {
-const p = peOf(el);
-if (p && tagOf(p) === 'DIV') { setAttrIfChanged(p, 'data-ag-cs-overview-shell', '1'); setAttrIfChanged(p, 'data-ag-cs-prism-box', '1'); setAttrIfChanged(p, 'data-ag-cs-prism-mirror', '1'); }
-}
+eachOvpDiv(d, (p) => { setAttrIfChanged(p, 'data-ag-cs-overview-shell', '1'); setAttrIfChanged(p, 'data-ag-cs-prism-box', '1'); setAttrIfChanged(p, 'data-ag-cs-prism-mirror', '1'); });
 if (!isMotionStandardOrUltra()) return;
 if (measuredOverlays) return applyLensOverlays(measuredOverlays);
 const bus = getBus();
@@ -1257,7 +1268,7 @@ applyLensOverlays(measureNewLensOverlays());
 };
 const scheduleDeferredConvEntry = (fn, delayMs = 65, frame2Fn = null) => {
 const seq = ++convEntrySeq;
-convEntryTimer = cT(convEntryTimer); convEntryRaf = cAF(convEntryRaf);
+clrEntryTimers();
 convEntryTimer = ST(() => {
 convEntryTimer = 0;
 if (isDestroyed() || seq !== convEntrySeq) return;

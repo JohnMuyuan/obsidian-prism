@@ -58,6 +58,20 @@ export function syncBundleForConfigRefresh(orch, preCfg, persistentSpecs, isEnab
   const currentCfg = typeof cdp.readConfig === 'function' ? cdp.readConfig() : (preCfg || {});
   const changedKeys = diffConfigKeys(orch._lastBroadcastCfg, currentCfg);
   if (changedKeys.size === 0) {
+    const missingSpecs = persistentSpecs.filter(
+      (spec) => isEnabledFn(orch, spec, currentCfg) && !(spec.id === 'omni' && !orch.services?.omniServer) && !orch.getChannelExpr?.(spec.id)
+    );
+    if (missingSpecs.length === 0) {
+      return { fastPath: true, changedKeys, currentCfg };
+    }
+    const cacheOpts = orch.getChannelCacheOpts(true);
+    let builtAny = false;
+    if (cacheOpts && !cacheOpts.deferCacheWrite) cacheOpts.deferCacheWrite = true;
+    for (const spec of missingSpecs) {
+      orch.buildChannelExpr(spec, currentCfg, cacheOpts, { allowSidebarWithoutReadConfig: true });
+      if (cacheOpts) builtAny = true;
+    }
+    if (builtAny && orch.isRunning?.()) orch.scheduleBundleCacheFlush?.();
     return { fastPath: true, changedKeys, currentCfg };
   }
 
@@ -69,15 +83,19 @@ export function syncBundleForConfigRefresh(orch, preCfg, persistentSpecs, isEnab
   orch.codeHash = m ? m[1] : '';
   if (cacheOpts) builtAny = true;
 
-  if (changedKeys.has('language') || changedKeys.has('lang') || changedKeys.has('hostLocalization')) {
+  if (changedKeys.has('language') || changedKeys.has('lang') || changedKeys.has('hostLocalization') || changedKeys.has('compatSeeded')) {
     orch.swarmManager?.resetCompiledCache?.();
     orch.setChannelExpr?.('settings', '');
   }
 
   for (const spec of persistentSpecs) {
     if (!shouldRebuildSpecOnDiff(orch, spec, currentCfg, changedKeys)) continue;
-    if (!isEnabledFn(orch, spec, currentCfg) && spec.id !== 'omni' && !spec.tracksSkippedNonHost) {
+    if (!isEnabledFn(orch, spec, currentCfg) && spec.id !== 'omni' && (!spec.tracksSkippedNonHost || spec.id === 'composerDrafts')) {
       orch.setChannelExpr?.(spec.id, '');
+      if (spec.id === 'composerDrafts') {
+        const wasOn = Boolean(orch._lastBroadcastCfg && (orch._lastBroadcastCfg.composerDrafts === 'on' || orch._lastBroadcastCfg.composerDrafts === true));
+        try { orch.releaseComposerDraftsOnOff?.({ purge: wasOn }); } catch {}
+      }
       continue;
     }
     orch.buildChannelExpr(spec, currentCfg, cacheOpts, { allowSidebarWithoutReadConfig: true });

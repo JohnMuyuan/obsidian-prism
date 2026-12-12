@@ -54,6 +54,7 @@ const PURGE_DATA_FILES = Object.freeze([
   'obsidian-prism-proxy.json',
   'obsidian-prism-network-proxy.json',
   'obsidian-prism-we-props.json',
+  'obsidian-prism-drafts.json',
 ]);
 const DEFAULT_OBSOLETE_PATHS = Object.freeze([
   // 历史已退役模块（原 Swarm 独立包与废弃壁纸 Studio 独立网页前端，仓内已清零）
@@ -278,9 +279,16 @@ function normalizeStagedFilesInput(stagedFiles) {
     }
     throw new Error(`Unsupported staged entry for "${rel}"`);
   };
-  if (stagedFiles instanceof Map) for (const [k, v] of stagedFiles.entries()) add(k, v);
-  else if (Array.isArray(stagedFiles)) for (const item of stagedFiles) if (item && typeof item === 'object') add(item.path ?? item.name, item);
-  else if (stagedFiles && typeof stagedFiles === 'object') for (const [k, v] of Object.entries(stagedFiles)) add(k, v);
+  if (stagedFiles instanceof Map) {
+    for (const [k, v] of stagedFiles.entries()) add(k, v);
+  } else if (Array.isArray(stagedFiles)) {
+    for (const item of stagedFiles) {
+      if (!item || typeof item !== 'object') throw new Error('Invalid staged file entry');
+      add(item.path ?? item.name, item);
+    }
+  } else if (stagedFiles && typeof stagedFiles === 'object') {
+    for (const [k, v] of Object.entries(stagedFiles)) add(k, v);
+  }
   return map;
 }
 

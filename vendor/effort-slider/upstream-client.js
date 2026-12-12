@@ -7,6 +7,8 @@ if (root && typeof root === "object") root.AntigravityCodexEffortSlider = export
 } catch (err) {}
 })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : this, function (globalRoot) {
 var STYLE_ELEMENT_ID = "ag-codex-effort-slider-styles", KNOB_RADIUS = 14, ENERGY_START = 0, ENERGY_END = 0.5;
+var _MS = globalRoot?.__agPrismModelSync;
+if (!_MS && typeof require === "function") try { _MS = require("./model-sync-helper.js"); } catch {}
 var _A_HP = "data-ces-hide-panel", _A_EG = "data-ces-effort-group-item", _A_HI = "data-ces-has-icon", _A_L2 = "data-ag-cs-orch-l2", _A_L3 = "data-ag-cs-orch-l3", _A_SUB = "data-ag-cs-model-submenu", _A_OR = "data-ces-orch-row", _A_SEL = "data-ces-model-selected", _A_OT = "data-ces-orch-tunable", PANEL_SHELL_ATTR = "data-ces-panel-shell", _S_MP = '[data-testid="model-selector-panel"]', _S_EG = '[data-testid="model-selector-effort-group"]', _S_ER = '[data-testid="model-selector-effort-group-row"]', _S_EH = '[data-testid="model-selector-effort-header"]', _S_EOPT = '[data-testid="model-selector-effort-option"]', _S_MI = '[data-testid="model-selector-item"]', _S_MO = '[data-testid="model-selector-orchestrator"]';
 var AG_EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 var AG_EFFORT_LABELS = { off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
@@ -495,7 +497,7 @@ if (!tp && idx <= first) return lo;
 if (isClaude && n === 3 && idx === 1) return "#a78bfa";
 return mixHex(lo, hi, clamp01((idx - first) / Math.max(1, n - 1 - first)));
 }
-var SLIDER_CSS = "@keyframes ces-sweep{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}@keyframes ces-star-sweep{0%{transform:translate3d(0,0,0);opacity:0}6%,94%{opacity:1}100%{transform:translate3d(-100%,0,0);opacity:0}}.ces-inline,.ces-root,.ces-track,.ces-ag-section,.ces-ag-effort-row{box-sizing:border-box}.ces-inline,.ces-root,.ces-ag-section{user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important}.ces-inline{width:100%;padding-top:6px}.ces-root{position:relative;width:100%;outline:none!important;box-shadow:none!important}.ces-track{position:relative;width:100%;height:28px;border-radius:999px;background:rgba(128,128,145,.18);box-shadow:inset 0 1px 2px rgba(0,0,0,.24),inset 0 0 0 1px rgba(255,255,255,.06);cursor:pointer;touch-action:none;transition:opacity .15s,box-shadow .2s}.ces-root[data-energy='1'] .ces-track{box-shadow:0 0 calc(var(--ces-energy,0) * 16px) rgba(168,85,247,.5),inset 0 1px 2px rgba(0,0,0,.24)}.ces-root[data-energy='0'] .ces-star,.ces-root[data-energy='0'] .ces-energy__sweep{animation-play-state:paused}.ces-track.is-locked{opacity:.45;cursor:not-allowed;filter:saturate(.25)}.ces-fill,.ces-energy,.ces-stars{position:absolute;top:0;left:0;bottom:0;width:var(--ces-fill,14px);border-radius:14px 0 0 14px;pointer-events:none}.ces-fill{background:var(--ces-fill-bg,#4d93f8);overflow:hidden}.ces-energy{overflow:hidden;opacity:var(--ces-energy,0);transition:opacity .2s;background:linear-gradient(90deg,#3b1178,#6d28d9 30%,#9333ea 62%,#c084fc)}.ces-energy__sweep{position:absolute;inset:0;background:linear-gradient(100deg,transparent 18%,rgba(255,255,255,.3) 50%,transparent 82%);transform:translateX(100%);animation:ces-sweep 2.4s linear infinite;pointer-events:none}.ces-stars{opacity:var(--ces-star-opacity,0);transition:opacity .2s;overflow:hidden}.ces-star{position:absolute;left:0;right:0;height:3px;margin-top:-1.5px;pointer-events:none;animation:ces-star-sweep linear infinite}.ces-star__dot{position:absolute;left:100%;top:0;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#f5f3ff;box-shadow:0 0 5px rgba(216,180,254,.95);opacity:var(--ces-b,1);transform:scale(var(--ces-b,1))}.ces-ticks{position:absolute;inset:0;pointer-events:none}.ces-tick{position:absolute;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:rgba(255,255,255,.28);pointer-events:none;transition:background-color .12s}.ces-tick.is-on{background:rgba(255,255,255,.65)}.ces-tick.is-dim{background:rgba(255,255,255,.28)}.ces-knob{position:absolute;top:50%;left:var(--ces-fill,14px);width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.34),0 0 0 .5px rgba(0,0,0,.06);pointer-events:none}.ces-root[data-ces-dragging='1'] .ces-knob{will-change:transform}.ces-root[data-theme='claude'] .ces-stars,.ces-root[data-theme='claude'] .ces-energy{display:none!important}.ces-root[data-theme='claude'] .ces-track{background:rgba(128,128,145,.16);box-shadow:inset 0 1px 2px rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.08)}.ces-root[data-theme='claude'][data-energy='1'] .ces-track{box-shadow:0 0 16px rgba(167,139,250,.45),inset 0 1px 2px rgba(0,0,0,.22)}.ces-root[data-theme='claude'] .ces-knob{width:24px;height:30px;margin:-15px 0 0 -12px;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,.4),0 0 0 .5px rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center}.ces-knob-notch{display:none;width:2px;height:10px;border-radius:999px;background:rgba(0,0,0,.28)}.ces-root[data-theme='claude'] .ces-knob-notch{display:block}.ces-claude-canvas{position:absolute;left:0;top:0;border-radius:14px 0 0 14px;display:none;pointer-events:none}.ces-root[data-theme='claude'][data-energy='1'] .ces-claude-canvas{display:block}@keyframes ces-claude-rise{0%{transform:translateY(20%) scale(.98);opacity:.15}60%{opacity:1}85%{transform:translateY(-2%) scale(1.01)}100%{transform:none;opacity:1}}.ces-ag-effort-value:is(.is-claude-changing,.ces-text-rise){animation:ces-claude-rise .24s cubic-bezier(.2,.85,.25,1)}html [data-ces-panel-shell='1'],html .agy-overlay[data-ag-cs-model-overlay='1']{width:min(368px,calc(100vw - 24px))!important;min-width:min(368px,calc(100vw - 24px))!important;max-width:min(368px,calc(100vw - 24px))!important;box-sizing:border-box!important;overflow-x:clip!important}[data-testid='model-selector-panel'].ces-ag-panel-enhanced{width:min(368px,calc(100vw - 24px))!important;min-width:min(368px,calc(100vw - 24px))!important;max-width:min(368px,calc(100vw - 24px))!important;box-sizing:border-box!important;overflow-x:hidden!important;max-height:26rem!important}html [data-ces-panel-shell='1'] [data-testid='model-selector-panel'].ces-ag-panel-enhanced,html .agy-overlay[data-ag-cs-model-overlay='1'] [data-testid='model-selector-panel'].ces-ag-panel-enhanced{width:100%!important;min-width:0!important;max-width:100%!important}[data-testid='model-selector-panel'] [role='menuitem']{max-width:100%;min-width:0;box-sizing:border-box}[data-testid='model-selector-panel'] [role='menuitem']>:is(div,span):not(.shrink-0):not(.rounded-full):not([data-ces-has-icon='1']),[data-testid='model-selector-panel'] [role='menuitem'] [data-testid='model-selector-effort-group']{min-width:0;overflow:hidden;text-overflow:ellipsis}.ces-ag-section,.ces-ag-effort-row,.ces-track{outline:none!important}.ces-ag-section,.ces-ag-effort-row{display:flex;flex-direction:column;width:100%;max-width:100%;min-width:0}.ces-ag-section{flex-shrink:0;pointer-events:auto!important}.ces-ag-effort-row{padding:6px 8px 8px;border-radius:6px;transition:box-shadow .2s,background-color .2s}.ces-ag-effort-row:hover{background:rgba(128,128,145,.08)}.ces-ag-effort-row[data-ces-max='true'],[data-ces-effort-row='true'][data-ces-max='true']{box-shadow:inset 0 0 0 1px rgba(139,92,246,.42),0 0 14px -4px rgba(139,92,246,.45)!important;background:rgba(139,92,246,.06)}.ces-ag-effort-head{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:18px;padding:1px 2px;font-size:12px;line-height:16px;overflow-y:clip;overflow-clip-margin:10px}.ces-ag-effort-title{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;font-weight:500;opacity:.9}.ces-ag-effort-value{position:relative;z-index:1;display:inline-block;flex-shrink:0;white-space:nowrap;text-align:right;font-size:12px;font-weight:600;transition:color .15s}.ces-ag-effort-value::before,.ces-ag-effort-value::after{content:'';position:absolute;border-radius:999px;pointer-events:none;opacity:0;z-index:-1}.ces-ag-effort-value::before{inset:-4px -8px;background:radial-gradient(ellipse,rgba(255,255,255,.45),var(--ces-glow-color,rgba(192,132,252,.55)) 48%,transparent 76%)}.ces-ag-effort-value::after{top:50%;left:50%;width:74px;height:26px;transform:translate(-50%,-50%) scale(.6);background:radial-gradient(ellipse,var(--ces-glow-color,rgba(168,85,247,.85)),var(--ces-glow-color,rgba(168,85,247,.45)) 45%,transparent 75%);filter:blur(8px)}@keyframes ces-glow-flash{0%{opacity:.95;transform:translate(-50%,-50%) scale(.65)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.18)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.55)}}@keyframes ces-text-bloom{0%{opacity:.85;transform:scale(.92)}30%{opacity:1;transform:scale(1.12)}100%{opacity:0;transform:scale(1.24)}}.ces-ag-effort-value.is-glowing::before{animation:ces-text-bloom .4s cubic-bezier(.16,1,.3,1) forwards}.ces-ag-effort-value.is-glowing::after{animation:ces-glow-flash .4s cubic-bezier(.16,1,.3,1) forwards}@media (prefers-reduced-motion:reduce){:root:not([data-ag-cs-ignore-rm='1']) :is(.ces-panel-shaking,.ces-ag-effort-value.is-glowing,.ces-ag-effort-value.is-glowing::before,.ces-ag-effort-value.is-glowing::after,.ces-ag-effort-value.ces-text-rise,.ces-ag-effort-value.is-claude-changing){animation:none!important}}html[data-ces-slider-ready='1'] [data-ces-hide-panel='1'],html[data-ces-slider-ready='1'] [data-ag-cs-orch-l3='1']{display:none!important;visibility:hidden!important;pointer-events:none!important;opacity:0!important}html[data-ces-slider-ready='1'] [role='menuitem'][data-ces-effort-group-item='1']>span.shrink-0:last-child,html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>svg:last-child:not(:first-child):not(.lucide-check),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>span[data-ces-has-icon='1']:last-child:not(:first-child),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>:is(div,span):last-child>svg:last-child:not(.lucide-check){display:none!important}html[data-ces-slider-ready='1'] [role='menuitem'][data-ces-effort-group-item='1']>.group-hover\\:hidden,html[data-ces-slider-ready='1'] [role='menuitem'][data-ces-effort-group-item='1']>.can-hover\\:group-hover\\:hidden{display:flex!important}html[data-ces-slider-ready='1'] :is([role='menuitem'][data-ces-effort-group-item='1'],[data-ces-orch-row='1']):not([data-disabled]):hover{background:var(--secondary,rgba(128,128,145,.12));color:var(--foreground,inherit)}[role='menuitem'][data-ces-model-selected='true'],[data-ces-orch-row='1'][data-ces-model-selected='true']{background:rgba(128,128,145,.14)}.ces-set{position:fixed;z-index:2147483646;width:268px;padding:12px;border-radius:10px;background:rgba(24,24,28,.96);color:#f4f4f6;border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 32px rgba(0,0,0,.55);backdrop-filter:blur(12px);font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;box-sizing:border-box;user-select:none}.ces-set-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08);font-weight:600;font-size:12.5px}.ces-set-ver{font-size:11px;font-weight:400;opacity:.55}.ces-set-group{margin-bottom:10px}.ces-set-label{margin-bottom:5px;font-size:11px;opacity:.72}.ces-set-opts{display:flex;gap:4px}.ces-set-opt{flex:1;padding:5px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#d4d4d8;font-size:11.5px;cursor:pointer;text-align:center;transition:background-color .12s ease,border-color .12s ease,color .12s ease}.ces-set-opt:hover{background:rgba(255,255,255,.1);color:#fff}.ces-set-opt.is-on{background:rgba(139,92,246,.28);border-color:rgba(139,92,246,.75);color:#fff;font-weight:600}.ces-set-actions{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}.ces-set-btn{flex:1;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#e4e4e7;font-size:11px;cursor:pointer}.ces-set-btn:hover{background:rgba(255,255,255,.14)}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']{grid-template-rows:auto auto}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']>[role='separator']{grid-row:1;grid-column:1}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']>:is(.ces-ag-effort-row,[data-testid='orchestrator-effort-bar']){grid-row:2!important;grid-column:1!important}html[data-ag-cs-style][data-ag-cs-win-blur='1']:is([data-ag-cs-perf-mode='performance'],[data-ag-cs-perf-mode='eco']) :is(.ces-star,.ces-energy__sweep){animation-play-state:paused!important}html[data-ag-cs-style][data-ag-cs-perf-mode='performance'] :is(.ces-star,.ces-energy__sweep){animation-timing-function:steps(24)!important}html[data-ag-cs-style]:is([data-ag-cs-perf-mode='performance'],[data-ag-cs-motion='off']) .ces-set{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(24,24,28,.99)}";
+var SLIDER_CSS = "@keyframes ces-sweep{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}@keyframes ces-star-sweep{0%{transform:translate3d(0,0,0);opacity:0}6%,94%{opacity:1}100%{transform:translate3d(-100%,0,0);opacity:0}}.ces-inline,.ces-root,.ces-track,.ces-ag-section,.ces-ag-effort-row{box-sizing:border-box}.ces-inline,.ces-root,.ces-ag-section{user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important}.ces-inline{width:100%;padding-top:6px}.ces-root{position:relative;width:100%;outline:none!important;box-shadow:none!important}.ces-track{position:relative;width:100%;height:28px;border-radius:999px;background:rgba(128,128,145,.18);box-shadow:inset 0 1px 2px rgba(0,0,0,.24),inset 0 0 0 1px rgba(255,255,255,.06);cursor:pointer;touch-action:none;transition:opacity .15s,box-shadow .2s}.ces-root[data-energy='1'] .ces-track{box-shadow:0 0 calc(var(--ces-energy,0) * 16px) rgba(168,85,247,.5),inset 0 1px 2px rgba(0,0,0,.24)}.ces-root[data-energy='0'] .ces-star,.ces-root[data-energy='0'] .ces-energy__sweep{animation-play-state:paused}.ces-track.is-locked{opacity:.45;cursor:not-allowed;filter:saturate(.25)}.ces-fill,.ces-energy,.ces-stars{position:absolute;top:0;left:0;bottom:0;width:var(--ces-fill,14px);border-radius:14px 0 0 14px;pointer-events:none}.ces-fill{background:var(--ces-fill-bg,#4d93f8);overflow:hidden}.ces-energy{overflow:hidden;opacity:var(--ces-energy,0);transition:opacity .2s;background:linear-gradient(90deg,#3b1178,#6d28d9 30%,#9333ea 62%,#c084fc)}.ces-energy__sweep{position:absolute;inset:0;background:linear-gradient(100deg,transparent 18%,rgba(255,255,255,.3) 50%,transparent 82%);transform:translateX(100%);animation:ces-sweep 2.4s linear infinite;pointer-events:none}.ces-stars{opacity:var(--ces-star-opacity,0);transition:opacity .2s;overflow:hidden}.ces-star{position:absolute;left:0;right:0;height:3px;margin-top:-1.5px;pointer-events:none;animation:ces-star-sweep linear infinite}.ces-star__dot{position:absolute;left:100%;top:0;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#f5f3ff;box-shadow:0 0 5px rgba(216,180,254,.95);opacity:var(--ces-b,1);transform:scale(var(--ces-b,1))}.ces-ticks{position:absolute;inset:0;pointer-events:none}.ces-tick{position:absolute;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:rgba(255,255,255,.28);pointer-events:none;transition:background-color .12s}.ces-tick.is-on{background:rgba(255,255,255,.65)}.ces-tick.is-dim{background:rgba(255,255,255,.28)}.ces-knob{position:absolute;top:50%;left:var(--ces-fill,14px);width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.34),0 0 0 .5px rgba(0,0,0,.06);pointer-events:none}.ces-root[data-ces-dragging='1'] .ces-knob{will-change:transform}.ces-root[data-theme='claude'] .ces-stars,.ces-root[data-theme='claude'] .ces-energy{display:none!important}.ces-root[data-theme='claude'] .ces-track{background:rgba(128,128,145,.16);box-shadow:inset 0 1px 2px rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.08)}.ces-root[data-theme='claude'][data-energy='1'] .ces-track{box-shadow:0 0 16px rgba(167,139,250,.45),inset 0 1px 2px rgba(0,0,0,.22)}.ces-root[data-theme='claude'] .ces-knob{width:24px;height:30px;margin:-15px 0 0 -12px;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,.4),0 0 0 .5px rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center}.ces-knob-notch{display:none;width:2px;height:10px;border-radius:999px;background:rgba(0,0,0,.28)}.ces-root[data-theme='claude'] .ces-knob-notch{display:block}.ces-claude-canvas{position:absolute;left:0;top:0;border-radius:14px 0 0 14px;display:none;pointer-events:none}.ces-root[data-theme='claude'][data-energy='1'] .ces-claude-canvas{display:block}@keyframes ces-claude-rise{0%{transform:translateY(20%) scale(.98);opacity:.15}60%{opacity:1}85%{transform:translateY(-2%) scale(1.01)}100%{transform:none;opacity:1}}.ces-ag-effort-value:is(.is-claude-changing,.ces-text-rise){animation:ces-claude-rise .24s cubic-bezier(.2,.85,.25,1)}html [data-ces-panel-shell='1'],html .agy-overlay[data-ag-cs-model-overlay='1']{width:min(368px,calc(100vw - 24px))!important;min-width:min(368px,calc(100vw - 24px))!important;max-width:min(368px,calc(100vw - 24px))!important;box-sizing:border-box!important}[data-testid='model-selector-panel'].ces-ag-panel-enhanced{width:min(368px,calc(100vw - 24px))!important;min-width:min(368px,calc(100vw - 24px))!important;max-width:min(368px,calc(100vw - 24px))!important;box-sizing:border-box!important;overflow-x:hidden!important;max-height:26rem!important}html [data-ces-panel-shell='1'] [data-testid='model-selector-panel'].ces-ag-panel-enhanced,html .agy-overlay[data-ag-cs-model-overlay='1'] [data-testid='model-selector-panel'].ces-ag-panel-enhanced{width:100%!important;min-width:0!important;max-width:100%!important}[data-testid='model-selector-panel'] [role='menuitem']{max-width:100%;min-width:0;box-sizing:border-box}[data-testid='model-selector-panel'] [role='menuitem']>:is(div,span):not(.shrink-0):not(.rounded-full):not([data-ces-has-icon='1']),[data-testid='model-selector-panel'] [role='menuitem'] [data-testid='model-selector-effort-group']{min-width:0;overflow:hidden;text-overflow:ellipsis}.ces-ag-section,.ces-ag-effort-row,.ces-track{outline:none!important}.ces-ag-section,.ces-ag-effort-row{display:flex;flex-direction:column;width:100%;max-width:100%;min-width:0}.ces-ag-section{flex-shrink:0;pointer-events:auto!important}.ces-ag-effort-row{padding:6px 8px 8px;border-radius:6px;transition:box-shadow .2s,background-color .2s}.ces-ag-effort-row:hover{background:rgba(128,128,145,.08)}.ces-ag-effort-row[data-ces-max='true'],[data-ces-effort-row='true'][data-ces-max='true']{box-shadow:inset 0 0 0 1px rgba(139,92,246,.42),0 0 14px -4px rgba(139,92,246,.45)!important;background:rgba(139,92,246,.06)}.ces-ag-effort-head{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:18px;padding:1px 2px;font-size:12px;line-height:16px;overflow-y:clip;overflow-clip-margin:10px}.ces-ag-effort-title{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;font-weight:500;opacity:.9}.ces-ag-effort-value{position:relative;z-index:1;display:inline-block;flex-shrink:0;white-space:nowrap;text-align:right;font-size:12px;font-weight:600;transition:color .15s}.ces-ag-effort-value::before,.ces-ag-effort-value::after{content:'';position:absolute;border-radius:999px;pointer-events:none;opacity:0;z-index:-1}.ces-ag-effort-value::before{inset:-4px -8px;background:radial-gradient(ellipse,rgba(255,255,255,.45),var(--ces-glow-color,rgba(192,132,252,.55)) 48%,transparent 76%)}.ces-ag-effort-value::after{top:50%;left:50%;width:74px;height:26px;transform:translate(-50%,-50%) scale(.6);background:radial-gradient(ellipse,var(--ces-glow-color,rgba(168,85,247,.85)),var(--ces-glow-color,rgba(168,85,247,.45)) 45%,transparent 75%);filter:blur(8px)}@keyframes ces-glow-flash{0%{opacity:.95;transform:translate(-50%,-50%) scale(.65)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.18)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.55)}}@keyframes ces-text-bloom{0%{opacity:.85;transform:scale(.92)}30%{opacity:1;transform:scale(1.12)}100%{opacity:0;transform:scale(1.24)}}.ces-ag-effort-value.is-glowing::before{animation:ces-text-bloom .4s cubic-bezier(.16,1,.3,1) forwards}.ces-ag-effort-value.is-glowing::after{animation:ces-glow-flash .4s cubic-bezier(.16,1,.3,1) forwards}@media (prefers-reduced-motion:reduce){:root:not([data-ag-cs-ignore-rm='1']) :is(.ces-panel-shaking,.ces-ag-effort-value.is-glowing,.ces-ag-effort-value.is-glowing::before,.ces-ag-effort-value.is-glowing::after,.ces-ag-effort-value.ces-text-rise,.ces-ag-effort-value.is-claude-changing){animation:none!important}}html[data-ces-slider-ready='1'] [data-ces-hide-panel='1'],html[data-ces-slider-ready='1'] [data-ag-cs-orch-l3='1']{display:none!important;visibility:hidden!important;pointer-events:none!important;opacity:0!important}html[data-ces-slider-ready='1'] :is([role='menuitem'][data-ces-effort-group-item='1'],[data-testid='orchestrator-picker-row'][aria-haspopup='menu'])>span.shrink-0:last-child,html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>svg:last-child:not(:first-child):not(.lucide-check),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>span[data-ces-has-icon='1']:last-child:not(:first-child),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>:is(div,span):last-child>svg:last-child:not(.lucide-check){display:none!important}html[data-ces-slider-ready='1'] [role='menuitem'][data-ces-effort-group-item='1']>.group-hover\\:hidden,html[data-ces-slider-ready='1'] :is([data-ces-orch-row='1'],[data-testid='orchestrator-picker-row']) .group-hover\\:hidden,html[data-ces-slider-ready='1'] :is([role='menuitem'][data-ces-effort-group-item='1'],[data-ces-orch-row='1'],[data-testid='orchestrator-picker-row']) .can-hover\\:group-hover\\:hidden{display:flex!important}html[data-ces-slider-ready='1'] :is([role='menuitem'][data-ces-effort-group-item='1'],[data-ces-orch-row='1']):not([data-disabled]):hover{background:var(--secondary,rgba(128,128,145,.12));color:var(--foreground,inherit)}[role='menuitem'][data-ces-model-selected='true'],[data-ces-orch-row='1'][data-ces-model-selected='true']{background:rgba(128,128,145,.14)}.ces-set{position:fixed;z-index:2147483646;width:268px;padding:12px;border-radius:10px;background:rgba(24,24,28,.96);color:#f4f4f6;border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 32px rgba(0,0,0,.55);backdrop-filter:blur(12px);font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;box-sizing:border-box;user-select:none}.ces-set-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08);font-weight:600;font-size:12.5px}.ces-set-ver{font-size:11px;font-weight:400;opacity:.55}.ces-set-group{margin-bottom:10px}.ces-set-label{margin-bottom:5px;font-size:11px;opacity:.72}.ces-set-opts{display:flex;gap:4px}.ces-set-opt{flex:1;padding:5px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#d4d4d8;font-size:11.5px;cursor:pointer;text-align:center;transition:background-color .12s ease,border-color .12s ease,color .12s ease}.ces-set-opt:hover{background:rgba(255,255,255,.1);color:#fff}.ces-set-opt.is-on{background:rgba(139,92,246,.28);border-color:rgba(139,92,246,.75);color:#fff;font-weight:600}.ces-set-actions{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}.ces-set-btn{flex:1;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#e4e4e7;font-size:11px;cursor:pointer}.ces-set-btn:hover{background:rgba(255,255,255,.14)}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']{grid-template-rows:auto auto}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']>[role='separator']{grid-row:1;grid-column:1}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']>:is(.ces-ag-effort-row,[data-testid='orchestrator-effort-bar']){grid-row:2!important;grid-column:1!important}html[data-ag-cs-style][data-ag-cs-win-blur='1']:is([data-ag-cs-perf-mode='performance'],[data-ag-cs-perf-mode='eco']) :is(.ces-star,.ces-energy__sweep){animation-play-state:paused!important}html[data-ag-cs-style][data-ag-cs-perf-mode='performance'] :is(.ces-star,.ces-energy__sweep){animation-timing-function:steps(24)!important}html[data-ag-cs-style]:is([data-ag-cs-perf-mode='performance'],[data-ag-cs-motion='off']) .ces-set{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(24,24,28,.99)}";
 function installStyles(doc) {
 var d = doc || _doc();
 if (!d || !d.head) return null;
@@ -505,9 +507,9 @@ if (!s) { s = d.createElement("style"); s.id = STYLE_ELEMENT_ID; d.head.appendCh
 if (s.textContent !== css) s.textContent = css;
 return s;
 }
-var SET_TITLE_I18N={"zh-CN":"推理等级滑条设置","zh-TW":"推理等級滑桿設定",en:"Effort Slider",ja:"推論スライダー設定",ko:"추론 슬라이더 설정",es:"Ajustes de esfuerzo",fr:"Réglages d’effort",de:"Aufwandsregler-Einstellungen",tr:"Çaba kaydırıcısı ayarları"};
-var SET_HEAD_I18N={"zh-CN":"推理等级滑条","zh-TW":"推理等級滑桿",en:"Effort Slider",ja:"推論スライダー",ko:"추론 슬라이더",es:"Nivel de esfuerzo",fr:"Niveau d’effort",de:"Aufwandsregler",tr:"Çaba kaydırıcısı"};
-var FIXED_I18N={"zh-CN":"固定","zh-TW":"固定",en:"Fixed",ja:"固定",ko:"고정",es:"Fijo",fr:"Fixe",de:"Fest",tr:"Sabit"};
+var SET_TITLE_I18N={"zh-CN":"推理等级滑条设置","zh-TW":"推理等級滑桿設定",en:"Effort Slider",ja:"推論スライダー設定",ko:"추론 슬라이더 설정",es:"Ajustes de esfuerzo",fr:"Réglages d’effort",de:"Aufwandsregler-Einstellungen",tr:"Çaba kaydırıcısı ayarları",vi:"Cài đặt thanh suy luận","pt-BR":"Configurações de Esforço"};
+var SET_HEAD_I18N={"zh-CN":"推理等级滑条","zh-TW":"推理等級滑桿",en:"Effort Slider",ja:"推論スライダー",ko:"추론 슬라이더",es:"Nivel de esfuerzo",fr:"Niveau d’effort",de:"Aufwandsregler",tr:"Çaba kaydırıcısı",vi:"Thanh suy luận","pt-BR":"Nível de Esforço"};
+var FIXED_I18N={"zh-CN":"固定","zh-TW":"固定",en:"Fixed",ja:"固定",ko:"고정",es:"Fijo",fr:"Fixe",de:"Fest",tr:"Sabit",vi:"Cố định","pt-BR":"Fixo"};
 var _S_K={motion:{l:"motionLbl",o:{fast:["fastLbl","fastHint"],quick:["quickLbl","quickHint"],full:["fullLbl","fullHint"]}},ticks:{l:"ticksLbl",o:{highlight:["hiLbl","hiHint"],dim:["dimLbl","dimHint"],hidden:["hidLbl","hidHint"]}}};
 function _getSlI18n(w,lk){var m=(w&&w.__agEffortSliderI18n)||(typeof globalThis<"u"&&globalThis.__agEffortSliderI18n);if(!m&&typeof require==="function"){try{m=require("./effort-i18n.js");}catch(e){}}return m&&m.getPack?m.getPack(lk):null;}
 function _normSliderLang(raw, win) {
@@ -524,6 +526,8 @@ if (/^es/.test(s) || s === "spanish") return "es";
 if (/^fr/.test(s) || s === "french") return "fr";
 if (/^de/.test(s) || s === "german") return "de";
 if (/^tr/.test(s) || s === "turkish" || s === "türkçe" || s === "turkce") return "tr";
+if (/^vi/.test(s) || s === "vietnamese" || s === "tiếng việt" || s === "tieng viet") return "vi";
+if (/^pt/.test(s) || s === "portuguese" || s === "português" || s === "portugues") return "pt-BR";
 return "en";
 }
 function _isZhLang(lk) { var n = _normSliderLang(lk); return n === "zh-CN" || n === "zh-TW"; }
@@ -699,7 +703,7 @@ if (tr.disabled === true || tr.hasAttribute?.("disabled") || tr.getAttribute?.("
 var dd = tr.getAttribute?.("data-disabled");
 return dd !== null && dd !== undefined && dd !== "false";
 }
-var findAntigravityPanel = (doc) => (doc || _doc())?.querySelector?.(_S_MP) || null;
+var findAntigravityPanel = (doc) => { var d = doc || _doc(); return _MS ? _MS.findOpenPanel(d, _S_MP) : d?.querySelector?.(_S_MP) || null; };
 function findInferenceRow(doc) {
 var d = doc || _doc();
 if (!d?.querySelectorAll) return null;
@@ -938,7 +942,7 @@ ctx.setModelConfigByLabelForConversation(targetOption.label, ctx.conversationId,
 return true;
 }
 if (_isF(ctx.unwrappedSetSelectedModel)) {
-var d = typeof document !== "undefined" ? document : null;
+var d = triggerEl?.ownerDocument || (typeof document !== "undefined" ? document : null);
 var pScope = triggerEl && triggerEl.closest ? triggerEl.closest('[data-testid="agent-input-box"],[data-testid="conversation-view"]') : null;
 var ed = pScope?.querySelector?.('[contenteditable="true"]') || d?.querySelector?.('[contenteditable="true"]');
 var prevFocus = d?.activeElement, onFocus = (ev) => { ev?.stopPropagation?.(); try { ed?.blur?.(); } catch {} };
@@ -972,7 +976,7 @@ if (typeof item?.label === "string" && item.label) return item.label;
 if (typeof seat?.formatEffortLabel === "function") { try { var f = seat.formatEffortLabel(effortKey); if (f) return String(f); } catch {} }
 return AG_EFFORT_LABELS[String(effortKey || "").toLowerCase()] || String(effortKey || "");
 }
-var EFFORT_TITLE_I18N={"zh-CN":"推理等级","zh-TW":"推理等級",en:"Reasoning Effort",ja:"推論レベル",ko:"추론 수준",es:"Nivel de razonamiento",fr:"Niveau de raisonnement",de:"Denkaufwand",tr:"Akıl yürütme çabası"};
+var EFFORT_TITLE_I18N={"zh-CN":"推理等级","zh-TW":"推理等級",en:"Reasoning Effort",ja:"推論レベル",ko:"추론 수준",es:"Nivel de razonamiento",fr:"Niveau de raisonnement",de:"Denkaufwand",tr:"Akıl yürütme çabası",vi:"Mức độ suy luận","pt-BR":"Nível de Raciocínio"};
 function resolveEffortTitle(doc, win) {
 var lang = _normSliderLang(getPrismRootAttr(doc, win, "data-ag-cs-lang"), win);
 try {
@@ -1351,7 +1355,7 @@ snapIndex = finalIndex;
 if (finalIndex !== snap.officialIndex) commitAtIndex(finalIndex, "release");
 _settle(readSeatSnapshot(), finalIndex, mode === "quick", ptrPct);
 }
-var swallowEvent = (ev) => ev?.stopPropagation?.();
+var swallowEvent = (ev) => { if (ev && ev.button === 1) return; ev?.stopPropagation?.(); };
 function onPointerDown(ev) {
 if (ev && _isN(ev.button) && ev.button !== 0) return;
 var snap = readSeatSnapshot();
@@ -1438,7 +1442,7 @@ if (prev.row && prev.previousStyle) SKS.forEach((k) => { prev.row.style[k] = pre
 onC(null);
 };
 var scan = () => {
-if (findAntigravityPanel(d) || findAntigravityTrigger(d)) return;
+if (findAntigravityPanel(d) || findAntigravityTrigger(d)) { if (cur) detach(); if (obs) { obs.disconnect(); obs = null; } return; }
 var row = findInferenceRow(d);
 if (!row) { if (cur) detach(); return; }
 if (cur && cur.row === row && cur.container && row.contains(cur.container)) return;
@@ -1454,7 +1458,14 @@ onC(cur);
 };
 scan();
 var MO = o.MutationObserver || w?.MutationObserver || (typeof MutationObserver === "function" ? MutationObserver : null);
-if (_isF(MO)) { obs = new MO(scan); obs.observe(d.body, { childList: true, subtree: true }); }
+if (_isF(MO) && !(findAntigravityPanel(d) || findAntigravityTrigger(d))) {
+  var skipNoise = '[data-testid="autoscroll-viewport"],.toast-viewport,[data-testid="sidebar-split"]>div:first-child,aside,[data-hover-card-popup]';
+  obs = new MO((recs) => {
+    if (Array.isArray(recs) && recs.length && !recs.some((r) => { var t = r?.target, el = t && (t.nodeType === 1 ? t : t.parentElement); return !el?.closest || !el.closest(skipNoise); })) return;
+    scan();
+  });
+  obs.observe(d.body, { childList: true, subtree: true });
+}
 return { stop: () => { obs?.disconnect(); obs = null; detach(); }, rescan: scan, getCurrent: () => cur };
 }
 var EFFORT_MEMORY_KEY = "ag.prism.effortMemory.v1", _EFF_V = Object.create(null);
@@ -1516,83 +1527,38 @@ var _effMap = _loadedMem.models, _orchEffMap = _loadedMem.orch;
 var _curEffMap = () => (rememberEffort ? _effMap : null);
 var _recEff = (m, b, e) => { if (!rememberEffort || !b || !e || !_EFF_V[e] || m.get(b) === e) return; m.set(b, e); _saveEffMem(win, _effMap, _orchEffMap); };
 var lk = null, qM = typeof queueMicrotask === "function" ? queueMicrotask : (fn) => Promise.resolve().then(fn);
-var activeMount = null, activePanel = null, activeShell = null, activeSection = null, activeRow = null, activeValueEl = null, activeHostEl = null, _scanCtx = null, _mnting = 0, _seatLs = new Set(), activeBaseOverride = null, _actOptOvr = null, _orchPlanOvr = null, _lastHostLbl = "", _boundSubs = new Set(), _hiddenL3 = new Map(), _hiddenEffSubs = new Set(), observer = null, _intMut = false, trackedTrigger = null, trackedPane = null;
+var activeMount = null, activePanel = null, activeShell = null, activeSection = null, activeRow = null, activeValueEl = null, activeHostEl = null, _scanCtx = null, _mnting = 0, _seatLs = new Set(), activeBaseOverride = null, _actOptOvr = null, _orchPlanOvr = null, _lastHostLbl = "", _ovrTrig = null, _mntTrig = null, _boundSubs = new Set(), _hiddenL3 = new Map(), _hiddenEffSubs = new Set(), observer = null, _intMut = false, trackedTrigger = null, trackedPane = null;
 var _sa = (e, k, v) => { if (e && e.getAttribute(k) !== v) e.setAttribute(k, v); };
 var _mk = (t, c, p, par, tx) => { var e = doc.createElement(t); if (c) e.className = c; if (p) e.setAttribute("data-ces-part", p); e.setAttribute("data-ag-owned", "1"); if (tx) e.textContent = tx; if (par) par.appendChild(e); return markNoTranslate(e); };
 var _cxC = null;
 var _getCxC = () => _cxC || (_cxC = _getSlMod(win)?.createCodexLayoutCtrl?.({ doc, win, panelLayout: opts.panelLayout, markNoTranslate, orchDef: _orchDef, parseModelLabel, slug: _slug, isPrismMotionOff, getPrismRootAttr, normSliderLang: _normSliderLang, isTrigLocked: _isTrigLocked, resolveCurTrigger: _resolveCurTrigger, getLiveContext, getActiveProfile, effMap: _effMap, orchEffMap: _orchEffMap, saveEffMem: _saveEffMem, selectEffort: (df) => agSeatAdapter.selectEffort(df), withMut: _withMut, syncAgDom: _syncAgDom, notifySeatListeners, getShell: () => activeShell }) || { isCx: () => false, vw: () => "classic", cx: () => null, apV: () => {}, syCx: () => {}, mountHead: () => null, unmount: () => {}, setLay: () => {} });
-function findPanelShell(panel) {
-if (!panel) return null;
-var parent = panel.parentElement || panel.parentNode;
-if (parent && parent !== doc && parent !== doc.body && parent !== doc.documentElement) {
-var isOverlay = Boolean(parent.classList && parent.classList.contains && parent.classList.contains("agy-overlay"));
-var role = parent.getAttribute ? parent.getAttribute("role") : "";
-var modelOverlay = parent.getAttribute ? parent.getAttribute("data-ag-cs-model-overlay") : "";
-if (isOverlay || role === "menu" || modelOverlay === "1") return parent;
-}
-var closest = typeof panel.closest === "function" ? panel.closest('.agy-overlay, [role="menu"]') : null;
-return closest && closest !== panel && closest !== doc.body && closest !== doc.documentElement ? closest : null;
-}
 function syncPanelShell(panel) {
-var nextShell = findPanelShell(panel);
-if (activeShell && activeShell !== nextShell) {
-try { activeShell.removeAttribute(PANEL_SHELL_ATTR); } catch (e) {}
-}
+var nextShell = _MS?.findPanelShell ? _MS.findPanelShell(doc, panel) : null;
+if (activeShell && activeShell !== nextShell) { try { activeShell.removeAttribute(PANEL_SHELL_ATTR); } catch (e) {} }
 activeShell = nextShell;
-if (activeShell && activeShell.setAttribute && activeShell.getAttribute(PANEL_SHELL_ATTR) !== "1") {
-activeShell.setAttribute(PANEL_SHELL_ATTR, "1");
-}
+if (activeShell && activeShell.setAttribute && activeShell.getAttribute(PANEL_SHELL_ATTR) !== "1") activeShell.setAttribute(PANEL_SHELL_ATTR, "1");
 }
 function _trackTarget(ev) {
 try {
-var t = ev && ev.target;
-if (!t || typeof t.closest !== "function") return;
-var trig = t.closest(_AG_TRIG_SEL);
-if (trig && !_isSubTrigger(trig)) {
-trackedTrigger = trig;
-var p0 = trig.closest(_AG_PANE_SEL);
-if (p0 && !_isSubTrigger(p0)) trackedPane = p0;
+var t = ev?.target;
+if (!t?.closest) return;
+var pv = trackedTrigger, tr = t.closest(_AG_TRIG_SEL), pn = !tr ? t.closest(_AG_PANE_SEL) : null;
+if (tr && !_isSubTrigger(tr)) { trackedTrigger = tr; var p0 = tr.closest(_AG_PANE_SEL); if (p0 && !_isSubTrigger(p0)) trackedPane = p0; }
+else if (pn && !_isSubTrigger(pn)) { trackedPane = pn; var it = _findTriggerInNode(pn); if (it) trackedTrigger = it; }
+else return;
 _rememberActiveTrigger(doc, trackedTrigger, trackedPane);
-return;
-}
-var pane = t.closest(_AG_PANE_SEL);
-if (pane && !_isSubTrigger(pane)) {
-trackedPane = pane;
-var innerTrig = _findTriggerInNode(pane);
-if (innerTrig) trackedTrigger = innerTrig;
-_rememberActiveTrigger(doc, trackedTrigger, trackedPane);
-}
-} catch (e) {}
+if (pv && pv !== trackedTrigger && observer) qM(scan);
+} catch {}
 }
 var _trackOpts = { capture: true, passive: true };
 doc.addEventListener?.("pointerdown", _trackTarget, _trackOpts);
 doc.addEventListener?.("focusin", _trackTarget, _trackOpts);
 function _resolveCurTrigger() {
-var allM = _mainTrigs(doc);
-if (allM.length === 1) { trackedTrigger = allM[0]; return allM[0]; }
-var p = findAntigravityPanel(doc);
-if (p) {
-var fromOpen = findAntigravityTrigger(doc);
-if (fromOpen && _isTrigExpanded(fromOpen)) { trackedTrigger = fromOpen; return fromOpen; }
-var pCtx = _rdAgFiber(p);
-if (pCtx && pCtx.conversationId && doc.querySelectorAll) {
-var allTr = doc.querySelectorAll(_AG_TRIG_SEL);
-for (var i = 0; i < allTr.length; i += 1) {
-var cTr = allTr[i];
-if (!cTr || _isSubTrigger(cTr) || !_isTrigVisible(cTr)) continue;
-var tc = _rdAgFiber(cTr);
-if (tc && tc.conversationId === pCtx.conversationId) { trackedTrigger = cTr; return cTr; }
-}
-}
-}
-if (trackedTrigger && trackedTrigger.isConnected !== false && !_isSubTrigger(trackedTrigger) && _isTrigVisible(trackedTrigger)) {
-return trackedTrigger;
-}
-if (trackedPane && trackedPane.isConnected !== false && !_isSubTrigger(trackedPane)) {
-var pt = _findTriggerInNode(trackedPane);
-if (pt && _isTrigVisible(pt)) { trackedTrigger = pt; return pt; }
-}
-return findAntigravityTrigger(doc);
+var c = _MS
+? _MS.resolveActiveTrigger(doc, { mainTrigs: _mainTrigs, openPanel: findAntigravityPanel(doc), rdFiber: _rdAgFiber, isSub: _isSubTrigger, isVis: _isTrigVisible, isExp: _isTrigExpanded, findTrInNode: _findTriggerInNode, trackedTrigger, trackedPane, lastStateByDoc: _lastTrigStateByDoc, findFallback: findAntigravityTrigger })
+: (trackedTrigger?.isConnected !== false && !_isSubTrigger(trackedTrigger) && _isTrigVisible(trackedTrigger) ? trackedTrigger : findAntigravityTrigger(doc));
+if (c) trackedTrigger = c;
+return c;
 }
 function _setTxt(el, s) { _setTxtNode(el, s, doc); }
 function _setEffTxt(el, s) { _setEffTxtNode(el, s, doc); }
@@ -1623,46 +1589,32 @@ return c;
 function getActiveProfile(ctx) {
 return ctx ? resolveModelEffortProfile(ctx, _actOptOvr || activeBaseOverride || ctx.selectedModel, _curEffMap(), _orchPlanOvr) : null;
 }
-function _syncAgDom(ctx, activeProfile) {
+function _syncAgDom(ctx, activeProfile, propagateOpt) {
 var profile = ctx && (activeProfile || getActiveProfile(ctx));
 if (!profile) return;
-if (!profile.locked && profile.baseName && profile.currentEffort) {
-if (profile.isOrchestrator) _recEff(_orchEffMap, profile.baseName, profile.currentEffort);
-else _recEff(_effMap, profile.baseName, profile.currentEffort);
+if (!profile.locked && profile.baseName && profile.currentEffort) _recEff(profile.isOrchestrator ? _orchEffMap : _effMap, profile.baseName, profile.currentEffort);
+var _sa = (e, k, v) => e && e.getAttribute(k) !== v && e.setAttribute(k, v);
+var trig = _resolveCurTrigger(), count = profile.levels.length, idx = profile.currentIndex, isMax = !profile.locked && count > 1 && idx === count - 1 && !isOffLevel(profile.currentLabel);
+if (trig) {
+if (profile.isOrchestrator && profile.orchestratorTunable) _sa(trig, "data-ces-orch-b", profile.isClaude ? "claude" : "gemini");
+else trig.removeAttribute("data-ces-orch-b");
 }
-var count = profile.levels.length, idx = profile.currentIndex, isMax = !profile.locked && count > 1 && idx === count - 1 && !isOffLevel(profile.currentLabel);
-var triggerBtn = _resolveCurTrigger();
-if (triggerBtn) {
-if (profile.isOrchestrator && profile.orchestratorTunable) _sa(triggerBtn, "data-ces-orch-b", profile.isClaude ? "claude" : "gemini");
-else triggerBtn.removeAttribute("data-ces-orch-b");
-var outerSpan = !profile.isOrchestrator && triggerBtn.querySelector("span.min-w-0");
-if (outerSpan) {
-var effortSpan = outerSpan.querySelector("span.opacity-70, [data-ces-part='trigger-effort']"), firstNode = outerSpan.firstChild, expBase = "", expEff = "", hasExp = false;
-if (!profile.locked && profile.baseName) { expBase = profile.baseName; expEff = " " + profile.currentLabel; hasExp = true; }
-else if (profile.locked) {
-var lp = profile.modelOption && parseModelLabel(profile.modelOption.label);
-expBase = lp ? lp.base : profile.modelOption?.label || profile.baseName || "";
-expEff = lp ? " " + lp.effortLabel : "";
-hasExp = true;
-}
-if (hasExp) {
-var selMatch = !_actOptOvr && !activeBaseOverride && ctx.selectedModel && (((!expBase || (firstNode?.nodeType === 3 && firstNode.nodeValue.trim() === expBase.trim())) && (!effortSpan || _sameEffTxt(effortSpan.textContent, expEff))) || String(outerSpan.textContent || "").replace(/\s+/g, " ").trim() === (expBase + expEff).replace(/\s+/g, " ").trim());
-if (selMatch) { if (effortSpan) effortSpan.__cesLastText = expEff; }
+if (_MS) { _MS.syncAllVisibleTriggers(doc, trig, ctx, profile, { hasOverride: Boolean(_actOptOvr || activeBaseOverride), propagateOpt, isOffLevel, parseModelLabel, sameEffTxt: _sameEffTxt, setEffTxt: _setEffTxt, syncTriggerColor, mainTrigs: _mainTrigs, isVis: _isTrigVisible, rdFiber: _rdAgFiber, resolveProfile: resolveModelEffortProfile, curEffMap: _curEffMap }); }
 else {
-if (expBase && firstNode?.nodeType === 3 && firstNode.nodeValue !== expBase) firstNode.nodeValue = expBase;
-if (effortSpan) _setEffTxt(effortSpan, expEff);
+var lp = profile.locked && profile.modelOption && parseModelLabel(profile.modelOption.label), os = trig && !profile.isOrchestrator && trig.querySelector("span.min-w-0"), es = os?.querySelector("span.opacity-70,[data-ces-part='trigger-effort']"), fn = os?.firstChild;
+if (os) {
+var eb = !profile.locked ? profile.baseName : (lp ? lp.base : profile.modelOption?.label || profile.baseName || ""), ee = !profile.locked ? " " + profile.currentLabel : (lp ? " " + lp.effortLabel : "");
+if (eb && fn?.nodeType === 3 && fn.nodeValue !== eb) fn.nodeValue = eb;
+if (es) _setEffTxt(es, ee);
 }
+syncTriggerColor(doc, profile.locked && !lp ? "" : profile.currentLabel, idx, count, isMax, false, Boolean(profile.isClaude), trig, !profile.isClaude && isGeminiModel(profile.baseName));
 }
-}
-}
-var trigLbl = profile.locked ? (profile.modelOption && parseModelLabel(profile.modelOption.label) ? profile.currentLabel : "") : profile.currentLabel;
-syncTriggerColor(doc, trigLbl, idx, count, isMax, false, Boolean(profile.isClaude), triggerBtn, !profile.isClaude && isGeminiModel(profile.baseName));
 var panel = findAntigravityPanel(doc);
 if (!panel) return;
 var _s = (st, c) => { var o = c ? "1" : "", w = c ? "600" : ""; if (st.color !== c) st.color = c; if (st.opacity !== o) st.opacity = o; if (st.fontWeight !== w) st.fontWeight = w; };
 var _mkSel = (el, on) => { if (!el) return; _sa(el, _A_SEL, String(on)); _sa(el, "data-ces-has-chk", on && (el.querySelector?.("svg.lucide-check") || el.querySelector?.(".ml-auto")?.querySelector?.("svg")) ? "1" : "0"); el.classList.toggle("text-foreground", on); el.classList.toggle("text-secondary-foreground", !on); };
 var ob = panel.querySelector('[data-testid="orchestrator-effort-bar"]'), ot = !!(profile.isOrchestrator && profile.orchestratorTunable && !profile.locked), ao = !!(profile.isOrchestrator && !ot);
-var _sh = (e, h) => { _sa(e, "data-row-hidden", "" + h); _sa(e, "aria-hidden", "" + h); };
+var _sh = (e, h) => (_sa(e, "data-row-hidden", "" + h), _sa(e, "aria-hidden", "" + h));
 ot ? _sa(panel, _A_OT, "true") : panel.removeAttribute(_A_OT);
 ao ? _sa(panel, "data-ag-cs-orch-active", "1") : panel.removeAttribute("data-ag-cs-orch-active");
 _sh(activeRow, ao); _sh(ob, !ao);
@@ -1691,7 +1643,7 @@ _mkSel(sItem, !profile.isOrchestrator && (profile.modelOption?.label === sLabel 
 }
 }
 function _curProf() { return getActiveProfile(getLiveContext()); }
-function _syP() { try { win?.__agPrism?.sync?.(); } catch {} }
+function _syP() { try { win?.__agPrism?.sync?.(); win?.__agPrismPeriodicPicker?.onHostTriggerChanged?.(); } catch {} }
 var agSeatAdapter = {
 _read: function () { var p = _curProf(); return p && _isTrigLocked(doc, _resolveCurTrigger()) ? Object.assign({}, p, { locked: true }) : p; },
 get effortLevels() { return _curProf()?.levels || []; },
@@ -1709,19 +1661,19 @@ var curProf = getActiveProfile(ctx);
 if (curProf?.isOrchestrator && curProf.orchestratorTunable) {
 var opP = parseModelLabel(targetOpt.label);
 if (opP) _recEff(_orchEffMap, opP.base, opP.effort);
-_orchPlanOvr = targetOpt;
+_orchPlanOvr = targetOpt; _ovrTrig = curTrig;
 _commitAgOpt(ctx, targetOpt, true, true, curTrig);
 _withMut(() => { var np = resolveModelEffortProfile(ctx, _actOptOvr || ctx.selectedModel, _curEffMap(), targetOpt); _syncAgDom(ctx, np); _sySubs(activePanel, ctx, np); notifySeatListeners(); _syP(); });
 return;
 }
 var parsed = parseModelLabel(targetOpt.label);
 if (parsed) { _recEff(_effMap, parsed.base, parsed.effort); activeBaseOverride = parsed.base; }
-_actOptOvr = targetOpt;
+_actOptOvr = targetOpt; _ovrTrig = curTrig;
 _lastHostLbl = (ctx.selectedModel && ctx.selectedModel.label) || "";
 _orchPlanOvr = null;
 _commitAgOpt(ctx, targetOpt, false, true, curTrig);
 _withMut(function () {
-_syncAgDom(ctx, resolveModelEffortProfile(ctx, targetOpt, _curEffMap()));
+_syncAgDom(ctx, resolveModelEffortProfile(ctx, targetOpt, _curEffMap()), targetOpt);
 _syP();
 });
 },
@@ -1869,7 +1821,7 @@ m.setAttribute(_A_SUB, "1"); m.setAttribute(_A_L2, "1"); m.removeAttribute(_A_HP
 for (var w of ovs) if (w && w !== m) { w.setAttribute(_A_SUB, "1"); w.removeAttribute(_A_L3); w.removeAttribute(_A_HP); }
 } catch (e) {}
 function rAct(t) {
-if (_isTrigLocked(doc) || !t || typeof t.closest !== "function" || t.closest('button[aria-label="Edit Model"],a[href]')) return null;
+if (_isTrigLocked(doc, _resolveCurTrigger()) || !t || typeof t.closest !== "function" || t.closest('button[aria-label="Edit Model"],a[href]')) return null;
 var it = t.closest(_SUB_IT);
 if (!it || !m.contains(it)) it = t.closest("button,[tabindex]");
 if (!it || it === m || _isBox(it) || !m.contains(it) || _isDis(t, it)) return null;
@@ -1889,10 +1841,11 @@ function onCk(ev) {
 var a = rAct(ev.target);
 if (!a || (a.need && !_commitAgOpt(a.ctx, a.oo, false)) || !_commitAgOpt(a.ctx, a.po, true)) return;
 ev.preventDefault(); _stp(ev);
-activeBaseOverride = null; _actOptOvr = a.oo; _lastHostLbl = (a.ctx.selectedModel && a.ctx.selectedModel.label) || ""; _orchPlanOvr = a.po;
+var curTr = _resolveCurTrigger();
+activeBaseOverride = null; _actOptOvr = a.oo; _lastHostLbl = (a.ctx.selectedModel && a.ctx.selectedModel.label) || ""; _orchPlanOvr = a.po; _ovrTrig = curTr;
 _withMut(() => {
 var p = resolveModelEffortProfile(a.ctx, a.oo, _curEffMap(), a.po);
-_syncAgDom(a.ctx, p); _sySubDom(m, a.ctx, p); _sySubs(activePanel, a.ctx, p);
+_syncAgDom(a.ctx, p, a.need ? a.oo : null); _sySubDom(m, a.ctx, p); _sySubs(activePanel, a.ctx, p);
 if (_getCxC().isCx() && _getCxC().vw() === "models" && activePanel) _getCxC().apV(activePanel, "effort", 0);
 notifySeatListeners(); _syP();
 });
@@ -1911,19 +1864,27 @@ delete m.__cesSubUb; delete m.__cesSubBd;
 };
 _boundSubs.add(m);
 }
+function _relInert(targetPanel) {
+_MS?.releasePanelInertLock?.(doc, targetPanel, activeShell, activeSection, { attrHp: _A_HP, attrL3: _A_L3, isVis: _isTrigVisible });
+}
 function _syHide(p) {
-var nh = new Set(), ga = (e, k) => e?.getAttribute?.(k), hp = (e) => !!(e && (e === p || e.contains?.(p) || e.querySelector?.(_S_MP))), l2 = (e) => { if (!e) return false; if (ga(e, _A_L2) === "1" || e.querySelector?.("[" + _A_L2 + '="1"],' + _S_OR)) return true; for (var b of _boundSubs) if (b && (b === e || e.contains?.(b))) return true; return false; }, isPr = (e) => e && /^div$/i.test(e.tagName) && ga(e, "role") === "presentation", m, q, oe, c, isO;
+var nh = new Set(), dismissMenus = [], ga = (e, k) => e?.getAttribute?.(k), hp = (e) => !!(e && (e === p || e.contains?.(p) || e.querySelector?.(_S_MP))), l2 = (e) => { if (!e) return false; if (ga(e, _A_L2) === "1" || e.querySelector?.("[" + _A_L2 + '="1"],' + _S_OR)) return true; for (var b of _boundSubs) if (b && (b === e || e.contains?.(b))) return true; return false; }, isPr = (e) => e && /^div$/i.test(e.tagName) && ga(e, "role") === "presentation", m, q, oe, c, isO;
 if (p) {
 if (activeSection?.hasAttribute?.("data-base-ui-inert")) activeSection.removeAttribute("data-base-ui-inert");
 for (oe of doc?.querySelectorAll?.(_S_EOPT + "," + _S_OE + "," + _S_EH) || []) {
 isO = ga(oe, "data-testid") === _OP_E;
 if (isO && !hp(oe) && ga(oe, _A_L2) !== "1") nh.add(oe);
-if ((m = oe.closest?.('[role="menu"]')) && !hp(m) && (!isO || !l2(m))) { nh.add(m); if (!isO && isPr(q = m.parentElement) && !hp(q)) nh.add(q); }
+if ((m = oe.closest?.('[role="menu"]')) && !hp(m) && (!isO || !l2(m))) { nh.add(m); dismissMenus.push(m); if (!isO && isPr(q = m.parentElement) && !hp(q)) nh.add(q); }
 if (isO) for (c = oe.parentElement; c && c !== doc.body; c = c.parentElement) if (isPr(c) && !hp(c) && !l2(c)) nh.add(c);
 }
 }
 for (c of _hiddenEffSubs) if (!c || c.isConnected === false || !nh.has(c)) { try { c?.removeAttribute(_A_HP); } catch {} _hiddenEffSubs.delete(c); }
 for (c of nh) { try { if (ga(c, _A_HP) !== "1") c.setAttribute(_A_HP, "1"); } catch {} _hiddenEffSubs.add(c); }
+if (p && (dismissMenus.length > 0 || _hiddenL3.size > 0)) {
+_relInert(p);
+for (var dm of dismissMenus) { ((targetMenu) => { qM(() => { _MS?.dismissNestedSubmenu?.(win, targetMenu, activePanel, activeShell); if (activePanel === p) _relInert(p); }); })(dm); }
+for (var l3Menu of _hiddenL3.keys()) { if (l3Menu?.getAttribute?.("role") === "menu") ((targetMenu) => { qM(() => { _MS?.dismissNestedSubmenu?.(win, targetMenu, activePanel, activeShell); }); })(l3Menu); }
+} else if (p) { _relInert(p); }
 }
 function _sySubs(panel, c, p) {
 _boundSubs.forEach((m) => { if (!m || m.isConnected === false || !panel || !_isSub(m, c)) _ubSub(m); });
@@ -1961,7 +1922,7 @@ function _bindPnl(panel) {
 if (!panel || panel.__cesAgBound) return;
 panel.__cesAgBound = true;
 function rKeep(target) {
-if (_isTrigLocked(doc) || !target || typeof target.closest !== "function" || target.closest('.ces-ag-section,.ces-cx-list-head,.ces-set,button[aria-label="Edit Model"]')) return null;
+if (_isTrigLocked(doc, _resolveCurTrigger()) || !target || typeof target.closest !== "function" || target.closest('.ces-ag-section,.ces-cx-list-head,.ces-set,button[aria-label="Edit Model"]')) return null;
 var menuItem = target.closest('[role^="menuitem"]');
 if (_isDis(target, menuItem)) return null;
 var oe = target.closest(_S_MO) || (menuItem?.querySelector?.(_S_MO));
@@ -1995,18 +1956,13 @@ var r = target.closest(_S_ER + ',[role="menuitem"][' + _A_EG + '="1"]');
 return r && panel.contains(r) && !r.matches?.(_S_MO) ? r : null;
 }
 function onMdC(ev) {
-var uTr = fUsg(ev.target);
-if (uTr && !uOk) {
-if (uTm) { clearTimeout(uTm); uTm = null; }
-uEl = uTr;
-try { uTr.addEventListener("pointerleave", rstUsg, { once: true }); uTr.addEventListener("mouseleave", rstUsg, { once: true }); } catch {}
-_emitUsg(uTr, ev.clientX, ev.clientY, ev.pointerId || 1, ev.pointerType || "mouse");
-}
+usgGuard?.onPointerDown?.(ev);
 if (rKeep(ev.target)) { ev.preventDefault(); _stp(ev); }
 }
 function onUpC(ev) { if (rKeep(ev.target)) _stp(ev); }
 function onKdC(ev) {
 if (!ev) return;
+usgGuard?.onKeyDown?.(ev);
 if (ev.key === "ArrowRight" && fEg(ev.target)) { ev.preventDefault(); _stp(ev); return; }
 var xc = _getCxC();
 if (!xc.isCx()) return;
@@ -2017,82 +1973,43 @@ function onCkC(ev) {
 var act = rKeep(ev.target);
 if (!act || !_commitAgOpt(act.ctx, act.targetOption)) return;
 ev.preventDefault(); _stp(ev);
+var curTr = _resolveCurTrigger();
 activeBaseOverride = act.isOrch ? null : act.base;
-_actOptOvr = act.targetOption;
+_actOptOvr = act.targetOption; _ovrTrig = curTr;
 _lastHostLbl = (act.ctx.selectedModel && act.ctx.selectedModel.label) || "";
 _orchPlanOvr = null;
 _withMut(() => {
 var nextProf = resolveModelEffortProfile(act.ctx, act.targetOption, _curEffMap());
-_syncAgDom(act.ctx, nextProf); _sySubs(panel, act.ctx, nextProf);
+_syncAgDom(act.ctx, nextProf, act.targetOption); _sySubs(panel, act.ctx, nextProf);
 if (_getCxC().isCx() && _getCxC().vw() === "models") _getCxC().apV(panel, "effort", 0);
-notifySeatListeners();
+notifySeatListeners(); _syP();
 });
 }
-var uTm = null, uEl = null, uOk = false, uSyn = false;
-function fUsg(target) {
-if (!target || typeof target.closest !== "function") return null;
-var item = target.closest('[role="menuitem"],.agy-overlay-item,button'), uRe = /View Usage|查看用量|\bUsage\b/;
-if (!item) {
-var div = target.closest("div"), dt = div && div !== panel && panel.contains(div) ? (div.textContent || "").trim() : "";
-if (dt && /^(?:View Usage|Usage$|查看用量)/.test(dt) && !/Claude|Gemini|GPT/.test(dt)) item = div;
-}
-return item && item !== panel && panel.contains(item) && uRe.test((item.textContent || "").trim()) ? item : null;
-}
-var rstUsg = () => { if (uTm) { clearTimeout(uTm); uTm = null; } uOk = false; uEl = null; };
-function _emitUsg(trigger, cx, cy, pid, pt) {
-if (!trigger || !panel.contains(trigger)) return;
-uOk = true; uSyn = true;
-try {
-var PE = win?.PointerEvent || (typeof PointerEvent !== "undefined" ? PointerEvent : null);
-var ME = win?.MouseEvent || (typeof MouseEvent !== "undefined" ? MouseEvent : null);
-var EV = win?.Event || (typeof Event !== "undefined" ? Event : null);
-if (_isF(PE)) [["pointerenter", false], ["pointerover", true], ["pointermove", true]].forEach((it) => trigger.dispatchEvent(new PE(it[0], { bubbles: it[1], cancelable: true, pointerId: pid, pointerType: pt, clientX: cx, clientY: cy })));
-if (_isF(ME)) [["mouseenter", false], ["mouseover", true], ["mousemove", true]].forEach((it) => trigger.dispatchEvent(new ME(it[0], { bubbles: it[1], cancelable: true, clientX: cx, clientY: cy })));
-else if (!_isF(PE) && _isF(EV)) trigger.dispatchEvent(new EV("pointerenter", { bubbles: false, cancelable: true }));
-} catch {} finally { uSyn = false; }
-}
-function onPeC(ev) {
-if (uSyn) return;
-if (fEg(ev.target)) { rstUsg(); _stp(ev); return; }
-var trigger = fUsg(ev.target);
-if (!trigger) { rstUsg(); return; }
-if ((uOk || uTm) && uEl === trigger) { if (!uOk) _stp(ev); return; }
-_stp(ev); rstUsg(); uEl = trigger;
-try { trigger.addEventListener("pointerleave", rstUsg, { once: true }); trigger.addEventListener("mouseleave", rstUsg, { once: true }); } catch {}
-var cx = ev.clientX, cy = ev.clientY, pid = ev.pointerId || 1, pt = ev.pointerType || "mouse";
-uTm = setTimeout(() => { uTm = null; _emitUsg(trigger, cx, cy, pid, pt); }, 300);
-}
-function onPoC(ev) {
-if (uSyn) return;
-if (fEg(ev.target)) { if (uOk || uTm) rstUsg(); _stp(ev); return; }
-var trigger = fUsg(ev.target);
-if (!trigger) { if (uOk || uTm) rstUsg(); return; }
-if (!uOk) {
-if (!uTm || uEl !== trigger) onPeC(ev);
-else _stp(ev);
-}
-}
-function onPouC(ev) {
-if (uSyn) return;
-var trigger = fUsg(ev.target);
-if (trigger && (!ev.relatedTarget || !trigger.contains(ev.relatedTarget))) rstUsg();
-}
-function onPmC(ev) {
-if (uSyn) return;
-if (fEg(ev.target)) { _stp(ev); return; }
-if (fUsg(ev.target) && !uOk) _stp(ev);
-}
-function onPlC(ev) { if (!ev.relatedTarget || !panel.contains(ev.relatedTarget)) rstUsg(); }
+var usgGuard = _MS?.createUsageHoverGuard?.({
+panel, doc, win,
+getActivePanel: () => activePanel,
+getActiveShell: () => activeShell,
+isEffortGroup: fEg,
+onRelease: () => { if (activePanel === panel) _relInert(panel); },
+queueMicro: qM,
+stopEv: _stp,
+}) || null;
 var evPairs = [
-["pointerenter", onPeC], ["mouseenter", onPeC], ["pointerover", onPoC], ["mouseover", onPoC],
-["pointerout", onPouC], ["pointerleave", onPlC], ["pointermove", onPmC], ["mousemove", onPmC],
 ["keydown", onKdC], ["pointerdown", onMdC], ["mousedown", onMdC], ["pointerup", onUpC], ["mouseup", onUpC], ["click", onCkC]
 ];
+if (usgGuard) {
+for (var pair of [["enter", usgGuard.onEnter], ["over", usgGuard.onOver], ["out", usgGuard.onOut], ["leave", usgGuard.onLeave], ["move", usgGuard.onMove]]) {
+evPairs.push(["pointer" + pair[0], pair[1]], ["mouse" + pair[0], pair[1]]);
+}
+}
 for (var ei = 0; ei < evPairs.length; ei++) panel.addEventListener(evPairs[ei][0], evPairs[ei][1], true);
-panel.__cesAgResetUsageHover = rstUsg;
-panel.__cesAgUnbindPanel = function () {
+panel.__cesAgResetUsageHover = () => usgGuard?.reset?.();
+panel.__cesAgSyncUsageTrack = () => usgGuard?.syncOpen?.();
+panel.__cesAgUnbindPanel = () => {
+usgGuard?.destroy?.();
 for (var ui = 0; ui < evPairs.length; ui++) panel.removeEventListener(evPairs[ui][0], evPairs[ui][1], true);
 delete panel.__cesAgResetUsageHover;
+delete panel.__cesAgSyncUsageTrack;
 delete panel.__cesAgUnbindPanel;
 delete panel.__cesAgBound;
 };
@@ -2107,9 +2024,10 @@ if(doc?.activeElement&&activeSection?.contains(doc.activeElement)){try{doc.activ
 if(activeValueEl){delete activeValueEl.__cesLastLabel;delete activeValueEl.__cesLastKey;}
 _clrSibs(activePanel);if(activeMount){activeMount.unmount();activeMount=null;}
 activeSection?.parentNode?.removeChild(activeSection);
-activeSection=activeRow=activeValueEl=activeHostEl=activePanel=activeBaseOverride=_actOptOvr=_orchPlanOvr=null;
+activeSection=activeRow=activeValueEl=activeHostEl=activePanel=activeBaseOverride=_actOptOvr=_orchPlanOvr=_ovrTrig=_mntTrig=null;
 }
-function _mntSec(panel,ctx){
+function _mntSec(panel,ctx,mTrig){
+_mntTrig=mTrig||_resolveCurTrigger();
 panel.classList.add("ces-ag-panel-enhanced");syncPanelShell(panel);_bindPnl(panel);
 var section=_mk("div","ces-ag-section","ag-section"),_stopProp=(ev)=>{ev?.stopPropagation?.();},sep=doc.createElement("div");
 _sa(sep,"role","separator");_sa(sep,"aria-orientation","horizontal");sep.className="h-px bg-border my-1 -mx-1";section.appendChild(sep);
@@ -2156,8 +2074,12 @@ if (os) _setEffTxt(os, AG_EFFORT_LABELS[or] || or);
 }
 return;
 }
-var curLbl = ctx?.selectedModel?.label || "";
-if ((_actOptOvr || activeBaseOverride) && (!curLbl || (_actOptOvr && curLbl === _actOptOvr.label) || curLbl !== _lastHostLbl)) _actOptOvr = activeBaseOverride = null;
+var curLbl = ctx?.selectedModel?.label || "", curTr = _resolveCurTrigger();
+if (_ovrTrig && curTr && _ovrTrig !== curTr && (!_MS || !_MS.areLinkedTriggers(_ovrTrig, curTr, null, ctx, _rdAgFiber))) {
+_actOptOvr = activeBaseOverride = _orchPlanOvr = _ovrTrig = null;
+_lastHostLbl = curLbl;
+}
+if ((_actOptOvr || activeBaseOverride) && (!curLbl || (_actOptOvr && curLbl === _actOptOvr.label) || curLbl !== _lastHostLbl)) { _actOptOvr = activeBaseOverride = _ovrTrig = null; }
 _lastHostLbl = curLbl;
 if (_orchPlanOvr) {
 var effModel = _actOptOvr || ctx?.selectedModel, lp = ctx && _isOrch(effModel) ? _resOrch(ctx) : null;
@@ -2170,8 +2092,10 @@ if (ctx) _syncAgDom(ctx, getActiveProfile(ctx));
 return;
 }
 if (!_hasValidCtx(ctx)) { activeSection || activePanel ? _unmntSec() : _setReady(false); return; }
-var isNew = activePanel !== panel || !activeSection || !panel.contains(activeSection);
-if (isNew) { _unmntSec(); _mntSec(panel, ctx); }
+var trigChanged = Boolean(_mntTrig && curTr && _mntTrig !== curTr && (!_MS || !_MS.areLinkedTriggers(_mntTrig, curTr, null, ctx, _rdAgFiber)));
+var didMount = activePanel !== panel || !activeSection || !panel.contains(activeSection) || trigChanged;
+var wasOt = panel.getAttribute(_A_OT) === "true";
+if (didMount) { _unmntSec(); _mntSec(panel, ctx, curTr); }
 else {
 syncPanelShell(panel);
 _setTxt(activeSection.querySelector(".ces-ag-effort-title"), resolveEffortTitle(doc, win));
@@ -2179,7 +2103,8 @@ activeMount?.refresh?.();
 }
 _setReady(Boolean(activeMount && activeSection));
 var liveProf = getActiveProfile(ctx);
-_syncAgDom(ctx, liveProf); _sySubs(panel, ctx, liveProf); if (!isNew) notifySeatListeners();
+_syncAgDom(ctx, liveProf); _sySubs(panel, ctx, liveProf); panel.__cesAgSyncUsageTrack?.(); if (!didMount) notifySeatListeners();
+if ((didMount || !wasOt) && activeSection && panel.getAttribute(_A_OT) === "true") _syP();
 } finally { _scanCtx = null; }
 });
 }
@@ -2191,7 +2116,7 @@ var rd=_orchDef(c),dp=rd&&parseModelLabel(rd.label),dE=dp&&_slug(dp.base)===_slu
 if(ot&&_okOpt(ot)&&or!==dE){lk={o:true,b:ob,t:ot,u:Date.now()+300};qM(()=>{if(!_isTrigLocked(doc))_commitAgOpt(c,ot,true,false);});}
 };
 onMC=(ev)=>{
-var t=ev?.target;if(!t?.closest||_isTrigLocked(doc)||_isDis(t))return;
+var t=ev?.target,cTr=_resolveCurTrigger();if(!t?.closest||_isTrigLocked(doc,cTr)||_isDis(t))return;
 if(t.closest(_S_EOPT+","+_S_OE)){lk=null;return;}
 if(t.closest('button[aria-label="Edit Model"],a[href]'))return;
 var oR=t.closest(_S_OR+"[data-model-base]");if(oR){qO(getLiveContext(),(oR.getAttribute("data-model-base")||"").trim());return;}
@@ -2210,17 +2135,24 @@ var b=(g.getAttribute("data-model-base")||g.textContent||"").trim();b=parseModel
 var r=b?_effMap.get(b):"",c=r?getLiveContext():null;if(!c)return;
 var cP=c.selectedModel&&!_isOrch(c.selectedModel)?parseModelLabel(c.selectedModel.label):null;if(cP?.base===b)return;
 var tgt=_luEff(c.effortIndex,b)?.get(r);
-if(tgt&&_okOpt(tgt)){lk={o:false,b,t:tgt,u:Date.now()+300};qM(()=>{if(_isTrigLocked(doc)){lk=null;return;}var lv=getLiveContext()||c;if(lv?.selectedModel?.label===tgt.label){lk=null;return;}_commitAgOpt(lv,tgt,false,false);});}
+if(tgt&&_okOpt(tgt)){lk={o:false,b,t:tgt,u:Date.now()+300};qM(()=>{var tr2=_resolveCurTrigger();if(_isTrigLocked(doc,tr2)){lk=null;return;}var lv=getLiveContext()||c;if(lv?.selectedModel?.label===tgt.label){lk=null;return;}_commitAgOpt(lv,tgt,false,false,tr2);});}
 };
 doc.addEventListener?.("click",onMC,true);
 }
 scan();
 var MO=opts.MutationObserver||win?.MutationObserver||(typeof MutationObserver==="function"?MutationObserver:null);
+var bP=()=>{};
 if(_isF(MO)){
-var cS=_AG_TRIG_SEL+","+_S_MP+',[role="menu"]',nS='[data-testid="autoscroll-viewport"],.toast-viewport,[data-testid="sidebar-split"]>div:first-child,aside,[data-hover-card-popup]';
+var cS=_AG_TRIG_SEL+","+_S_MP+',[role="menu"]',nS='[data-testid="autoscroll-viewport"],.toast-viewport,[data-testid="sidebar-split"]>div:first-child,aside,[data-hover-card-popup]',srSel='[data-testid="composer"],.surface-composer-card,[data-ag-cs-conv-seat="1"],form';
 var oCfg={childList:true,subtree:true,characterData:false,attributes:true,attributeFilter:["aria-expanded","data-state","hidden","data-selected","disabled","aria-disabled","data-disabled"]};
-var oP=null,sR=trackedTrigger?.closest?.('[data-testid="composer"],.surface-composer-card,[data-ag-cs-conv-seat="1"],form')||doc.querySelector?.('.surface-composer-card');
-var bP=()=>{if(sR&&activePanel&&activePanel!==oP&&!sR.contains?.(activePanel)){oP=activePanel;try{observer.observe(activePanel,oCfg);}catch{}}};
+var findSr=()=>trackedTrigger?.closest?.(srSel)||doc.querySelector?.('.surface-composer-card')||findAntigravityTrigger(doc)?.closest?.(srSel)||null;
+var oP=null,oS=new Set(),sR=findSr(),bodyFb=false;
+bP=()=>{
+if(!observer)return;
+if(bodyFb){var nxSr=findSr();if(nxSr&&nxSr.isConnected!==false){sR=nxSr;bodyFb=false;oP=null;oS.clear();try{observer.disconnect();}catch{}observer.observe(sR,oCfg);observer.observe(doc.body,{childList:true,subtree:false});}}
+if(sR&&activePanel&&activePanel!==oP&&!sR.contains?.(activePanel)){oP=activePanel;try{observer.observe(activePanel,oCfg);}catch{}}
+_MS?.observeMultiSeats?.(doc,observer,oCfg,sR,oS,_mainTrigs);
+};
 observer=new MO((recs)=>{
 if(_intMut)return;
 if(Array.isArray(recs)&&recs.length){
@@ -2230,15 +2162,15 @@ if(!recs.some((r)=>{var t=r?.target,el=t&&(t.nodeType===1?t:t.parentElement);ret
 scan();bP();
 });
 if(sR&&sR.isConnected!==false){observer.observe(sR,oCfg);observer.observe(doc.body,{childList:true,subtree:false});bP();}
-else observer.observe(doc.body,oCfg);
+else{bodyFb=true;observer.observe(doc.body,oCfg);}
 }
 return{
 stop:()=>{
-observer?.disconnect();observer=null;doc.removeEventListener?.("pointerdown",_trackTarget,_trackOpts);doc.removeEventListener?.("focusin",_trackTarget,_trackOpts);
-trackedTrigger=trackedPane=null;if(_lastTrigStateByDoc)_lastTrigStateByDoc.delete(doc);
+observer?.disconnect();observer=null;oS?.clear?.();doc.removeEventListener?.("pointerdown",_trackTarget,_trackOpts);doc.removeEventListener?.("focusin",_trackTarget,_trackOpts);
+trackedTrigger=trackedPane=_ovrTrig=_mntTrig=null;if(_lastTrigStateByDoc)_lastTrigStateByDoc.delete(doc);
 if(memOnly){if(onMC)doc.removeEventListener?.("click",onMC,true);lk=null;_clrSibs(doc);}else{_unmntSec();_clrAgDom(doc);}
 },
-rescan:scan,
+rescan:()=>{scan();bP();},
 setRememberEffort:(on)=>{
 var nx=on!==false;if(nx===rememberEffort)return;rememberEffort=nx;
 if(nx){var ld=_loadEffMem(win);ld.models.forEach((v,k)=>{if(!_effMap.has(k))_effMap.set(k,v);});ld.orch.forEach((v,k)=>{if(!_orchEffMap.has(k))_orchEffMap.set(k,v);});}

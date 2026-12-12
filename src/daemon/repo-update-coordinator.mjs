@@ -168,11 +168,25 @@ export async function inspectGitRepoState(upd, { fetchRemote = false } = {}) {
 
   let isNetworkRemote = false;
   let blockedUnc = false;
+  let remoteBranch = branch;
   try {
     const remotesRaw = await execGit(['remote'], repoDir, 4000);
     const remotes = remotesRaw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
     if (remotes.length > 0) {
-      remoteName = remotes.includes('origin') ? 'origin' : remotes[0];
+      let trackedRemote = '';
+      let trackedMerge = '';
+      if (branch && branch !== 'HEAD') {
+        trackedRemote = (await execGit(['config', '--get', `branch.${branch}.remote`], repoDir, 4000).catch(() => '')).trim();
+        trackedMerge = (await execGit(['config', '--get', `branch.${branch}.merge`], repoDir, 4000).catch(() => '')).trim();
+      }
+      remoteName = trackedRemote && remotes.includes(trackedRemote)
+        ? trackedRemote
+        : remotes.includes('origin')
+          ? 'origin'
+          : remotes[0];
+      if (trackedRemote && trackedRemote === remoteName && trackedMerge.startsWith('refs/heads/')) {
+        remoteBranch = trackedMerge.slice('refs/heads/'.length);
+      }
       const rawRemoteUrl = await execGit(['remote', 'get-url', remoteName], repoDir, 4000).catch(() => '');
       if (rawRemoteUrl && isBlockedUncPath(rawRemoteUrl)) {
         blockedUnc = true;
@@ -197,7 +211,8 @@ export async function inspectGitRepoState(upd, { fetchRemote = false } = {}) {
       } catch {}
     }
     try {
-      const targetRef = branch && branch !== 'HEAD' ? `${remoteName}/${branch}` : '@{u}';
+      const targetBranch = remoteBranch && remoteBranch !== 'HEAD' ? remoteBranch : branch;
+      const targetRef = targetBranch && targetBranch !== 'HEAD' ? `${remoteName}/${targetBranch}` : '@{u}';
       const counts = await execGit(['rev-list', '--left-right', '--count', `HEAD...${targetRef}`], repoDir, 5000);
       const parts = counts.split(/\s+/).map((x) => parseInt(x, 10));
       if (Number.isInteger(parts[0])) ahead = parts[0];
@@ -210,6 +225,7 @@ export async function inspectGitRepoState(upd, { fetchRemote = false } = {}) {
     repoDir,
     repoPath: safeRepoName,
     branch,
+    remoteBranch,
     commit,
     dirty,
     remoteName,
@@ -242,13 +258,14 @@ function getChannelIdsSig(cdpMod) {
 }
 
 export async function executeGitPullHotReload(upd, gitState, actionName = 'pull') {
-  const { repoDir, repoPath, branch, commit: prevCommit, dirty, remoteName, remoteUrl, netGitCfg } = gitState;
+  const { repoDir, repoPath, branch, remoteBranch, commit: prevCommit, dirty, remoteName, remoteUrl, netGitCfg } = gitState;
   const cdp = upd.getCdp();
   try {
     const prevFullSha = await execGit(['rev-parse', 'HEAD'], repoDir, 5000).catch(() => '');
+    const pullBranch = remoteBranch && remoteBranch !== 'HEAD' ? remoteBranch : branch;
     const pullArgs =
-      branch && branch !== 'HEAD'
-        ? ['pull', '--ff-only', '--no-recurse-submodules', remoteName, branch]
+      pullBranch && pullBranch !== 'HEAD'
+        ? ['pull', '--ff-only', '--no-recurse-submodules', remoteName, pullBranch]
         : ['pull', '--ff-only', '--no-recurse-submodules'];
     const proxyExec = await resolveGitProxyExecOpts(upd, remoteUrl, netGitCfg, repoDir);
     const pullOut = await execGitWithProxy(upd, pullArgs, repoDir, 15000, proxyExec.extraConfigs, proxyExec.envOverride);
@@ -394,13 +411,17 @@ export function buildCombinedUpdateStatus(
   const mode = isGitRemote ? 'git' : rel.mode || (process.platform === 'win32' ? 'installer' : 'manual');
   const hotReloadCapable = isGitRemote ? true : Boolean(rel.hotReloadCapable);
   const manualRequired = isGitRemote ? false : Boolean(rel.manualRequired);
+  const relError = rel.lastError || rel.error || null;
+  const checkFailed = action === 'check-update' && !isGitRemote && (rel.ok === false || Boolean(relError));
   return {
-    ok: true, action, channel, updateChannel, isPrerelease, currentVersion,
+    ok: !checkFailed,
+    ...(checkFailed ? { error: relError || 'check_failed' } : {}),
+    action, channel, updateChannel, isPrerelease, currentVersion,
     latestVersion: rel.latestVersion || currentVersion, latestTag: rel.latestTag || null,
     hasUpdate, autoUpdate, mode, hotReloadCapable, manualRequired,
     releaseUrl: rel.releaseUrl || RELEASES_PAGE_URL, downloadUrl: rel.downloadUrl || null,
     checkedAt: rel.checkedAt || (isGitRemote ? Date.now() : null),
-    applying: Boolean(upd.updateService?.applying), lastError: rel.lastError || rel.error || null,
+    applying: Boolean(upd.updateService?.applying), lastError: relError,
     isGitRepo: Boolean(gitState?.isGitRepo), hasRemote: isGitRemote,
     behind: Number(gitState?.behind || 0),
     branch: gitState?.branch || 'standalone', commit: gitState?.commit || currentVersion,
@@ -516,7 +537,7 @@ export async function executeRepoAction(upd, rawInput = {}, secondArg = undefine
   if (rawInput?.action === 'restore-archive') {
     return upd.handleRestoreArchiveAction(rawInput, rawInput?._testOverrides || null);
   }
-  if (rawInput?.action === 'storage-snooze') {
+  if (rawInput?.action === 'storage-snooze' || rawInput?.action === 'storage-guard-snooze') {
     return upd.handleStorageSnoozeAction(rawInput);
   }
   if (rawInput?.action === 'storage-auto-exit') {
@@ -562,6 +583,7 @@ export async function executeRepoAction(upd, rawInput = {}, secondArg = undefine
     if (hasFreshCached) {
       return {
         ...upd._lastUpdateState,
+        ok: true,
         action: 'update-status',
         channel,
         updateChannel: channel,
@@ -601,6 +623,7 @@ export async function executeRepoAction(upd, rawInput = {}, secondArg = undefine
       if (settled?.done && settled.res && settled.res.channel === channel) {
         return {
           ...settled.res,
+          ok: true,
           action: 'update-status',
           channel,
           updateChannel: channel,
@@ -633,6 +656,16 @@ export async function executeRepoAction(upd, rawInput = {}, secondArg = undefine
       allowAutoApply: false,
       channel: explicitChannel,
     });
+    const relError = res?.lastError || res?.error || null;
+    if (!res?.hasRemote && (res?.ok === false || (Boolean(relError) && !res?.hasUpdate))) {
+      return {
+        ...res,
+        ok: false,
+        error: res?.error || relError || 'check_failed',
+        lastError: relError,
+        action: 'check-update',
+      };
+    }
     return { ...res, action: 'check-update' };
   }
   if (rawInput?.action === 'apply-update') {

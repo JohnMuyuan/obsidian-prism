@@ -10,7 +10,7 @@
   const layoutMod = pick('__agPrismWpOpticsLayout', './optics-layout.js'), livingMod = pick('__agPrismWpLivingStage', './living-stage.js');
   const plaqueMod = pick('__agPrismWpHomePlaque', './home-plaque.js'), curatorMod = pick('__agPrismWpRuntimeCurator', './runtime-curator.js');
   const stageBridgeMod = pick('__agPrismWpStageBridge', './stage-bridge.js', true), domMod = pick('__agPrismWpRuntimeDom', './runtime-dom.js');
-  const admireMod = pick('__agPrismWpAdmire', './wallpaper-admire.js', true), getLiveSceneMod = () => pick('__agPrismWpLiveSceneStage', './live-scene-stage.js', true);
+  const admireMod = pick('__agPrismWpAdmire', './wallpaper-admire.js', true);
   if (req && !G.__agPrismWallpaperProcedural) { try { req('./wallpaper-procedural.js'); } catch {} }
   const { OPTICAL_PRESETS, clampNum } = colorMod, { markNoTrOwned } = C, VARS_ID = C.WALLPAPER_VARS_STYLE_ID || 'ag-prism-wp-vars-css';
   const { createDefaultLayoutMetrics, getSplitChildDivs, measureLayoutMetrics, haveLayoutMetricsChanged } = layoutMod;
@@ -37,7 +37,7 @@
       listenersBound: false, parallaxBound: false, lastLayoutChanged: true, pointerIdleTimer: null, layoutThrottleTimer: null, sceneFollowupTimer: null,
       postTransitionTimer: null, postTransitionIdleId: 0, parallaxRafId: 0, cssBatchRafId: 0, pendingParallax: null, currentParallaxScale: 1,
       lastHoleState: null, lastTelemetrySig: '', peekActive: false, admireActive: false, admireEnteredAt: 0, admireKeyDownAt: 0, admireKeyHeld: false,
-      splitActive: false, splitPct: 50, varsCssText: '', paletteData: null, dnaData: null, focalPoint: { fx: 0.5, fy: 0.42 },
+      splitActive: false, splitPct: 50, varsCssText: '', lastSeatEl: null, lastShellEl: null, paletteData: null, dnaData: null, focalPoint: { fx: 0.5, fy: 0.42 },
       smartComposition: null, polarityPressure: null, apcaDiagnostics: null, currentApcaLc: 0, currentContrast: 14.0, lowContrastWarning: false,
       activeRimRgb: [91, 137, 214], activeMediaKey: '', lastCuratedMediaKey: '', pendingCuratorResetKey: '', highlightRolloff: 0,
       procEngine: null, liveSceneCtl: null, dnaCanvas: null, dnaCtx: null, lastVpW: 0, lastVpH: 0, layoutMetrics: createDefaultLayoutMetrics(),
@@ -68,7 +68,7 @@
     const alive = () => !rt.destroyed && rt.state.enabled;
     const clearT = (k) => { if (rt[k]) { try { clearTimeout(rt[k]); } catch {} rt[k] = null; } };
     const clearPostIdle = () => { if (!rt.postTransitionIdleId) return; const id = rt.postTransitionIdleId; rt.postTransitionIdleId = 0; try { (win.cancelIdleCallback || (typeof cancelIdleCallback === 'function' ? cancelIdleCallback : null))?.(id); } catch {} };
-    const isInThemeTransition = () => Boolean(doc.documentElement?.classList?.contains?.('no-transitions'));
+    const isInThemeTransition = () => Boolean(doc.documentElement?.classList?.contains?.('ag-th-sw') || doc.documentElement?.classList?.contains?.('no-transitions'));
     function schedulePostTransitionSync(delayMs = 400) {
       if (!alive()) return;
       clearPostIdle(); clearT('postTransitionTimer');
@@ -88,7 +88,9 @@
     function refreshLayout() {
       const prev = rt.layoutMetrics, next = measureLayoutMetrics(doc, win, { resizeObserver: rt.resizeObserver, observedResizeNodes: rt.observedResizeNodes, enabled: rt.state.enabled, prevMetrics: prev });
       rt.layoutMetrics = next;
-      rt.lastLayoutChanged = haveLayoutMetricsChanged ? haveLayoutMetricsChanged(prev, next) : (!prev || !next || prev.scene !== next.scene);
+      const seat = doc.querySelector?.('[data-ag-cs-conv-seat="1"]') || null, shell = doc.querySelector?.('.agy-shell') || null;
+      rt.lastLayoutChanged = seat !== rt.lastSeatEl || shell !== rt.lastShellEl || (haveLayoutMetricsChanged ? haveLayoutMetricsChanged(prev, next) : (!prev || !next || prev.scene !== next.scene));
+      rt.lastSeatEl = seat; rt.lastShellEl = shell;
       rt.liveSceneCtl?.invalidateGeometry?.();
       return next;
     }
@@ -160,13 +162,28 @@
       try { if (want) doc.addEventListener?.('pointermove', onDocPointerMove, { passive: true }); else { doc.removeEventListener?.('pointermove', onDocPointerMove); dom.cancelParallaxRaf(); } } catch {}
       return want;
     }
-    const syncPlayback = () => { dom.syncVideoPlayback(); rt.liveSceneCtl?.setPaused?.(shouldPauseDynamic()); rt.liveSceneCtl?.syncThrottle?.(); livingStage.syncMicaLoop?.(); syncParallaxListener(); };
+    const isLiveBusy = () => {
+      try { const b = win?.__agDomBus || win?.__agPrismDomBus || G.__agDomBus || G.__agPrismDomBus; if (b?.isStreaming?.() || b?.isBusy?.()) return true; } catch {}
+      const h = doc.documentElement;
+      return h?.getAttribute?.('data-ag-cs-stream-active') === '1' || h?.getAttribute?.('data-ag-perf-busy') === '1';
+    };
+    const syncPlayback = () => {
+      dom.syncVideoPlayback();
+      if (rt.liveSceneCtl) {
+        rt.liveSceneCtl.setPaused?.(shouldPauseDynamic());
+        if (isLiveBusy()) rt.liveSceneCtl.setThrottle?.(true, 12);
+        else rt.liveSceneCtl.syncThrottle?.();
+      }
+      livingStage.syncMicaLoop?.();
+      syncParallaxListener();
+    };
     const pauseStage = () => { setPeek(false); admireCtl.handleWindowBlur?.(); livingStage.stopAmbilight(false); };
     const onVisibilityChange = () => { if (!rt.destroyed) { if (doc.hidden) pauseStage(); syncPlayback(); } };
     const onWindowBlur = () => { if (rt.destroyed) return; if (isActiveSidecarIframe()) { rt.winBlurred = false; admireCtl.handleWindowBlur?.(); } else { rt.winBlurred = true; pauseStage(); } syncPlayback(); };
     const onWindowFocus = () => { if (!rt.destroyed) { rt.winBlurred = false; syncPlayback(); scheduleLayoutRefresh(40); } };
     const onWindowResize = () => { if (alive()) { scheduleLayoutRefresh(48); rt.stageBridge?.resize?.(); dom.syncProceduralState(true); syncSceneViewport(); } };
     const onRouteChange = () => { if (alive()) scheduleLayoutRefresh(60); };
+    const onComposerGeomDirty = () => { if (alive()) scheduleLayoutRefresh(32, true); };
     const onWindowMessage = (ev) => { if (!rt.destroyed && ev?.data?.type === 'wallpaper-studio-ready') curator.broadcastCuratorSync(true); };
     const onPerfOrRmChange = () => { if (alive()) { dom.applyCssVars({ batch: true }); syncPlayback(); } };
     const onThemeSwitch = () => { if (alive()) { dom.cancelCssBatchRaf?.(); dom.applyCssVars({ batch: false, forceSync: true }); dom.syncProceduralState(false); if (isInThemeTransition()) schedulePostTransitionSync(400); } };
@@ -219,7 +236,7 @@
       if(rt.state.enabled&&(ev.ctrlKey||ev.metaKey||ev.altKey))scheduleLayoutRefresh(120);
     };
     const DOC_EVENTS = [['visibilitychange', onVisibilityChange], ['pointerdown', onDocPointerDown, { passive: true }], ['dblclick', onDocDblClick], ['keydown', onKeyDown], ['keyup', onKeyUp]];
-    const WIN_EVENTS = [['blur', onWindowBlur], ['focus', onWindowFocus], ['resize', onWindowResize, { passive: true }], ['popstate', onRouteChange], ['hashchange', onRouteChange], ['message', onWindowMessage], ['ag-prism-theme-switch', onThemeSwitch], ['ag-prism-rm-change', onPerfOrRmChange], ['ag-prism-perf-mode-change', onPerfOrRmChange]];
+    const WIN_EVENTS = [['blur', onWindowBlur], ['focus', onWindowFocus], ['resize', onWindowResize, { passive: true }], ['popstate', onRouteChange], ['hashchange', onRouteChange], ['message', onWindowMessage], ['ag-prism-theme-switch', onThemeSwitch], ['ag-prism-rm-change', onPerfOrRmChange], ['ag-prism-perf-mode-change', onPerfOrRmChange], ['ag-prism-composer-geom-dirty', onComposerGeomDirty]];
     const toggleAllEv = (m) => { try { for (const [ev, fn, opt] of DOC_EVENTS) doc[m]?.(ev, fn, opt); } catch {} try { for (const [ev, fn, opt] of WIN_EVENTS) win[m]?.(ev, fn, opt); } catch {} };
 
     function bindObserversAndListeners() {
@@ -238,7 +255,7 @@
       if (!isFn(MO)) return;
       const obs = (el, attrs, fn) => { if (!el) return null; const m = new MO(fn); try { m.observe(el, { attributes: true, attributeFilter: attrs }); } catch {} return m; };
       const hEl=doc.documentElement,CS='data-ag-cs-';
-      const H_ATTRS='win-blur prism-mode motion palette accent pp-open sidebar-collapsed perf-mode ignore-rm lang stream-active'.split(' ').map((k)=>(k==='prism-mode'||k==='pp-open'?`data-ag-${k}`:CS+k));
+      const H_ATTRS='win-blur prism-mode motion palette accent pp-open sidebar-collapsed perf-mode ignore-rm lang stream-active'.split(' ').map((k)=>(k==='prism-mode'||k==='pp-open'?`data-ag-${k}`:CS+k)).concat('data-ag-perf-busy');
       rt.htmlObserver=obs(hEl,H_ATTRS,(recs)=>{
         if(rt.destroyed)return;let pal=0,lp=0;
         for(let i=0;i<recs.length;i++){
@@ -287,7 +304,7 @@
       const mountStageNode=(n,first)=>(first&&rt.stageEl.firstChild&&isFn(rt.stageEl.insertBefore)?rt.stageEl.insertBefore(n,rt.stageEl.firstChild):rt.stageEl.appendChild(n));
       const mkMedia=(tag,attrs)=>{const el=markNoTrOwned(doc.createElement(tag));el.className='ag-prism-wp-media';el.setAttribute('aria-hidden','true');for(const[k,v]of attrs)el.setAttribute(k,v);return el;};
       const hotLive=needRebuild&&wantTag==='LIVE_SCENE'&&rt.mediaTag==='LIVE_SCENE'&&rt.liveSceneCtl&&!rt.liveSceneCtl.isDestroyed?.()&&rt.liveSceneCtl.matchesConnection?.(ls);
-      if(hotLive){rt.switchEpoch+=1;rt.activeLiveEpoch=rt.switchEpoch;rt.activeLiveSwitchSeq=Number(ls?.switchSeq)||0;rt.dnaData=rt.paletteData=null;rt.activeSrc=targetKey;rt.liveDnaRetryLeft=0;rt.liveSceneCtl.beginHotSwitch(spec.previewUrl||'',ls?.switchSeq,ls?.workshopId);}
+      if(hotLive){rt.switchEpoch+=1;rt.activeLiveEpoch=rt.switchEpoch;rt.activeLiveSwitchSeq=Number(ls?.switchSeq)||0;rt.dnaData=rt.paletteData=null;rt.activeSrc=targetKey;rt.liveDnaRetryLeft=0;rt.livingStage?.resetMicaForScene?.(rt.switchEpoch);rt.liveSceneCtl.beginHotSwitch(spec.previewUrl||'',ls?.switchSeq,ls?.workshopId);}
       else if(needRebuild){
         if(rt.activeSrc&&rt.activeSrc!==targetKey)rt.dnaData=rt.paletteData=null;
         dom.unmountMediaNode({preserveWebgl:nextUsesStageWebgl});
@@ -299,17 +316,8 @@
           rt.mediaEl=cv;rt.mediaTag='CANVAS';rt.activeSrc=targetKey;rt.renderMode='builtin';rt.lastError='';
           if(!(spec.builtinId==='daylight-blinds'&&rt.stageBridge?.attachDaylightBlindsMaster?.(()=>{if(isCur(cv))dom.attachFxAndProcedural(cv);})))dom.attachFxAndProcedural(cv);
         }else if(wantTag==='LIVE_SCENE'){
-          syncSceneViewport();rt.activeLiveEpoch=ep;rt.activeLiveSwitchSeq=Number(ls?.switchSeq)||0;rt.liveDnaRetryLeft=0;
-          const isLC=()=>alive()&&rt.liveSceneCtl===ctl&&rt.activeLiveEpoch===rt.switchEpoch;
-          const applyLiveDna=(cv,dm)=>{const dna=curator.sampleSourceDna(cv||rt.mediaEl,dm);rt.liveDnaRetryLeft=(!dna||dna.pixelCount<4||dna.meanLuma<0.015)?1:0;dom.applyCssVars();livingStage.syncMicaLoop?.();syncD();};
-          const ctl=getLiveSceneMod()?.createLiveSceneController?.({
-            window:win,document:doc,stageEl:rt.stageEl,previewUrl:spec.previewUrl||'',liveScene:ls,
-            onFirstFrame:(cv,fSeq,dm)=>{if(isLC()&&(!cv||cv===rt.mediaEl)&&(fSeq===undefined||fSeq>=rt.activeLiveSwitchSeq))applyLiveDna(cv,{rgba:dm?.rgba,width:dm?.width,height:dm?.height,forceResample:true});},
-            onMicaPixels:(rgba,w,h)=>{if(!alive()||rt.liveSceneCtl!==ctl)return;livingStage.applyExternalMicaPixels?.(rgba,w,h);if(isLC()&&(rt.liveDnaRetryLeft>0||!rt.dnaData||rt.dnaData.pixelCount<4)&&rgba?.length>=16){rt.liveDnaRetryLeft=0;curator.sampleSourceDna(rt.mediaEl,{rgba,width:w,height:h,forceResample:true});dom.applyCssVars();syncD();}},
-            onCanvasSwap:(cv)=>{if(rt.liveSceneCtl===ctl){rt.mediaEl=cv;if(alive()){dom.applyCssVars({forceSync:true});livingStage.syncMicaLoop?.();}}},
-            onError:(e)=>{if(alive()&&rt.liveSceneCtl===ctl)rt.lastError=e?.code||'live-scene-error';},
-          })||null;
-          rt.liveSceneCtl=ctl;rt.mediaEl=ctl?.canvas||null;rt.mediaTag='LIVE_SCENE';rt.activeSrc=targetKey;rt.renderMode='live-wgc';rt.lastError='';
+          dom.mountLiveScene?.(spec,ls,ep,{alive,syncD,syncSceneViewport,onControlPlayback:(action,payload)=>{if(!rt.destroyed&&bridge?.isOnline?.()&&isFn(bridge.call))return bridge.call(action,payload)?.catch?.(()=>null);return null;}});
+          rt.activeSrc=targetKey;rt.renderMode='live-wgc';rt.lastError='';
           dom.releaseFxCanvas();
         }else if(wantTag==='VIDEO'){
           const el=mkMedia('video',[['draggable','false'],['muted',''],['loop',''],['playsinline',''],['preload','auto'],['tabindex','-1'],['crossorigin','anonymous']]);

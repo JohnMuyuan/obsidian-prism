@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   GUID_RE,
+  RPC_ROUTE_STORAGE,
   USAGE_CACHE_MAX_BYTES,
   USAGE_CACHE_MAX_PER_SCOPE,
   USAGE_CACHE_MAX_SCOPES,
@@ -17,7 +18,8 @@ import {
   writeFileAtomicSync,
   writeFileAtomicAsync,
 } from './fs-atomic.mjs';
-import { normalizeUsageScopeKey, sanitizeUsageRecord, hasRealUsageRecord } from './telemetry-scope.mjs';
+import { normalizeUsageScopeKey, resolveUsageScopeKey, sanitizeUsageRecord, hasRealUsageRecord } from './telemetry-scope.mjs';
+import { hasAnyLocalConversationFile } from './telemetry-rollup-helpers.mjs';
 
 export function isTelemetryDisabled(tel, cfgOverride = null) {
   try {
@@ -28,52 +30,49 @@ export function isTelemetryDisabled(tel, cfgOverride = null) {
   }
 }
 
-export function releaseIdleTelemetry(tel, force = false) {
-  if (
-    !tel._entryStores.size &&
-    !tel._lazyStore &&
-    !tel._lazyUsage &&
-    !tel._lazyLsClient &&
-    !tel._backendSummariesCache &&
-    !tel._lazySafetyMonitor
-  ) {
-    return false;
-  }
-  if ((tel._telemetryInFlight || 0) > 0) {
-    return false;
-  }
-  if (!force) {
-    const idleMs = Date.now() - (tel._lastTelemetryActivityAt || 0);
-    if (idleMs < 120000) return false;
-    if (
-      tel._usageCacheFlushPromise ||
-      tel._lazyUsage?.syncing ||
-      tel._lazyUsage?.ledger?.diskWrites > 0 ||
-      tel._lazyUsage?.ledger?.diskSummaryPending ||
-      tel._lazyStore?.background?.active
-    ) {
-      return false;
+const ACTIVE_WINDOW_TELEMETRY_GRACE_MS = 300_000;
+
+function hasRecentlyVisitedOpenWindow(tel, now) {
+  const sessions = tel._getSessions?.();
+  if (!sessions || typeof sessions.values !== 'function') return false;
+  for (const entry of sessions.values()) {
+    if (!entry || entry.session?.closed) continue;
+    const touchedAt = entry._lastTelemetryTouchAt || 0;
+    if (touchedAt > 0 && now - touchedAt < ACTIVE_WINDOW_TELEMETRY_GRACE_MS) {
+      return true;
     }
   }
-  for (const entry of tel._entryStores.keys()) disposeEntryMetrics(tel, entry);
+  return false;
+}
+
+export function releaseIdleTelemetry(tel, force = false) {
+  const hasAny = tel._entryStores.size || tel._lazyStore || tel._lazyUsage || tel._lazyLsClient || tel._backendSummariesCache || tel._scopedTrajCache?.size || tel._usageDiskCache || tel._lazySafetyMonitor;
+  if (!hasAny) return false;
+  if ((tel._telemetryInFlight || 0) > 0 || tel._lazyUsage?.syncing || tel._lazyUsage?.ledger?.diskWrites > 0 || tel._lazyUsage?.ledger?.diskSummaryPending || tel._lazyStore?.background?.active) return false;
+  if (!force) {
+    const now = Date.now();
+    if (now - (tel._lastTelemetryActivityAt || 0) < 60000 || tel._usageCacheFlushPromise) return false;
+    // Prune closed or genuinely expired (>5m) window stores first while keeping recently visited open windows warm.
+    for (const [entry, slot] of [...tel._entryStores.entries()]) {
+      const lastUsedAt = slot?.lastUsedAt || entry?._lastTelemetryTouchAt || 0;
+      if (Boolean(entry?.session?.closed) || !lastUsedAt || now - lastUsedAt >= ACTIVE_WINDOW_TELEMETRY_GRACE_MS) {
+        disposeEntryMetrics(tel, entry);
+      }
+    }
+    if (tel._entryStores.size > 0 || hasRecentlyVisitedOpenWindow(tel, now)) return false;
+  }
+  for (const entry of [...tel._entryStores.keys()]) disposeEntryMetrics(tel, entry);
   const storeClient = tel._lazyStore?.client || null;
   const lsClient = tel._lazyLsClient && tel._lazyLsClient !== storeClient ? tel._lazyLsClient : null;
   const targets = [tel._lazyUsage, tel._lazyStore, lsClient, tel._lazySafetyMonitor];
-  tel._lazyUsage = null;
-  tel._lazyStore = null;
-  tel._lazyLsClient = null;
-  tel._lazySafetyMonitor = null;
-  tel._backendSummariesCache = null;
+  tel._lazyUsage = tel._lazyStore = tel._lazyLsClient = tel._lazySafetyMonitor = tel._backendSummariesCache = null;
   tel._backendSummariesAt = 0;
   tel._scopedTrajCache?.clear?.();
   tel._scopedTrajInFlight?.clear?.();
   flushUsageDiskCache(tel);
   // 无论内存缓存是否已为空，均再次确保飞行中异步刷盘代数失效并解除引用，杜绝释后晚到覆盖
   if (tel._usageCacheFlushPromise || tel._usageCacheTimer) {
-    if (tel._usageCacheTimer) {
-      clearTimeout(tel._usageCacheTimer);
-      tel._usageCacheTimer = null;
-    }
+    if (tel._usageCacheTimer) { clearTimeout(tel._usageCacheTimer); tel._usageCacheTimer = null; }
     invalidateInFlightUsageFlush(tel);
   }
   tel._usageDiskCache = null;
@@ -155,33 +154,54 @@ export function disposeEntryMetrics(tel, entry) {
   }, () => {});
 }
 
+async function ensureLazySharedMetricsStore(tel) {
+  if (!tel._lazyStore) {
+    const { MetricsStore } = await import('../../vendor/pulse-dashboard/sidecars/panel/store.mjs');
+    const activePort = discoverActivePort(tel._overridePort, tel._portFile);
+    tel._lazyStore ??= new MetricsStore({
+      dataDir: resolveTelemetryDataDir(tel),
+      rendererRpc: (m, b) => {
+        const ctx = RPC_ROUTE_STORAGE.getStore();
+        const routeOpts = ctx && ctx.owner === tel
+          ? { ...ctx, scopeKey: ctx.scopeKey || 'local' }
+          : { scopeKey: 'local' };
+        return tel.invokeRendererLsRpc(m, b, routeOpts);
+      },
+      quotaGuard: tel._quotaForceRefreshGuard,
+      ...(activePort ? { cdpPort: activePort } : {}),
+    });
+  }
+  return tel._lazyStore;
+}
+
+function resolveSafetyMonitorPatch(tel, snap, safeId, force) {
+  if (typeof tel.collectSafetyMonitorSnapshot !== 'function') return null;
+  const cid =
+    safeId ||
+    (typeof snap?.speed?.conversationId === 'string' && GUID_RE.test(snap.speed.conversationId) ? snap.speed.conversationId : null) ||
+    (typeof snap?.conversations?.[0]?.id === 'string' && GUID_RE.test(snap.conversations[0].id) ? snap.conversations[0].id : null);
+  const safetyMonitor = tel.collectSafetyMonitorSnapshot(cid, { force: Boolean(force) });
+  return safetyMonitor !== undefined ? { safetyMonitor } : null;
+}
+
 export async function ensureMetricsCollector(tel, entry = null) {
+  const now = Date.now();
+  tel._lastTelemetryActivityAt = now;
+  if (entry) entry._lastTelemetryTouchAt = now;
   if (tel._customMetricsProvider) {
-    if (!tel._customSafetyMonitorService && !tel._safetyMonitorLogPath) {
-      return tel._customMetricsProvider;
-    }
+    if (!tel._customSafetyMonitorService && !tel._safetyMonitorLogPath) return tel._customMetricsProvider;
     return async (input) => {
       const res = await tel._customMetricsProvider(input);
       if (!res || typeof res !== 'object' || 'safetyMonitor' in res) return res;
       const safeId = input?.conversationId && GUID_RE.test(input.conversationId) ? input.conversationId : null;
-      const resolvedCid =
-        safeId ||
-        (typeof res?.speed?.conversationId === 'string' && GUID_RE.test(res.speed.conversationId)
-          ? res.speed.conversationId
-          : null) ||
-        (typeof res?.conversations?.[0]?.id === 'string' && GUID_RE.test(res.conversations[0].id)
-          ? res.conversations[0].id
-          : null);
-      const safetyMonitor =
-        typeof tel.collectSafetyMonitorSnapshot === 'function'
-          ? tel.collectSafetyMonitorSnapshot(resolvedCid, { force: Boolean(input?.force) })
-          : undefined;
-      return safetyMonitor !== undefined ? { ...res, safetyMonitor } : res;
+      const smPatch = resolveSafetyMonitorPatch(tel, res, safeId, input?.force);
+      return smPatch ? { ...res, ...smPatch } : res;
     };
   }
   const scopeKey = entry && tel.resolveEntryScopeKey(entry);
   const isolated = entry && (scopeKey !== 'local' || entry._usageScopeVerified !== true);
   let store;
+  let isolatedSlot = null;
   if (isolated) {
     const documentGeneration = entry.sidebarDocument;
     let slot = tel._entryStores.get(entry);
@@ -197,38 +217,65 @@ export async function ensureMetricsCollector(tel, entry = null) {
           history: createRendererHistory(),
         });
       });
-      slot = { documentGeneration, scopeKey, storePromise };
+      slot = { documentGeneration, scopeKey, storePromise, lastUsedAt: now };
       tel._entryStores.set(entry, slot);
+    } else {
+      slot.lastUsedAt = now;
     }
+    isolatedSlot = slot;
     store = await slot.storePromise;
   } else {
     if (entry) disposeEntryMetrics(tel, entry);
-    if (!tel._lazyStore) {
-      const { MetricsStore } = await import('../../vendor/pulse-dashboard/sidecars/panel/store.mjs');
-      const activePort = discoverActivePort(tel._overridePort, tel._portFile);
-      tel._lazyStore ??= new MetricsStore({
-        dataDir: resolveTelemetryDataDir(tel),
-        rendererRpc: (m, b) => tel.invokeRendererLsRpc(m, b, { scopeKey: 'local' }),
-        quotaGuard: tel._quotaForceRefreshGuard,
-        ...(activePort ? { cdpPort: activePort } : {}),
-      });
-    }
-    store = tel._lazyStore;
+    store = await ensureLazySharedMetricsStore(tel);
   }
   return async (input) => {
-    if (!isolated) syncClientCdpPort(tel, store);
+    const callNow = Date.now();
+    tel._lastTelemetryActivityAt = callNow;
+    if (entry) entry._lastTelemetryTouchAt = callNow;
+    if (isolatedSlot) isolatedSlot.lastUsedAt = callNow;
+    let isIsolatedCall = Boolean(isolated);
+    let activeStore = store;
     const safeId = input?.conversationId && GUID_RE.test(input.conversationId) ? input.conversationId : null;
-    const base = await store.snapshot({
+    if (isIsolatedCall && scopeKey === 'local' && entry && resolveUsageScopeKey({ entry }) === 'local') {
+      const alreadyVerified = entry._usageScopeVerified === true;
+      const verifiedByDisk = !alreadyVerified && Boolean(safeId) &&
+        (await hasAnyLocalConversationFile([safeId], tel._localConversationHomeDir || os.homedir()));
+      if (alreadyVerified || verifiedByDisk) {
+        if (verifiedByDisk) entry._usageScopeVerified = true;
+        isIsolatedCall = false;
+        disposeEntryMetrics(tel, entry);
+        activeStore = await ensureLazySharedMetricsStore(tel);
+      }
+    }
+    if (!isIsolatedCall) syncClientCdpPort(tel, activeStore);
+    const snapParams = {
       conversationId: safeId,
       force: Boolean(input?.force),
       freshContext: Boolean(input?.freshContext),
       quotaRefresh: Boolean(input?.quotaRefresh),
       selectLatest: input?.selectLatest === false ? false : true,
       includeConversations: input?.includeConversations !== false,
-    });
-    if (isolated && !store.owned()) throw new Error('renderer_document_replaced');
+    };
+    const base = !isIsolatedCall && entry
+      ? await RPC_ROUTE_STORAGE.run({ owner: tel, preferredEntry: entry, scopeKey: 'local' }, () => activeStore.snapshot(snapParams))
+      : await activeStore.snapshot(snapParams);
+    if (isIsolatedCall && !activeStore.owned()) throw new Error('renderer_document_replaced');
+    if (isIsolatedCall && scopeKey === 'local' && entry && entry._usageScopeVerified !== true && (base?.connection === 'live' || base?.connection === 'degraded') && resolveUsageScopeKey({ entry }) === 'local') {
+      const ids = [safeId, ...(Array.isArray(base?.conversations) ? base.conversations.slice(0, 8).map((c) => c?.id) : [])];
+      if (await hasAnyLocalConversationFile(ids, tel._localConversationHomeDir || os.homedir())) {
+        entry._usageScopeVerified = true;
+        disposeEntryMetrics(tel, entry);
+        if (base?.connection === 'degraded') {
+          const localMetrics = await ensureMetricsCollector(tel, entry).catch(() => null);
+          if (localMetrics) {
+            const upgraded = await localMetrics(input).catch(() => null);
+            if (upgraded && upgraded.connection === 'live') return upgraded;
+          }
+        }
+      }
+    }
     let usageSnap = null;
-    if (!isolated && input?.includeUsage === true) {
+    if (!isIsolatedCall && input?.includeUsage === true) {
       if (!tel._lazyUsage) {
         await ensureLazyDesktopUsage(tel).catch(() => null);
       }
@@ -239,27 +286,10 @@ export async function ensureMetricsCollector(tel, entry = null) {
           .catch(() => null);
       }
     }
-    const transportMode = store.client?.server?.mode === 'renderer-proxy' ? 'renderer-proxy' : '';
-    const scopeTag = isolated && scopeKey && scopeKey !== 'local' ? { scopeKey } : {};
-    const resolvedCid =
-      safeId ||
-      (typeof base?.speed?.conversationId === 'string' && GUID_RE.test(base.speed.conversationId)
-        ? base.speed.conversationId
-        : null) ||
-      (typeof base?.conversations?.[0]?.id === 'string' && GUID_RE.test(base.conversations[0].id)
-        ? base.conversations[0].id
-        : null);
-    const safetyMonitor =
-      typeof tel.collectSafetyMonitorSnapshot === 'function'
-        ? tel.collectSafetyMonitorSnapshot(resolvedCid, { force: Boolean(input?.force) })
-        : undefined;
-    return {
-      ...base,
-      ...(transportMode ? { transport: transportMode } : {}),
-      ...scopeTag,
-      usage: usageSnap,
-      ...(safetyMonitor !== undefined ? { safetyMonitor } : {}),
-    };
+    const transportMode = activeStore.client?.server?.mode === 'renderer-proxy' ? 'renderer-proxy' : '';
+    const scopeTag = isIsolatedCall && scopeKey && scopeKey !== 'local' ? { scopeKey } : {};
+    const smPatch = resolveSafetyMonitorPatch(tel, base, safeId, input?.force);
+    return { ...base, ...(transportMode ? { transport: transportMode } : {}), ...scopeTag, usage: usageSnap, ...(smPatch || {}) };
   };
 }
 
@@ -321,6 +351,8 @@ export function loadUsageDiskCache(tel) {
           lastModifiedSec: lm,
           ...(dbMtimeSec > 0 ? { dbMtimeSec } : {}),
           ...(dbSize > 0 ? { dbSize } : {}),
+          ...(v.wsResolved ? { wsResolved: 1 } : {}),
+          ...(v.forkSliced ? { forkSliced: 1 } : {}),
           record: clean,
         });
       }
@@ -445,7 +477,9 @@ function isUsageCacheEntryEqual(a, b) {
     (a.stepCount || 0) !== (b.stepCount || 0) ||
     (a.lastModifiedSec || 0) !== (b.lastModifiedSec || 0) ||
     (a.dbMtimeSec || 0) !== (b.dbMtimeSec || 0) ||
-    (a.dbSize || 0) !== (b.dbSize || 0)
+    (a.dbSize || 0) !== (b.dbSize || 0) ||
+    Boolean(a.wsResolved) !== Boolean(b.wsResolved) ||
+    Boolean(a.forkSliced) !== Boolean(b.forkSliced)
   ) {
     return false;
   }
@@ -462,17 +496,21 @@ export function putUsageDiskCache(tel, id, stepCount, lastModifiedSec, record, s
   const lm = Math.max(0, Number(lastModifiedSec || cleanRec.lastModifiedSec || 0));
   const dbMtimeSec = Math.max(0, Number(diskMeta?.dbMtimeSec || cleanRec.dbMtimeSec || 0));
   const dbSize = Math.max(0, Number(diskMeta?.dbSize || cleanRec.dbSize || 0));
-  if (lm <= 0 || (sc <= 0 && !(dbMtimeSec > 0 && dbSize > 0) && !hasRealUsageRecord(cleanRec))) return;
+  if (lm <= 0 || (sc <= 0 && !(dbMtimeSec > 0 && dbSize > 0) && !hasRealUsageRecord(cleanRec) && !(diskMeta?.forkSliced && existing))) return;
   const safeScope = normalizeUsageScopeKey(scopeKey) || 'local';
   const bucket = getUsageDiskCacheScope(tel, safeScope, true);
   const key = id.toLowerCase();
   const existing = bucket.get(key);
-  if (existing && hasRealUsageRecord(existing.record) && !hasRealUsageRecord(cleanRec)) {
+  const wsResolved = Boolean(diskMeta?.wsResolved || existing?.wsResolved);
+  const forkSliced = Boolean(diskMeta?.forkSliced || existing?.forkSliced);
+  if (existing && !(diskMeta?.forkSliced && !existing.forkSliced) && hasRealUsageRecord(existing.record) && !hasRealUsageRecord(cleanRec)) {
     const cleanExisting = sanitizeUsageRecord(id, existing.record);
     const nextReal = {
       ...existing,
       ...(dbMtimeSec > 0 ? { dbMtimeSec } : {}),
       ...(dbSize > 0 ? { dbSize } : {}),
+      ...(wsResolved ? { wsResolved: 1 } : {}),
+      ...(forkSliced ? { forkSliced: 1 } : {}),
       record: cleanExisting,
     };
     if (!isUsageCacheEntryEqual(existing, nextReal)) {
@@ -490,6 +528,8 @@ export function putUsageDiskCache(tel, id, stepCount, lastModifiedSec, record, s
     lastModifiedSec: lm,
     ...(dbMtimeSec > 0 ? { dbMtimeSec } : existing?.dbMtimeSec > 0 ? { dbMtimeSec: existing.dbMtimeSec } : {}),
     ...(dbSize > 0 ? { dbSize } : existing?.dbSize > 0 ? { dbSize: existing.dbSize } : {}),
+    ...(wsResolved ? { wsResolved: 1 } : {}),
+    ...(forkSliced ? { forkSliced: 1 } : {}),
     record: nextRecord,
   };
   // 字段等值 dirty diff 守卫：无变化严禁设 _usageCacheDirty 与触发 fsync 写盘
@@ -507,6 +547,34 @@ export function putUsageDiskCache(tel, id, stepCount, lastModifiedSec, record, s
   }
 }
 
+function isUsageCacheSubagentEntry(key, val) {
+  const rec = val?.record;
+  if (!rec || typeof rec !== 'object') return 0;
+  const self = String(key || rec.cascadeId || '').trim().toLowerCase();
+  const pid = String(rec.parentId || '').trim().toLowerCase();
+  const rid = String(rec.rootId || rec.rootConversationId || '').trim().toLowerCase();
+  const selfPoison = Boolean((pid && pid === self) || (!pid && rid && rid === self));
+  if (selfPoison) return 0;
+  if ((pid && pid !== self) || (rid && rid !== self)) return 1;
+  return rec.subagent ? 1 : 0;
+}
+
+function compareUsageCacheEntryPriority(aKey, aVal, bKey, bVal) {
+  const aSub = isUsageCacheSubagentEntry(aKey, aVal);
+  const bSub = isUsageCacheSubagentEntry(bKey, bVal);
+  if (aSub !== bSub) return aSub - bSub;
+  return (bVal?.lastModifiedSec || 0) - (aVal?.lastModifiedSec || 0);
+}
+
+function maxLastModifiedSec(entries) {
+  let newest = 0;
+  for (const [, v] of entries) {
+    const lm = v?.lastModifiedSec || 0;
+    if (lm > newest) newest = lm;
+  }
+  return newest;
+}
+
 export function buildUsageDiskCacheSerialized(tel) {
   const normalizedScopes = [];
   let totalCount = 0;
@@ -514,12 +582,12 @@ export function buildUsageDiskCacheSerialized(tel) {
     const sc = normalizeUsageScopeKey(rawScope);
     if (!sc || !(bucket instanceof Map) || bucket.size === 0) continue;
     let entries = Array.from(bucket.entries());
-    entries.sort((a, b) => (b[1].lastModifiedSec || 0) - (a[1].lastModifiedSec || 0));
+    entries.sort((a, b) => compareUsageCacheEntryPriority(a[0], a[1], b[0], b[1]));
     if (entries.length > USAGE_CACHE_MAX_PER_SCOPE) {
       entries = entries.slice(0, USAGE_CACHE_MAX_PER_SCOPE);
       tel._usageDiskCache.set(sc, new Map(entries));
     }
-    const newestSec = entries[0]?.[1]?.lastModifiedSec || 0;
+    const newestSec = maxLastModifiedSec(entries);
     normalizedScopes.push({ scope: sc, entries, newestSec });
     totalCount += entries.length;
   }
@@ -533,7 +601,7 @@ export function buildUsageDiskCacheSerialized(tel) {
     for (const s of normalizedScopes) {
       for (const [k, v] of s.entries) allItems.push({ scope: s.scope, key: k, val: v });
     }
-    allItems.sort((a, b) => (b.val.lastModifiedSec || 0) - (a.val.lastModifiedSec || 0));
+    allItems.sort((a, b) => compareUsageCacheEntryPriority(a.key, a.val, b.key, b.val));
     const kept = allItems.slice(0, USAGE_CACHE_MAX_TOTAL_RECORDS);
     const byScope = new Map();
     for (const it of kept) {
@@ -546,7 +614,7 @@ export function buildUsageDiskCacheSerialized(tel) {
     }
     normalizedScopes.length = 0;
     for (const [sc, entries] of byScope.entries()) {
-      normalizedScopes.push({ scope: sc, entries, newestSec: entries[0]?.[1]?.lastModifiedSec || 0 });
+      normalizedScopes.push({ scope: sc, entries, newestSec: maxLastModifiedSec(entries) });
     }
   }
 

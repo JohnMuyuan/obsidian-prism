@@ -257,7 +257,7 @@ export class SessionRegistry {
 
   async _attachTargetInner(target, wsUrl) {
     const cdp = this._deps.getCdp();
-    const session = await cdp.CdpSession.connect(wsUrl, 3500);
+    const session = await cdp.CdpSession.connect(wsUrl, 5000);
     const entry = ensureEntryFsm(
       initRegistryChannelEntryFields(
         {
@@ -361,12 +361,12 @@ export class SessionRegistry {
         if (isMainIsolated) {
           const liveCdp = this._deps.getCdp();
           const cfgOnCtx = typeof liveCdp?.readConfig === 'function' ? liveCdp.readConfig() : null;
-          if (cfgOnCtx?.hostLocalization === 'off' && this._deps.isRunning() && !entry.session.closed) {
+          if (cfgOnCtx?.hostLocalization === 'off' && cfgOnCtx?.compatSeeded !== true && this._deps.isRunning() && !entry.session.closed) {
             const targetCtxId = ctx.id;
             const pauseIsoCtx = () => {
               if (!this._deps.isRunning() || entry.session.closed || !entry.contextFrames.has(targetCtxId)) return;
               const liveCfgNow = typeof this._deps.getCdp()?.readConfig === 'function' ? this._deps.getCdp().readConfig() : null;
-              if (liveCfgNow?.hostLocalization !== 'off') return;
+              if (liveCfgNow?.hostLocalization !== 'off' || liveCfgNow?.compatSeeded === true) return;
               void this._deps
                 .onSyncIsolatedHostI18n(entry, true, { contextIds: [targetCtxId] })
                 .then((r) => {
@@ -478,6 +478,7 @@ export class SessionRegistry {
       const liveCdp = this._deps.getCdp();
       const omniEnabled = Boolean(this._deps.isOmniEnabled?.());
       const sidebarEnabled = Boolean(this._deps.isSidebarStudioEnabled?.());
+      const inlineDiffEnabled = this._deps.isInlineDiffEnabled ? Boolean(this._deps.isInlineDiffEnabled()) : true;
       const seenBindings = new Set();
       const addUniqueBinding = (bindingName, swallowErr = false) => {
         if (!bindingName || seenBindings.has(bindingName)) return null;
@@ -497,14 +498,14 @@ export class SessionRegistry {
         addUniqueBinding(REPO_BINDING),
         addUniqueBinding(THOUGHT_BINDING),
         addUniqueBinding(USAGE_BINDING),
-        addUniqueBinding(INLINE_DIFF_BINDING),
+        inlineDiffEnabled ? addUniqueBinding(INLINE_DIFF_BINDING) : null,
         addUniqueBinding(PRISM_DOCK_BINDING),
         omniEnabled ? addUniqueBinding(OMNI_BINDING) : null,
         sidebarEnabled ? addUniqueBinding(SIDEBAR_BINDING) : null,
       ].filter(Boolean);
       await Promise.all(handshakeTasks);
       entry.thoughtBindingAdded = true;
-      entry.inlineDiffBindingAdded = true;
+      if (inlineDiffEnabled) entry.inlineDiffBindingAdded = true;
       entry.prismDockBindingAdded = true;
       if (omniEnabled) entry.omniBindingAdded = true;
       if (sidebarEnabled) entry.sidebarBindingAdded = true;

@@ -19,7 +19,7 @@ import {
 import {
   changeProfileAvailability, cleanProfileInput, clearAllProfileApiKeys, commitBindings, fetchModels,
   isNonLoopbackHttpUrl, maskApiKey, PAUSED_NEEDS_PROFILE, pinnedProbeRequest, reconcileProfileModelOverrides,
-  redactProfileSecrets, requestModelsViaProxy, resolveConfiguredProxy, undoDeleteProfile, validateAndSaveProfile,
+  redactProfileSecrets, requestModelsViaProxy, resolveConfiguredProxy, resolveConfiguredProxyMode, undoDeleteProfile, validateAndSaveProfile,
 } from './llm-profiles-ops.mjs';
 import {
   captureFileSnapshot, fileStamp, LEGACY_SUGGESTER_FILENAME, LEGACY_THOUGHT_FILENAME,
@@ -32,7 +32,7 @@ export const VALID_PROTOCOLS = Object.freeze(['openai-compat', 'gemini', 'anthro
 export const VALID_THOUGHT_MODES = Object.freeze(['off', 'machine', 'llm']);
 export const BINDING_KEYS = Object.freeze(['thought', 'suggester', 'promptEnhancer']);
 
-const DEFAULT_TIMEOUT_MS = 15000;
+const DEFAULT_TIMEOUT_MS = 60000;
 const MIN_TIMEOUT_MS = 1000;
 const MAX_TIMEOUT_MS = 120000;
 const MAX_PROFILES = 32;
@@ -85,12 +85,24 @@ function resolveEffectiveApiKey(draft, existing = null) {
   return cleanProfileInput(key);
 }
 
+function hostOf(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const withScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(s) ? s : `https://${s}`;
+    return new URL(withScheme).hostname.toLowerCase().replace(/\.$/, '');
+  } catch {
+    return '';
+  }
+}
+
 function inferProtocol(rawProtocol, baseUrl = '') {
   const p = String(rawProtocol || '').trim().toLowerCase();
   if (VALID_PROTOCOLS.includes(p)) return p;
   const u = String(baseUrl || '').trim().toLowerCase();
-  if (u.includes('generativelanguage.googleapis.com') && !/\/openai(?:\/|$)/i.test(u)) return 'gemini';
-  if (u.includes('api.anthropic.com')) return 'anthropic';
+  const h = hostOf(u);
+  if (h === 'generativelanguage.googleapis.com' && !/\/openai(?:\/|$)/i.test(u)) return 'gemini';
+  if (h === 'api.anthropic.com') return 'anthropic';
   return 'openai-compat';
 }
 
@@ -255,6 +267,10 @@ export async function validateOutboundProfileUrl(rawUrl, opts = {}) {
     dnsLookup: opts.dnsLookup,
     skipDnsLookup: opts.skipDnsLookup,
     allowUnresolvedForProxy: opts.allowUnresolvedForProxy,
+    proxyMode: opts.proxyMode,
+    allowTunFakeIp: opts.allowTunFakeIp,
+    networkInterfacesFn: opts.networkInterfacesFn,
+    platform: opts.platform,
   });
   let resolvedAddresses = Array.isArray(safety.resolvedAddresses) ? safety.resolvedAddresses : [];
   if (resolvedAddresses.length === 0 && safety.loopback) {
@@ -276,10 +292,10 @@ function buildProbeRequest(profile) {
   const headers = { Accept: 'application/json' };
   let url;
   if (protocol === 'gemini') {
-    url = /\/models$/i.test(cleanBase) ? cleanBase : /\/v1(?:beta)?$/i.test(cleanBase) ? `${cleanBase}/models` : `${cleanBase}/v1beta/models`;
+    url = /\/models$/i.test(cleanBase) ? cleanBase : /\/v\d+(?:alpha|beta)?$/i.test(cleanBase) ? `${cleanBase}/models` : `${cleanBase}/v1beta/models`;
     if (profile.apiKey) headers['x-goog-api-key'] = profile.apiKey;
   } else if (protocol === 'anthropic') {
-    url = /\/models$/i.test(cleanBase) ? cleanBase : /\/v1$/i.test(cleanBase) ? `${cleanBase}/models` : `${cleanBase}/v1/models`;
+    url = /\/models$/i.test(cleanBase) ? cleanBase : /\/v\d+(?:alpha|beta)?$/i.test(cleanBase) ? `${cleanBase}/models` : `${cleanBase}/v1/models`;
     headers['anthropic-version'] = '2023-06-01';
     if (profile.apiKey) headers['x-api-key'] = profile.apiKey;
   } else {
@@ -308,6 +324,7 @@ export class LlmProfilesService {
     this._legacySearchDirs = [...new Set([this.legacyConfigDir, path.dirname(this.filePath)])];
     this._fetchImpl = typeof opts.fetchImpl === 'function' ? opts.fetchImpl : null;
     this._dnsLookup = typeof opts.dnsLookup === 'function' ? opts.dnsLookup : null;
+    this._networkInterfacesFn = typeof opts.networkInterfacesFn === 'function' ? opts.networkInterfacesFn : null;
     this._logger = typeof opts.logger === 'function' ? opts.logger : null;
     this._onLegacyConfigSynced = typeof opts.onLegacyConfigSynced === 'function' ? opts.onLegacyConfigSynced : null;
     this._store = null;
@@ -635,6 +652,7 @@ export class LlmProfilesService {
       const activeProxy = !customFetch && !opts.requestImpl && target.useProxy
         ? await resolveConfiguredProxy(probe.url, proxyOpts)
         : null;
+      const effectiveProxyMode = !target.useProxy ? 'direct' : await resolveConfiguredProxyMode(proxyOpts);
       const probeHost = new URL(probe.url).hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
       if (activeProxy && (isExplicitLoopbackHost(probeHost) || (net.isIP(probeHost) && isPrivateOrReservedIp(probeHost)))) {
         const safeErr = 'Blocked proxy target (SSRF protection)';
@@ -646,6 +664,9 @@ export class LlmProfilesService {
           dnsLookup: proxyOpts.dnsLookup,
           skipDnsLookup: Boolean(opts.skipDnsLookup),
           allowUnresolvedForProxy: Boolean(opts.allowUnresolvedForProxy || activeProxy),
+          proxyMode: effectiveProxyMode,
+          networkInterfacesFn: opts.networkInterfacesFn || this._networkInterfacesFn || undefined,
+          platform: opts.platform,
           allowInsecureHttp,
           signal: controller.signal,
         });
@@ -670,14 +691,30 @@ export class LlmProfilesService {
           return { ok: false, blocked: true, error: safeErr, latencyMs: 0 };
         }
       }
-      const init = { method: 'GET', headers: probe.headers, redirect: 'manual', signal: controller.signal };
-      const proxyResponse = !customFetch && !opts.requestImpl && target.useProxy &&
-        await requestModelsViaProxy(probe.url, init, pinnedIp, { ...proxyOpts, proxy: activeProxy, allowInsecureHttp, allowPrivateIp: false });
-      const res = customFetch
-        ? await customFetch(probe.url, init)
-        : proxyResponse || await pinnedProbeRequest(probe.url, probe.headers, pinnedIp, pinnedFamily, {
-            timeoutMs, signal: controller.signal, requestImpl: opts.requestImpl, maxResponseBytes: opts.maxResponseBytes,
-          });
+      const sendProbeOnce = async (targetUrl) => {
+        const init = { method: 'GET', headers: probe.headers, redirect: 'manual', signal: controller.signal };
+        const proxyResponse = !customFetch && !opts.requestImpl && target.useProxy &&
+          await requestModelsViaProxy(targetUrl, init, pinnedIp, { ...proxyOpts, proxy: activeProxy, allowInsecureHttp, allowPrivateIp: false });
+        return customFetch
+          ? await customFetch(targetUrl, init)
+          : proxyResponse || await pinnedProbeRequest(targetUrl, probe.headers, pinnedIp, pinnedFamily, {
+              timeoutMs, signal: controller.signal, requestImpl: opts.requestImpl, maxResponseBytes: opts.maxResponseBytes,
+            });
+      };
+      let activeProbeUrl = probe.url;
+      let res = await sendProbeOnce(activeProbeUrl);
+      const normBase = normalizeBaseUrl(target.baseUrl);
+      const isBareOpenAi = probe.protocol === 'openai-compat' && !/\/models$/i.test(normBase) && (() => {
+        try { return new URL(normBase).pathname.replace(/\/+$/, '') === ''; } catch { return false; }
+      })();
+      if (res.status === 404 && isBareOpenAi) {
+        const fbUrl = `${normBase}/v1/models`;
+        const fbRes = await sendProbeOnce(fbUrl).catch(() => null);
+        if (fbRes && fbRes.ok) {
+          res = fbRes;
+          activeProbeUrl = fbUrl;
+        }
+      }
       const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
       if (res.status >= 300 && res.status < 400) {
         const msg = `Blocked redirect response (HTTP ${res.status})`;
@@ -704,7 +741,7 @@ export class LlmProfilesService {
         }
       }
       return { ok: true, status: res.status, latencyMs, protocol: probe.protocol,
-        endpoint: redactProfileSecrets(probe.url, secrets), ...(models ? { models } : {}) };
+        endpoint: redactProfileSecrets(activeProbeUrl, secrets), ...(models ? { models } : {}) };
     } catch (err) {
       const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
       const safeErr = redactProfileSecrets(err?.message || String(err), secrets);

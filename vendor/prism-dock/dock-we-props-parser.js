@@ -19,12 +19,70 @@ const hexToWeRgb=(hx,fb='0 0 0')=>{
   return`${f(parseInt(h.slice(0,2),16))} ${f(parseInt(h.slice(2,4),16))} ${f(parseInt(h.slice(4,6),16))}`;
 };
 const normCol=(v)=>(typeof v==='string'&&v.includes(' ')?v:hexToWeRgb(weRgbToHex(v)));
+function stripHtmlPass(str){
+  let out='',i=0;
+  const n=str.length;
+  while(i<n){
+    const lt=str.indexOf('<',i);
+    if(lt<0){out+=str.slice(i);break;}
+    out+=str.slice(i,lt);
+    if(str.startsWith('<!--',lt)){
+      const endC=str.indexOf('-->',lt+4);
+      if(endC<0)break;
+      i=endC+3;
+      continue;
+    }
+    let j=lt+1;
+    while(j<n&&/\s/.test(str[j]))j++;
+    const isClose=str[j]==='/';
+    let k=isClose?j+1:j;
+    while(k<n&&/\s/.test(str[k]))k++;
+    const tagStart=k;
+    while(k<n&&/[a-zA-Z0-9-]/.test(str[k]))k++;
+    const tag=str.slice(tagStart,k).toLowerCase();
+    const hasWordBoundary=k>=n||!/[a-zA-Z0-9_-]/.test(str[k]);
+    if(!isClose&&hasWordBoundary&&(tag==='script'||tag==='style'||tag==='svg'||tag==='iframe')){
+      let pos=k,closed=false;
+      while(pos<n){
+        const cl=str.indexOf('</',pos);
+        if(cl<0)break;
+        let p=cl+2;
+        while(p<n&&/\s/.test(str[p]))p++;
+        if(str.slice(p,p+tag.length).toLowerCase()===tag){
+          let q=p+tag.length;
+          while(q<n&&/\s/.test(str[q]))q++;
+          if(str[q]==='>'){i=q+1;closed=true;break;}
+        }
+        pos=cl+2;
+      }
+      if(!closed)break;
+      continue;
+    }
+    if(hasWordBoundary&&((!isClose&&(tag==='br'||tag==='hr'))||(isClose&&/^(?:p|div|h[1-6]|li)$/.test(tag)))){
+      const gt=str.indexOf('>',k);
+      if(gt<0)break;
+      out+='\n';
+      i=gt+1;
+      continue;
+    }
+    if(j===lt+1&&/[a-zA-Z/!?]/.test(str[j]||'')){
+      const gt=str.indexOf('>',lt+2);
+      if(gt<0)break;
+      i=gt+1;
+      continue;
+    }
+    out+='<';
+    i=lt+1;
+  }
+  return out;
+}
 function extractSafeText(raw,lang){
   if(typeof raw!=='string'||!raw)return{label:'',text:'',isDivider:false};
-  let s=raw.slice(0,8192);const isDivider=/<\s*hr\b/i.test(s);
-  s=s.replace(/<!--[\s\S]*?-->|<\s*(script|style|svg|iframe)\b[\s\S]*?(?:<\/\s*\1\s*>|$)/gi,'')
-    .replace(/<\s*(?:br|hr)\b[^>]*\/?>|<\/\s*(?:p|div|h[1-6]|li)\s*>/gi,'\n')
-    .replace(/<[a-zA-Z/!?][^>]*>/g,'').replace(/<[a-zA-Z/!?][^>]*>/g,'').replace(/<[a-zA-Z/!?][\s\S]*$/,'');
+  let s=raw.slice(0,8192);const isDivider=/<\s*hr\b/i.test(s);let prev;
+  do{
+    prev=s;
+    s=stripHtmlPass(s);
+  }while(s!==prev);
   const sg=s.split(/\r?\n/).map((l)=>l.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]{2,6}));/gi,(m,x,d,nm)=>{
     if(nm)return ENT[nm.toLowerCase()]||m;
     const cp=x?parseInt(x,16):parseInt(d,10);
@@ -105,10 +163,12 @@ const IR={
   fr:'Enregistré|Importé de WE|Par défaut|Synchroniser WE|Aucun réglage WE personnalisé pour ce fond|Réglages synchronisés depuis WE|Réinitialisé par défaut|Impossible d\'enregistrer les réglages|Le service local ne répond pas ou l\'écriture est bloquée. Vos modifications sont conservées.|Cliquez sur Réessayer ci-dessous ou vérifiez les permissions disque.|Réessayer|Ouverture|Préparation|Enregistrement|Encodage|Finalisation',
   de:'Gespeichert|Aus WE übernommen|Standard|Aus WE laden|Keine eigenen WE-Werte für dieses Hintergrundbild|Einstellungen aus WE übernommen|Auf Standard zurückgesetzt|Einstellungen nicht gespeichert|Der lokale Dienst antwortet nicht oder Schreiben wurde blockiert. Änderungen bleiben erhalten.|Klicke unten auf Erneut speichern oder prüfe die Schreibrechte.|Erneut speichern|Szene starten|Aufwärmen|Aufnahme|Kodierung|Abschließen',
   tr:'Kaydedildi|WE\'den aktarıldı|Varsayılan|WE\'den eşitle|Bu duvar kağıdı için özel WE ayarı yok|WE ayarları eşitlendi|Varsayılanlara sıfırlandı|Sahne ayarları kaydedilemedi|Yerel hizmet yanıt vermedi veya disk yazımı engellendi. Değişikliklerin korundu.|Aşağıdan Tekrar dene düğmesine bas veya disk izinlerini kontrol et.|Tekrar dene|Sahne açılıyor|Hazırlanıyor|Kaydediliyor|Kodlanıyor|Tamamlanıyor',
+  vi:'Đã lưu|Nhập từ WE|Mặc định gốc|Đồng bộ từ WE|Chưa có tùy chỉnh WE cho hình nền này|Đã đồng bộ cấu hình từ WE|Đã khôi phục mặc định|Không thể lưu thông số cảnh|Dịch vụ cục bộ không phản hồi hoặc ghi đĩa bị chặn. Các thay đổi của bạn vẫn được giữ.|Nhấn Lưu lại bên dưới hoặc kiểm tra quyền ghi đĩa rồi thử lại.|Lưu lại|Đang mở cảnh|Đang chuẩn bị|Đang ghi|Đang mã hóa|Đang hoàn tất',
+  'pt-BR':'Salvo|Importado do WE|Padrão|Sincronizar WE|Nenhum ajuste WE personalizado para este papel de parede|Ajustes sincronizados do WE|Redefinido para o padrão|Não foi possível salvar os ajustes da cena|O serviço local não respondeu ou a gravação foi bloqueada. Suas alterações foram mantidas.|Clique em Tentar novamente abaixo ou verifique as permissões do disco.|Tentar novamente|Abrindo|Preparando|Gravando|Codificando|Finalizando',
 };
 const STG=Object.freeze({opening:'stgOpening',starting:'stgOpening',warming:'stgWarming',warmup:'stgWarming',preparing:'stgWarming',recording:'stgRecording',capturing:'stgRecording',encoding:'stgEncoding',finalizing:'stgFinalizing',applying:'stgFinalizing'});
 const I18N=Object.fromEntries(Object.entries(IR).map(([l,s])=>[l,Object.fromEntries(s.split('|').map((v,i)=>[IK[i],v]))]));
-const normLang=(r)=>{const s=S(r||'zh-CN').trim().toLowerCase();return/^zh-(?:tw|hk)|hant/.test(s)?'zh-TW':s.startsWith('zh')?'zh-CN':(['ja','ko','es','fr','de','tr'].find((k)=>s.startsWith(k))||'en');};
+const normLang=(r)=>{const s=S(r||'zh-CN').trim().toLowerCase();return/^zh-(?:tw|hk)|hant/.test(s)?'zh-TW':s.startsWith('zh')?'zh-CN':s.startsWith('pt')?'pt-BR':(['ja','ko','es','fr','de','tr','vi'].find((k)=>s.startsWith(k))||'en');};
 const ltOf=(l)=>{const d=I18N[normLang(l)]||I18N.en;return(k)=>d[k]||I18N.en[k]||k;};
 const mapStage=(stg,l)=>{const k=S(stg||'').trim().toLowerCase();return k&&STG[k]?ltOf(l)(STG[k]):'';};
 const api=Object.freeze({weRgbToHex,hexToWeRgb,normCol,extractSafeText,evalWeCondition,isDisp,normSchema,I18N,normLang,ltOf,mapStage});

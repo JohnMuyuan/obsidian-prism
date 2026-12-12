@@ -779,10 +779,10 @@ test('PR #153 安全拆拣：两段切页 GPU 动效、双分屏滑入、发送�
       'Issue #264 防黑闪：切页入场关键帧 opacity 必须 >= 0.90，严禁 <= 0.5 黑屏淡入'
     );
     assert.ok(anims[0].kfs.every((k) => !String(k.transform || '').includes('scale(')), '巨型视口入场严禁使用 scale()');
-    assert.ok(anims[0].paused && !anims[0].played, '单 rAF 同步点到达前，入场动画必须处于 paused 状态');
+    assert.equal(anims[0].paused, false, '已有视口入场直接播放，不额外暂停一帧');
 
     flushRafFrame();
-    assert.equal(anims[0].played, true, '单 rAF 后必须立即 play() 入场动画');
+    assert.equal(anims[0].played, false, '后续 rAF 不得重复启动正在播放的动画');
 
     // 2a-2) P0 回归：React 复用同一视口切回原对话 cid-a，以及切回 .agy-home / 无 sidebarSnap 的 sw 必清理全部 forwards 句柄
     anims.length = 0;
@@ -797,12 +797,12 @@ test('PR #153 安全拆拣：两段切页 GPU 动效、双分屏滑入、发送�
     ctl.syncSidebarSelectionGlide(ctl.measureSidebarSelectionSnapshot());
     assert.equal(exitBackAnim.canceled, true, 'React 复用同一视口切回原对话后，退场 fill:forwards 必须被 cancel()');
     const entryBackAnim = anims[0];
-    assert.ok(entryBackAnim && entryBackAnim.paused && !entryBackAnim.played);
-    // 模拟在 rAF 触发前切回 .agy-home：不仅取消退场，也取消尚未播出的入场，且后续 rAF 绝不复活它
+    assert.ok(entryBackAnim && !entryBackAnim.paused);
+    // 入场期间切回主页，立即取消句柄，后续 rAF 不得复活它。
     ctl.syncHeroRouteChoreography({ inHome: true, formalConv: null, checkCaustics: false });
     assert.equal(entryBackAnim.canceled, true, '切回 .agy-home 必须立即 cancel() 残留 swap 句柄');
     flushRafFrame();
-    assert.equal(entryBackAnim.played, false, '已 cancel 的 deferred 句柄绝不能被滞后 rAF 复活 play()');
+    assert.equal(entryBackAnim.played, false, '已取消的句柄绝不能被滞后 rAF 复活');
     assert.equal(seat.getAttribute('data-ag-cs-swapping'), null, '切回 .agy-home 无残留 swapping 锁');
     assert.equal(vp.getAttribute('data-ag-cs-vp-live'), null, '切回 .agy-home 无残留 vp-live 锁');
 
@@ -1011,8 +1011,8 @@ test('2.38.0 holiday snow/frost seamless composer alignment, official model-sele
   assert.equal(css.includes(':has('), false, 'style.css must contain 0 :has(');
   assert.ok(
     flat.includes('html[data-ag-cs-style][data-ag-cs-composer="on"] #antigravity\\.agentSidePanelInputBox [data-testid="holiday-snow-overlay"]{top:var(--ag-cs-snow-top,0px)!important}') &&
-      flat.includes('html[data-ag-cs-style][data-ag-cs-composer="on"] #antigravity\\.agentSidePanelInputBox [data-testid="holiday-snow-overlay"]>canvas{contain:strict;transform:translateY(5.5px) translateZ(0)!important}') &&
-      flat.includes('html[data-ag-cs-style][data-ag-cs-composer="on"] #antigravity\\.agentSidePanelInputBox [data-testid="holiday-snow-overlay"] [data-testid="holiday-snow-ridge-hit"]{transform:translateY(5.5px)!important}') &&
+      flat.includes('html[data-ag-cs-style][data-ag-cs-composer="on"] #antigravity\\.agentSidePanelInputBox [data-testid="holiday-snow-overlay"]>canvas{contain:strict;transform:translateY(4px) translateZ(0)!important}') &&
+      flat.includes('html[data-ag-cs-style][data-ag-cs-composer="on"] #antigravity\\.agentSidePanelInputBox [data-testid="holiday-snow-overlay"] [data-testid="holiday-snow-ridge-hit"]{transform:translateY(4px)!important}') &&
       flat.includes('html[data-ag-cs-style][data-ag-cs-composer="on"] #antigravity\\.agentSidePanelInputBox [data-testid="holiday-snow-overlay"] [data-testid="holiday-frost-dismiss-button"]{top:-30px!important;left:8px!important;right:auto!important;') &&
       flat.includes('html[data-ag-cs-style][data-ag-cs-composer="on"] #antigravity\\.agentSidePanelInputBox[data-ag-cs-snow-off="1"] [data-testid="holiday-snow-overlay"] [data-testid="holiday-frost-dismiss-button"]{top:-72px!important}') &&
       flat.includes('.ag-cs-snow-shed-cv{position:absolute!important;left:0!important;top:var(--ag-cs-snow-top,0px)!important;'),
@@ -1023,11 +1023,11 @@ test('2.38.0 holiday snow/frost seamless composer alignment, official model-sele
     'Home input-box-bottom-toolbar must reserve 12px bottom clearance above the 6px snow ridge peaks'
   );
   assert.ok(
-    flat.includes('html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card>[data-testid="holiday-frost-overlay"]{z-index:0!important;border-radius:inherit!important;overflow:hidden!important;contain:strict;transform:translateZ(0)}') &&
-      flat.includes('[data-ag-cs-palette="warm"] .surface-composer-card>[data-testid="holiday-frost-overlay"]{opacity:.74!important;filter:saturate(.72) sepia(.16)}') &&
-      flat.includes('.surface-composer-card>[data-testid="holiday-frost-overlay"]{opacity:.82!important}') &&
+    flat.includes('html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card>[data-testid="holiday-frost-overlay"]{z-index:0!important;border-radius:inherit!important;overflow:hidden!important;opacity:1!important;filter:brightness(1.22) contrast(1.14);contain:layout style;transform:translateZ(0)}') &&
+      flat.includes('[data-ag-cs-palette="warm"] .surface-composer-card>[data-testid="holiday-frost-overlay"]{opacity:.92!important;filter:brightness(1.14) contrast(1.08) saturate(.84) sepia(.1)}') &&
+      flat.includes('html[data-ag-cs-style][data-ag-cs-theme="light"] .surface-composer-card>[data-testid="holiday-frost-overlay"]{opacity:1!important;filter:contrast(1.12) saturate(1.1)}') &&
       flat.includes('[data-ag-cs-doc-hidden="1"] :is([data-testid="holiday-snow-overlay"],[data-testid="holiday-frost-overlay"],.ag-cs-snow-shed-cv){display:none!important}'),
-    'Flattened CSS must lift/clip holiday-frost-overlay, soften warm/light palettes, and hide snow/frost on doc-hidden/performance/motion=off'
+    'Flattened CSS must lift/clip holiday-frost-overlay, rescue frost visibility across dark/light/warm palettes, and hide snow/frost on doc-hidden'
   );
   assert.ok(
     css.includes('position:relative!important;z-index:auto!important;contain:style;') &&
@@ -1188,6 +1188,16 @@ test('Home snow --ag-cs-snow-top sync (mascot-independent), targetFps native fal
   const advanceTimers = (ms) => { nowMs += ms; for (const [id, t] of [...timers.entries()]) { if (t.due <= nowMs) { timers.delete(id); t.fn(); } } };
 
   // 1) Verify --ag-cs-snow-top works even when mascot is OFF
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'smooth-caret.js'), 'utf8'), win);
+  win.__agPrismSmoothCaret = {
+    ...win.__agPrismSmoothCaret,
+    createSmoothCaretController: () => ({
+      queue(isTyping, force, focusIn, scroll) { caretQueueCalls.push({ isTyping, force, focusIn, scroll }); },
+      invalidateSelection() { caretInvalidateCalls += 1; },
+      measureSnapshot() { return null; },
+      applyMutations() {}, sync() {}, bumpMetricsEpoch() {}, teardown() {},
+    }),
+  };
   vm.runInNewContext(uiSrc, win);
   win.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, mascot: 'off', composerRestyle: true, smoothCaret: true });
   flushRafs();
@@ -1481,4 +1491,39 @@ test('#1790 overview-panel floating geometry guard: zero position:relative clobb
   // 4) .agy-sheet .rounded-xl.bg-card must exclude overview shell in both style.css and visual-accents.js so frosted-glass ::before is not painted over
   assert.ok(css.includes('.agy-sheet .rounded-xl.bg-card:not([data-ag-cs-overview-shell="1"]):not(.animate-overview-panel)'), 'style.css .rounded-xl.bg-card must exclude overview shell');
   assert.ok(vaSrc.includes('.agy-sheet .rounded-xl.bg-card:not([data-ag-cs-overview-shell="1"]):not(.animate-overview-panel)'), 'visual-accents.js .rounded-xl.bg-card must exclude overview shell');
+});
+
+test('voice recording button and voice-live-pill preserve red active surface and contrast against light themes', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const cssFlatten = require('../src/compiler/css-flatten.cjs');
+  const cssPack = require('../src/compiler/css-pack.cjs');
+  const flat = cssPack.minifyCss(cssFlatten.flattenNestedCss(cssPack.minifyCss(css)));
+
+  const flattenedRules = [];
+  for (const m of flat.matchAll(/([^{}@]+)\{([^{}]+)\}/g)) {
+    flattenedRules.push({ sel: m[1], body: m[2] });
+  }
+
+  // 1) Any rule clearing background to 0 0 / transparent or hover-wash on record-tooltip / voice-live-pill must exclude .bg-red-500 & .bg-red-600
+  const unsafeBgOverrides = flattenedRules.filter(
+    ({ sel, body }) =>
+      /(?:input-send-button-record-tooltip|voice-live-pill)/.test(sel) &&
+      /background(?:-color)?\s*:\s*(?:0\s+0|transparent|var\(--ag-cs-hover-wash\))/.test(body) &&
+      !(sel.includes(':not(.bg-red-500,.bg-red-600)') || (sel.includes(':not(.bg-red-500)') && sel.includes(':not(.bg-red-600)')))
+  );
+  assert.deepEqual(
+    unsafeBgOverrides,
+    [],
+    `Idle transparent/hover-wash rules on voice buttons must exclude .bg-red-500 and .bg-red-600: ${JSON.stringify(unsafeBgOverrides)}`
+  );
+
+  // 2) Active voice-live-pill unlocks width:auto and protects its 2nd child slot from forced 28px lock
+  assert.ok(
+    flat.includes('[data-testid="voice-live-pill"].bg-red-600{width:auto!important}'),
+    'Active voice-live-pill must unlock width:auto'
+  );
+  assert.ok(
+    flat.includes('[data-testid="voice-live-pill"]:not(.bg-red-600)>span:nth-child(2)'),
+    'voice-live-pill 28px child lock must apply only when idle (not .bg-red-600)'
+  );
 });

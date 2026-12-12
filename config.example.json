@@ -57,7 +57,6 @@
   "autoUpdate": "off",
   "updateChannel": "stable",
   "autoArchiveOnExit": false,
-  "inlineDiff": "on",
   "pollIntervalMs": 2500,
   "configVersion": 1,
   "themeId": "classic",
@@ -76,5 +75,14 @@
   "telemetryMetrics": "",
   "telemetrySpeedCard": false,
   "telemetryCardOrder": "",
-  "storageGuard": "on"
+  "storageGuard": "on",
+  "hostPerf": "on",
+  "composerDrafts": "off",
+  "inlineDiff": "on",
+  "strictInputFocus": "on",
+  "batterySaver": "off",
+  "codexFlow": "on",
+  "sideStage": "on",
+  "sideStageMiniPod": "off",
+  "nativeSkin": "off"
 }

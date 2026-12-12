@@ -472,7 +472,7 @@ test('Ch22 dockOnly i18n keys migrated out of i18n-ext-beta4 into Dock 9-locale 
     'optPermissionIconOff',
     'optPermissionIconDuotone',
   ];
-  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr']);
+  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR']);
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const BAD_PERIODIC_RE = /微铭牌|微銘牌|click the badge|バッジをクリック|배지를 클릭|insignia|cliquez sur le badge|badge klicken|rozete tıklayın/i;
   const BAD_STROKE_RE = /135°|135deg|双色描边|雙色描邊|二色描線|듀오톤 선|trazos duotono|tracés bicolores|duoton-linien|çift ton çizgi/i;
@@ -488,11 +488,11 @@ test('Ch22 dockOnly i18n keys migrated out of i18n-ext-beta4 into Dock 9-locale 
     }
   }
 
-  // Load Dock 9-locale packs and verify all migrated visualAccents keys
+  // Load Dock 11-locale packs and verify all migrated visualAccents keys
   const dockSb = {};
   dockSb.globalThis = dockSb;
   dockSb.window = dockSb;
-  for (const rel of ['dock-i18n-cjk.js', 'dock-i18n-latin.js', 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js']) {
+  for (const rel of ['dock-i18n-cjk.js', 'dock-i18n-latin.js', 'dock-i18n-v2-cjk.js', 'dock-i18n-v2-latin.js', 'dock-i18n-v2-vi.js', 'dock-i18n-v2-pt-br.js']) {
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', rel), 'utf8'), dockSb, { filename: rel });
   }
   const DOCK_KEYS = [
@@ -843,6 +843,19 @@ test('Ch1 holiday-snow-enhancer (#1754/#1753): instance-scoped gBR cache (0 Elem
   inputBox.setAttribute('data-testid', 'agent-input-box');
   const snowEl = makeNode('div');
   snowEl.setAttribute('data-testid', 'holiday-snow-overlay');
+  const snowCv = makeNode('canvas');
+  snowCv.width = 520;
+  snowCv.height = 124;
+  snowCv.getContext = () => ({
+    getImageData(_x, _y, w, h) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = 248; data[i + 1] = 252; data[i + 2] = 255; data[i + 3] = 210;
+      }
+      return { data };
+    },
+  });
+  snowEl.appendChild(snowCv);
   const otherEl = makeNode('div');
   const card = makeNode('div');
   card.className = 'surface-composer-card';
@@ -877,8 +890,11 @@ test('Ch1 holiday-snow-enhancer (#1754/#1753): instance-scoped gBR cache (0 Elem
     const el = origCreateEl(tag);
     if (String(tag).toLowerCase() === 'canvas') {
       el.getContext = () => ({
+        globalAlpha: 1,
         scale() {}, clearRect() {}, beginPath() {}, arc() {},
-        fill() { shedDrawCalls += 1; },
+        fill() {}, fillRect() {},
+        createRadialGradient: () => ({ addColorStop() {} }),
+        drawImage() { shedDrawCalls += 1; },
       });
     }
     return el;
@@ -946,14 +962,14 @@ test('Ch1 holiday-snow-enhancer (#1754/#1753): instance-scoped gBR cache (0 Elem
   win.cancelAnimationFrame(sId);
   assert.equal(timers.size, 0, 'cancelAnimationFrame must clear pending snow throttle timer');
 
-  // Re-arm and verify 34ms cadence (>= 33ms host gate to eliminate skip-every-other-frame jitter)
+  // Re-arm and verify VSync-aligned pre-wake cadence (52ms idle gap -> 44ms pre-wake timer -> 1 native rAF)
   win.requestAnimationFrame(hostSnowLoopCb);
-  nowMs += 30;
+  nowMs += 40;
   for (const [id, t] of [...timers]) { if (t.due <= nowMs) { timers.delete(id); t.fn(); } }
-  assert.equal(rafs.size, 0, 'Must NOT fire before 33ms host gate (30ms must still be pending)');
+  assert.equal(rafs.size, 0, 'Must NOT fire before 44ms pre-wake timer (40ms must still be pending)');
   nowMs += 4;
   for (const [id, t] of [...timers]) { if (t.due <= nowMs) { timers.delete(id); t.fn(); } }
-  assert.equal(rafs.size, 1, 'After 34ms timer, snow loop schedules 1 native rAF aligned with >=33ms host step');
+  assert.equal(rafs.size, 1, 'After 44ms pre-wake timer, snow loop schedules 1 native rAF aligned with VSync');
   for (const [, fn] of [...rafs]) { rafs.clear(); fn(nowMs); }
   assert.equal(snowRuns, 1);
 
@@ -964,6 +980,7 @@ test('Ch1 holiday-snow-enhancer (#1754/#1753): instance-scoped gBR cache (0 Elem
   assert.equal(rafs.size, 0, 'motion="off" must suspend snow loop at 0 rAF / 0fps');
   assert.equal(ctl.getStatus().heldSlots, 1);
   html.setAttribute('data-ag-cs-motion', 'ultra');
+  nowMs += 52;
   ctl.syncState();
   assert.equal(rafs.size, 1, 'Restoring motion must automatically resume held snow loop');
   for (const [, fn] of [...rafs]) { rafs.clear(); fn(nowMs); }
@@ -992,4 +1009,31 @@ test('Ch1 holiday-snow-enhancer (#1754/#1753): instance-scoped gBR cache (0 Elem
   assert.equal(win.requestAnimationFrame, origRaf, 'destroy() must restore exact original window.requestAnimationFrame');
   assert.equal(win.cancelAnimationFrame, origCaf, 'destroy() must restore exact original window.cancelAnimationFrame');
   assert.equal(roCbs[0].disconnected, true, 'destroy() must disconnect ResizeObserver');
+});
+
+test('Ch22 dynamic mono+prism preserves base prism-sh & dynamic cobalt/iris/amber keeps spinner specificity >= (0,6,1)', () => {
+  const fullCss = visualAccents.buildVisualAccentsCss();
+  const monoCombos = [
+    { label: 'dark-obsidian', theme: 'dark', palette: 'obsidian', lightPreset: 'default', accent: 'mono', bubbleStyle: 'prism', permTone: 'off', re: /--ag-prism-va-prism-sh:([^;}]+)/ },
+    { label: 'dark-warm', theme: 'dark', palette: 'warm', lightPreset: 'default', accent: 'mono', bubbleStyle: 'prism', permTone: 'off', base: { theme: 'dark', palette: 'warm', lightPreset: 'default', accent: 'follow', bubbleStyle: 'prism', permTone: 'off' } },
+    { label: 'light-obsidian', theme: 'light', palette: 'obsidian', lightPreset: 'default', accent: 'mono', bubbleStyle: 'prism', permTone: 'off', base: { theme: 'light', palette: 'obsidian', lightPreset: 'default', accent: 'follow', bubbleStyle: 'prism', permTone: 'off' } },
+    { label: 'light-warm', theme: 'light', palette: 'obsidian', lightPreset: 'alabaster', accent: 'mono', bubbleStyle: 'prism', permTone: 'off', base: { theme: 'light', palette: 'warm', lightPreset: 'alabaster', accent: 'follow', bubbleStyle: 'prism', permTone: 'off' } },
+  ];
+  assert.ok(fullCss.includes('--ag-prism-va-prism-sh:'));
+  for (const c of monoCombos) {
+    const css = visualAccents.buildVisualAccentsCss(c);
+    const shMatch = css.match(/--ag-prism-va-prism-sh:([^;}]+)/);
+    assert.ok(shMatch && shMatch[1].trim().length > 0, `Dynamic mono+prism (${c.label}) must emit --ag-prism-va-prism-sh`);
+    if (c.base) {
+      const baseCss = visualAccents.buildVisualAccentsCss(c.base);
+      const baseMatch = baseCss.match(/--ag-prism-va-prism-sh:([^;}]+)/);
+      assert.equal(shMatch[1], baseMatch?.[1], `Dynamic mono+prism (${c.label}) prism-sh must match base theme shadow`);
+    }
+  }
+
+  for (const accent of ['cobalt', 'iris', 'amber']) {
+    const dynCss = visualAccents.buildVisualAccentsCss({ theme: 'dark', palette: 'obsidian', lightPreset: 'default', accent, bubbleStyle: 'classic', permTone: 'off' });
+    const expectedSel = `html[data-ag-cs-style][data-ag-cs-accent="${accent}"]:not([data-ag-cs-accent="follow"]):not([data-ag-cs-accent="mono"]) [data-testid="status-loading-spinner"]`;
+    assert.ok(dynCss.includes(expectedSel), `Dynamic ${accent} spinner selector must keep full (0,6,1) specificity: ${expectedSel}`);
+  }
 });

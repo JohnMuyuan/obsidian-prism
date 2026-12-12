@@ -9,6 +9,7 @@ import { createWeBridgeService } from './wallpaper-we-bridge.mjs';
 import { executeSceneDlcInstall, executeSceneDlcUninstall, resolveDlcContextOptions } from './wallpaper-runtime-lifecycle.mjs';
 import { annotateDlcState, handleDockActions, refreshLegacyLlmState, withDockHumanError } from './prism-dock-actions.mjs';
 import { handleCustomCssSettingAction } from './custom-css-loader.mjs';
+import { saveNetworkProxySync } from './network-proxy-store.mjs';
 const require = createRequire(import.meta.url);
 const { DEFAULT_CONFIG } = require('../config/schema.cjs');
 const { CHANNEL_STATIC_SPECS } = require('../channels/registry.cjs');
@@ -54,7 +55,10 @@ function resolveConfigDir(ctx, baseDir) {
   return typeof ctx.configDir === 'string' && ctx.configDir.trim() ? path.resolve(ctx.configDir.trim()) : baseDir;
 }
 
-export function refreshLlmCacheFromLegacy(rpc, thoughtMode) {
+export function refreshLlmCacheFromLegacy(rpc, thoughtMode, proxyInput = null, thoughtConfigFile = '') {
+  if (proxyInput && (proxyInput.proxyMode !== undefined || proxyInput.customProxyUrl !== undefined)) {
+    try { saveNetworkProxySync({ ...(proxyInput.proxyMode !== undefined && { proxyMode: proxyInput.proxyMode }), ...(proxyInput.customProxyUrl !== undefined && { customProxyUrl: proxyInput.customProxyUrl }) }, { thoughtConfigFile }); } catch {}
+  }
   if (!rpc?.channelOrchestrator?._rootDir) return;
   const ctx = { rpc };
   try { refreshLegacyLlmState(ctx, resolveBaseDir(ctx), thoughtMode); } catch {}
@@ -192,7 +196,7 @@ function buildModuleOverheadReport(cfg) {
     const totalBudgetBytes = channels.reduce((sum, ch) => sum + (Number(ch.budgetBytes) || 0), 0);
     return {
       id: def.id, tier: def.tier, removable: def.removable,
-      enabled: def.removable ? !hiddenSet.has(def.id) : true,
+      enabled: def.removable ? (!hiddenSet.has(def.id) && cfg.features?.[def.id] !== false) : true,
       channels, totalBudgetBytes, hostDependencies: [...def.hostDependencies],
     };
   });
@@ -200,8 +204,8 @@ function buildModuleOverheadReport(cfg) {
 }
 
 function buildToggleThinkingExpression(nextVal) {
-  const arg = typeof nextVal === 'boolean' ? String(nextVal) : 'undefined';
-  const cfgJson = JSON.stringify({
+  const arg = nextVal === true ? 'true' : nextVal === false ? 'false' : 'undefined';
+  const cfgJson = formatJsonArgForEval({
     ignored: HOST_SETTINGS_BRIDGE_SPEC.ignoredAncestors,
     selectors: HOST_SETTINGS_BRIDGE_SPEC.showThinking.selectors,
     controlSelector: HOST_SETTINGS_BRIDGE_SPEC.showThinking.controlSelector,
@@ -211,7 +215,7 @@ function buildToggleThinkingExpression(nextVal) {
 }
 
 function buildOpenNativeSettingsExpression() {
-  const cfgJson = JSON.stringify({
+  const cfgJson = formatJsonArgForEval({
     ignored: HOST_SETTINGS_BRIDGE_SPEC.ignoredAncestors,
     selectors: HOST_SETTINGS_BRIDGE_SPEC.openNativeSettings.selectors,
     iconSelectors: HOST_SETTINGS_BRIDGE_SPEC.openNativeSettings.iconSelectors,
@@ -289,6 +293,8 @@ async function dispatchPrismDockAction(act, payload, ctx, baseDir, configDir) {
     case 'we-scene-apply-baked':
     case 'we-scene-switch-mode':
     case 'we-scene-viewport':
+    case 'we-scene-pause':
+    case 'we-scene-throttle':
     case 'we-scene-close':
       return await handleWeSceneAction(act, payload, ctx, baseDir);
     case 'host-bridge-spec': return { ok: true, spec: HOST_SETTINGS_BRIDGE_SPEC };

@@ -487,17 +487,17 @@ test('Ch24 Scroll Pin Shield leaves 0 own-property residue & /clear builds redac
   ctrl.destroy();
 });
 
-test('Ch24 9 locales complete, non-CJK zero Han chars, yue mapped cleanly, files obey <=800 lines / 40KB / LF', () => {
-  const expectedIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+test('Ch24 11 locales complete, non-CJK zero Han chars, yue mapped cleanly, files obey <=800 lines / 40KB / LF', () => {
+  const expectedIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   assert.deepEqual([...new Set(Object.values(cgI18n.LOCALE_MAP))].sort((a, b) => a - b), expectedIndices);
-  for (const tag of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
+  for (const tag of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR']) {
     const idx = cgI18n.resolveLocaleIdx(tag);
-    assert.ok(idx >= 0 && idx < 9, `Unresolved locale ${tag}`);
+    assert.ok(idx >= 0 && idx < 11, `Unresolved locale ${tag}`);
   }
   assert.equal(cgI18n.resolveLocaleIdx('yue-HK'), 0);
   for (const [key, vals] of Object.entries(cgI18n.COPY)) {
-    assert.equal(vals.length, 9, `COPY.${key} missing locales`);
-    for (const i of [2, 5, 6, 7, 8]) {
+    assert.equal(vals.length, 11, `COPY.${key} missing locales`);
+    for (const i of [2, 4, 5, 6, 7, 8, 9, 10]) {
       assert.equal(/[\u4e00-\u9fff]/.test(vals[i]), false, `Han char leaked in COPY.${key}[${i}]`);
     }
   }
@@ -821,4 +821,516 @@ test('Ch24 P1-3 regression: context-guard domBus filter short-circuits Lexical t
 
   ctrl.destroy();
   realBus.dispose(doc, win);
+});
+
+test('B7-4: context-guard instantly clears countdown & switches on pushState / domBus [data-cascade-id] / Fiber fallback and cleans up history hooks', async () => {
+  const domBusMod = require('../src/runtime/dom-bus.js');
+  const CID_1 = '11111111-1111-4111-8111-111111111111';
+  const CID_2 = '22222222-2222-4222-8222-222222222222';
+  const CID_3 = '33333333-3333-4333-8333-333333333333';
+  const { win, doc, convView } = createMockCgEnv({ cascadeId: CID_1 });
+
+  const winHandlers = new Map();
+  win.addEventListener = (ev, fn) => {
+    if (!winHandlers.has(ev)) winHandlers.set(ev, new Set());
+    winHandlers.get(ev).add(fn);
+  };
+  win.removeEventListener = (ev, fn) => winHandlers.get(ev)?.delete(fn);
+  const origPushState = function (_s, _t, u) { if (u) win.location.pathname = String(u); };
+  const origReplaceState = function (_s, _t, u) { if (u) win.location.pathname = String(u); };
+  win.history = { pushState: origPushState, replaceState: origReplaceState };
+
+  const mos = [];
+  win.MutationObserver = class {
+    constructor(cb) { this.cb = cb; this.connected = false; mos.push(this); }
+    observe() { this.connected = true; }
+    disconnect() { this.connected = false; }
+    takeRecords() { return []; }
+    emit(recs) { if (this.connected) this.cb(recs); }
+  };
+
+  let cid1Frac = 0.91;
+  let cid2Frac = 0.14;
+  let cid3Frac = 0.33;
+  const realBus = domBusMod.createInstance(doc, win);
+  win.__agPrismDomBus = realBus;
+  const ctrl = cgClient.createContextGuardController({
+    win, doc, enabled: true, compactThreshold: '80', autoPoll: false, countdownMs: 8000,
+    getContextSnapshot: async ({ cascadeId }) => ({
+      cascadeId,
+      usedFraction: cascadeId === CID_2 ? cid2Frac : cascadeId === CID_3 ? cid3Frac : cid1Frac,
+    }),
+  });
+
+  await ctrl.evaluateNow();
+  assert.equal(ctrl.getDebugState().countdownActive, true, 'CID_1 at 91% must arm countdown');
+  assert.equal(ctrl.getDebugState().lastSnapshot?.cascadeId, CID_1);
+
+  // 1) Switch via domBus data-cascade-id mutation immediately cancels stale countdown and samples CID_2 (0 polling lag)
+  convView.setAttribute('data-cascade-id', CID_2);
+  const rootMo = mos.find((m) => m.connected);
+  assert.ok(rootMo);
+  rootMo.emit([{ type: 'attributes', attributeName: 'data-cascade-id', target: convView }]);
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(ctrl.getDebugState().countdownActive, false, 'Countdown from CID_1 must clear immediately on switch to CID_2');
+  assert.equal(ctrl.getDebugState().lastSnapshot?.cascadeId, CID_2);
+  assert.equal(ctrl.getDebugState().lastSnapshot?.usedPct, 14);
+
+  // 2) Switch via React Fiber fallback + history.pushState when DOM attr lags/empty
+  convView.removeAttribute('data-cascade-id');
+  convView.__reactFiber$test = { return: { memoizedProps: { cascadeId: CID_3 } } };
+  win.history.pushState({}, '', '/c/' + CID_3);
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(ctrl.getDebugState().lastSnapshot?.cascadeId, CID_3);
+  assert.equal(ctrl.getDebugState().lastSnapshot?.usedPct, 33);
+
+  ctrl.destroy();
+  realBus.dispose(doc, win);
+  assert.equal(win.history.pushState, origPushState, 'destroy() must restore original history.pushState cleanly');
+  assert.equal(win.history.replaceState, origReplaceState, 'destroy() must restore original history.replaceState cleanly');
+});
+
+test('P1-1: context-guard bans cross-conversation Pulse bar fallback and re-verifies cid, pane and navEpoch before auto-compact', async () => {
+  const CID_A = '11111111-1111-4111-8111-111111111111';
+  const CID_B = '22222222-2222-4222-8222-222222222222';
+  const CID_C = '33333333-3333-4333-8333-333333333333';
+
+  const env = createMockCgEnv({ cascadeId: CID_A, language: 'en' });
+  const { win, doc, convView, body, makeEl } = env;
+  win.location = { pathname: '/c/' + CID_A, search: '', hash: '' };
+
+  // Replace default pulse bar with a foreign bar (95% tagged CID_B) + an untagged global bar (96%) outside active convView
+  doc.querySelector('#ag-prism-pulse-bar')?.remove?.();
+  const makeBar = (id, cidAttr, pctText) => {
+    const bar = makeEl('div');
+    bar.setAttribute('id', id);
+    if (cidAttr) bar.setAttribute('data-ag-prism-cid', cidAttr);
+    const sr = makeEl('shadow-root');
+    const pct = makeEl('strong');
+    pct.setAttribute('id', 'context-percent');
+    pct.textContent = pctText;
+    sr.appendChild(pct);
+    sr.getElementById = (x) => sr.querySelector('#' + x);
+    bar.shadowRoot = sr;
+    return bar;
+  };
+  const foreignConv = makeEl('div');
+  foreignConv.setAttribute('data-testid', 'conversation-view');
+  foreignConv.setAttribute('data-cascade-id', CID_B);
+  foreignConv.appendChild(makeBar('ag-prism-pulse-bar', CID_B, '95%'));
+  body.appendChild(foreignConv);
+  body.appendChild(makeBar('ag-pulse-status-bar', '', '96%'));
+
+  let compactCalls = 0;
+  let mode = 'timeout';
+  win.__agPrismMetricsBridge = {
+    getMetrics: () => {
+      if (mode === 'timeout') return new Promise(() => {});
+      if (mode === 'mismatch') return Promise.resolve({ conversationId: CID_B, speed: { context: { usedFraction: 0.96 } } });
+      if (mode === 'missing') return Promise.resolve({ speed: { context: {} } });
+      return Promise.resolve(null);
+    },
+  };
+
+  const ctrl = cgClient.createContextGuardController({
+    win, doc, enabled: true, compactThreshold: '80', lang: 'en', autoPoll: false, countdownMs: 50, scrollSettleMs: 0, bridgeTimeoutMs: 20,
+    onSubmitCompact: () => { compactCalls += 1; },
+  });
+
+  try {
+    for (const nextMode of ['timeout', 'mismatch', 'missing']) {
+      mode = nextMode;
+      const snap = await ctrl.evaluateNow();
+      assert.equal(snap.verifiedCid, false, `RPC ${nextMode} must NOT fall back to foreign global 95% Pulse bar`);
+      assert.equal(snap.usedFraction, null, `RPC ${nextMode} must keep usedFraction null`);
+      assert.equal(snap.usedPct, null, `RPC ${nextMode} must keep usedPct null`);
+      assert.equal(ctrl.getDebugState().countdownActive, false, `RPC ${nextMode} must never start countdown`);
+      assert.equal(ctrl.getDebugState().lastSnapshot, null, `RPC ${nextMode} must clear lastSnapshot`);
+    }
+
+    // Even with no bridge, foreign / global bars outside active convView must be ignored
+    delete win.__agPrismMetricsBridge;
+    const noPaneSnap = await ctrl.evaluateNow();
+    assert.equal(noPaneSnap.verifiedCid, false);
+    assert.equal(noPaneSnap.usedPct, null);
+    assert.equal(ctrl.getDebugState().countdownActive, false);
+
+    // Same-pane bar inside convView with matching cid works safely (scoped ahead of foreign bars)
+    const paneBar = makeBar('ag-prism-pulse-bar-pane', CID_A, '88%');
+    paneBar.setAttribute('data-ag-prism-pulse-bar', 'true');
+    convView.insertBefore(paneBar, convView.children[0]);
+    const paneSnap = await ctrl.evaluateNow();
+    assert.equal(paneSnap.verifiedCid, true);
+    assert.equal(paneSnap.cascadeId, CID_A);
+    assert.equal(paneSnap.usedPct, 88);
+    assert.equal(ctrl.getDebugState().countdownActive, true);
+    ctrl.cancelCountdown(CID_A);
+    assert.equal(compactCalls, 0);
+  } finally {
+    ctrl.destroy();
+  }
+
+  // Re-verification in tick / fireCountdownCompact / pre-submit aborts when cid, navEpoch or pane changes
+  let compCalls2 = 0;
+  const env2 = createMockCgEnv({ cascadeId: CID_A, language: 'en' });
+  env2.win.location = { pathname: '/c/' + CID_A, search: '', hash: '' };
+  const ctrl2 = cgClient.createContextGuardController({
+    win: env2.win, doc: env2.doc, enabled: true, compactThreshold: '80', lang: 'en', autoPoll: false, countdownMs: 45, scrollSettleMs: 0,
+    getContextSnapshot: async ({ cascadeId }) => ({ cascadeId, usedFraction: 0.89, compactedCount: 0, streaming: false, draft: '', pendingApproval: false }),
+    onSubmitCompact: () => { compCalls2 += 1; },
+  });
+  try {
+    // 1) cid mutates mid-countdown -> abort before submit
+    await ctrl2.evaluateNow();
+    assert.equal(ctrl2.getDebugState().countdownActive, true);
+    env2.convView.setAttribute('data-cascade-id', CID_B);
+    await new Promise((r) => setTimeout(r, 75));
+    assert.equal(compCalls2, 0, 'cid change mid-countdown must abort /compact submission');
+    assert.equal(ctrl2.getDebugState().lastSnapshot, null);
+
+    // 2) route URL / navEpoch mutates right before Compact Now -> abort cleanly
+    env2.convView.setAttribute('data-cascade-id', CID_A);
+    await ctrl2.evaluateNow();
+    assert.equal(ctrl2.getDebugState().countdownActive, true);
+    const banner = env2.doc.querySelector('[data-testid="ag-prism-context-guard-countdown"]');
+    assert.ok(banner);
+    env2.win.location.pathname = '/c/' + CID_C;
+    banner.querySelector('[data-ag-pcg-act="compact-now"]').click();
+    assert.equal(compCalls2, 0, 'navEpoch change right before compact-now click must abort /compact');
+
+    // 3) active pane detached before expiry -> abort cleanly
+    env2.win.location.pathname = '/c/' + CID_A;
+    await ctrl2.evaluateNow();
+    assert.equal(ctrl2.getDebugState().countdownActive, true);
+    env2.convView.remove();
+    await new Promise((r) => setTimeout(r, 75));
+    assert.equal(compCalls2, 0, 'detached conversation pane before expiry must abort /compact');
+  } finally {
+    ctrl2.destroy();
+  }
+});
+
+test('P1-4: all 4 client modules share unified Symbol.for("agPrism.historyHook") and clean up safely in any unmount order', async () => {
+  const inlineMod = require('../vendor/pulse-dashboard/inline-fallback.js');
+  const bridgeMod = require('../pulse-vial-bridge.js');
+  const draftsMod = require('../vendor/composer-drafts/composer-drafts-client.js');
+
+  const CID_A = '11111111-1111-4111-8111-111111111111';
+  const CID_B = '22222222-2222-4222-8222-222222222222';
+  const CID_C = '33333333-3333-4333-8333-333333333333';
+  const HIST_SYM = Symbol.for('agPrism.historyHook');
+
+  const setup = () => {
+    const env = createMockCgEnv({ cascadeId: CID_A, language: 'en' });
+    const { win, doc, convView, body } = env;
+    doc.querySelector('#ag-prism-pulse-bar')?.remove?.();
+    const origCreateEl = doc.createElement;
+    doc.createElement = (t) => {
+      const el = origCreateEl(t);
+      el.attachShadow = () => {
+        const sr = origCreateEl('shadow-root');
+        sr.getElementById = (id) => sr.querySelector('#' + id);
+        el.shadowRoot = sr;
+        return sr;
+      };
+      el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 640, bottom: 32, width: 640, height: 32 });
+      el.style.setProperty = (k, v) => { el.style[k] = v; };
+      el.style.removeProperty = (k) => { delete el.style[k]; };
+      return el;
+    };
+    body.parentElement = doc.documentElement;
+    convView.parentElement = body;
+    win.document = doc;
+    win.location = { pathname: '/c/' + CID_A, href: 'http://localhost/c/' + CID_A, search: '', hash: '' };
+    const origPush = function (_s, _t, u) { if (u) { win.location.pathname = String(u); win.location.href = 'http://localhost' + String(u); } };
+    const origReplace = function (_s, _t, u) { if (u) { win.location.pathname = String(u); win.location.href = 'http://localhost' + String(u); } };
+    win.history = { pushState: origPush, replaceState: origReplace };
+    win.setTimeout = setTimeout;
+    win.clearTimeout = clearTimeout;
+    const winListeners = new Map();
+    win.addEventListener = (ev, fn) => { if (!winListeners.has(ev)) winListeners.set(ev, new Set()); winListeners.get(ev).add(fn); };
+    win.removeEventListener = (ev, fn) => winListeners.get(ev)?.delete(fn);
+    win.MutationObserver = class {
+      observe() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    };
+    const shieldCalls = [];
+    const inlineCalls = [];
+    const bridgeCalls = [];
+    const draftLoads = [];
+    win.__agPrismMetricsCall = (raw) => {
+      const req = JSON.parse(raw);
+      inlineCalls.push(req.input.conversationId);
+      queueMicrotask(() => win.__agPrismMetricsResolve?.(req.id, {
+        quotaContext: 'acct-1',
+        speed: { conversationId: req.input.conversationId || CID_A, model: 'Gemini 4 Neon', context: { usedTokens: 100000, maxTokens: 512000, usedFraction: 0.2, sampledAt: Date.now() } },
+      }));
+    };
+    win.agPulseHost = {
+      getMetrics: async (inp) => {
+        bridgeCalls.push(inp?.conversationId || null);
+        return { quotaContext: 'acct-1', speed: { conversationId: inp?.conversationId || CID_A, context: { usedTokens: 100000, maxTokens: 512000, usedFraction: 0.2, sampledAt: Date.now() } } };
+      },
+    };
+    // Put composer footer inside convView so inline-fallback & bridge can mount cleanly
+    const inputBox = doc.querySelector('[data-testid="agent-input-box"]');
+    const footer = env.makeEl('div');
+    footer.className = 'agy-composer-footer';
+    footer.getBoundingClientRect = () => ({ left: 0, top: 0, right: 680, bottom: 32, width: 680, height: 32 });
+    footer.appendChild(env.makeEl('div'));
+    footer.appendChild(env.makeEl('div'));
+    inputBox.appendChild(footer);
+    doc.getElementById = (id) => doc.querySelector('#' + id);
+    env.editor.setAttribute('data-lexical-editor', 'true');
+    env.editor.setAttribute('contenteditable', 'true');
+    doc.body.parentElement = doc.documentElement;
+    convView.parentElement = doc.body;
+    inputBox.parentElement = convView;
+    footer.parentElement = inputBox;
+    const origFooterIns = footer.insertBefore;
+    footer.insertBefore = (c, ref) => { const r = origFooterIns(c, ref); if (c) c.parentElement = footer; return r; };
+    const origFooterApp = footer.appendChild;
+    footer.appendChild = (c) => { const r = origFooterApp(c); if (c) c.parentElement = footer; return r; };
+    for (const n of [doc.documentElement, doc.body, convView, inputBox, env.editor, footer]) {
+      n.style.setProperty = (k, v) => { n.style[k] = v; };
+      n.style.removeProperty = (k) => { delete n.style[k]; };
+    }
+
+    const inlineCtl = inlineMod.createTelemetryController({ window: win, document: doc });
+    inlineCtl.sync({ telemetryModule: 'on' });
+    const bridge = bridgeMod.mountPulseVialBridge({ win, doc, autoPoll: false, allowMultiple: true });
+    const unsubShield = cgShield.hookHistoryNav(win, () => shieldCalls.push(win.location.pathname));
+    const draftsRt = draftsMod.createRuntime({
+      win, doc,
+      enabled: true,
+      config: { composerDrafts: true },
+      call: (m, p) => { if (m === 'load') draftLoads.push(p?.scopeKey); return Promise.resolve({ ok: true, draft: null }); },
+    });
+
+    return {
+      win, convView, origPush, origReplace, inlineCtl, bridge, unsubShield, draftsRt,
+      shieldCalls, inlineCalls, bridgeCalls, draftLoads,
+    };
+  };
+
+  // Run 1: verify unified hook contract + reverse/mixed unmount order
+  const r1 = setup();
+  const hook1 = r1.win[HIST_SYM];
+  assert.ok(hook1 && typeof hook1 === 'object', 'Shared Symbol.for("agPrism.historyHook") must be installed');
+  assert.equal(hook1.origPush, r1.origPush);
+  assert.equal(hook1.origReplace, r1.origReplace);
+  assert.equal(r1.win.history.pushState, hook1.wrapPush);
+  assert.equal(r1.win.history.replaceState, hook1.wrapReplace);
+  assert.equal(hook1.listeners instanceof Set, true);
+  assert.equal(hook1.listeners.size, 4, 'All 4 modules must share a single hook listener Set');
+  assert.equal(r1.inlineCtl.getState().mountedCount, 1);
+
+  r1.convView.setAttribute('data-cascade-id', CID_B);
+  r1.win.history.pushState({}, '', '/c/' + CID_B);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(r1.shieldCalls, ['/c/' + CID_B]);
+  assert.ok(r1.inlineCalls.includes(CID_B), 'inline-fallback must react to pushState via shared hook');
+
+  // Unmount middle listeners first -> remaining listeners still stay wired and fire
+  r1.unsubShield();
+  assert.equal(hook1.listeners.size, 3);
+  assert.equal(r1.win.history.pushState, hook1.wrapPush);
+
+  r1.bridge.destroy();
+  assert.equal(hook1.listeners.size, 2);
+  assert.equal(r1.win.history.pushState, hook1.wrapPush);
+
+  r1.draftsRt.destroy();
+  assert.equal(hook1.listeners.size, 1);
+  assert.equal(r1.win.history.pushState, hook1.wrapPush);
+
+  // inline-fallback still active on replaceState until last listener detaches
+  r1.convView.setAttribute('data-cascade-id', CID_C);
+  r1.win.history.replaceState({}, '', '/c/' + CID_C);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.ok(r1.inlineCalls.includes(CID_C), 'Last remaining listener must keep working through replaceState');
+
+  r1.inlineCtl.destroy();
+  assert.equal(hook1.listeners.size, 0);
+  assert.equal(r1.win.history.pushState, r1.origPush, 'Final unmount must restore native pushState');
+  assert.equal(r1.win.history.replaceState, r1.origReplace, 'Final unmount must restore native replaceState');
+  assert.equal(Object.prototype.hasOwnProperty.call(r1.win, HIST_SYM), false, 'Final unmount must delete shared symbol slot');
+
+  // Run 2: forward unmount order (composer-drafts destroyed LAST, originally mounted LAST -> first destroyed: inline -> bridge -> shield -> drafts)
+  const r2 = setup();
+  const hook2 = r2.win[HIST_SYM];
+  assert.equal(hook2.listeners.size, 4);
+  r2.inlineCtl.destroy();
+  assert.equal(hook2.listeners.size, 3);
+  assert.equal(r2.win.history.pushState, hook2.wrapPush);
+  r2.bridge.destroy();
+  assert.equal(hook2.listeners.size, 2);
+  assert.equal(r2.win.history.pushState, hook2.wrapPush);
+  r2.unsubShield();
+  assert.equal(hook2.listeners.size, 1);
+  assert.equal(r2.win.history.pushState, hook2.wrapPush);
+  r2.draftsRt.destroy();
+  assert.equal(hook2.listeners.size, 0);
+  assert.equal(r2.win.history.pushState, r2.origPush);
+  assert.equal(r2.win.history.replaceState, r2.origReplace);
+  assert.equal(Object.prototype.hasOwnProperty.call(r2.win, HIST_SYM), false);
+});
+
+test('Optimization 4: context-guard dirty-check skips redundant DOM writes, reads layout before writes, and caches/invalidates Fiber CID', async () => {
+  const CID_1 = '11111111-1111-4111-8111-111111111111';
+  const CID_2 = '22222222-2222-4222-8222-222222222222';
+  const { win, doc, convView, editor } = createMockCgEnv({ cascadeId: '', language: 'en' });
+  const pulseHost = doc.querySelector('#ag-prism-pulse-bar');
+  convView.removeAttribute('data-cascade-id');
+  win.location = { pathname: '/c/' + CID_1, search: '', hash: '' };
+
+  let fiberPropReads = 0;
+  let activeFiberCid = CID_1;
+  Object.defineProperty(convView, '__reactFiberTest', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      fiberPropReads += 1;
+      return { return: { memoizedProps: { cascadeId: activeFiberCid }, return: null } };
+    },
+  });
+
+  const opLog = [];
+  const origCheck = editor.checkVisibility;
+  editor.checkVisibility = () => {
+    opLog.push('read:vis');
+    return origCheck ? origCheck.call(editor) : true;
+  };
+  const origRect = editor.getBoundingClientRect;
+  editor.getBoundingClientRect = () => {
+    opLog.push('read:rect');
+    return origRect ? origRect.call(editor) : { width: 200, height: 24 };
+  };
+
+  let snapCalls = 0;
+  const ctrl = cgClient.createContextGuardController({
+    win, doc, enabled: true, compactThreshold: '80', lang: 'en', autoPoll: false, autoObserve: false,
+    getContextSnapshot: async ({ cascadeId }) => {
+      snapCalls += 1;
+      return { cascadeId, usedFraction: 0.42, compactedCount: 0 };
+    },
+  });
+
+  // Instrument card section buttons & labels after initial mount
+  const cardSec = pulseHost.shadowRoot.querySelector('[data-testid="ag-prism-context-guard-sec"]');
+  const lbl = cardSec.querySelector('.ag-pcg-lbl');
+  const thBtn = cardSec.querySelector('button[data-ag-pcg-th="80"]');
+  let cardDomWrites = 0;
+  const wrapTextWrite = (node, label) => {
+    let val = node.textContent;
+    Object.defineProperty(node, 'textContent', {
+      configurable: true,
+      get() { return val; },
+      set(v) { cardDomWrites += 1; opLog.push(`write:${label}`); val = String(v ?? ''); },
+    });
+  };
+  wrapTextWrite(lbl, 'lbl');
+  wrapTextWrite(thBtn, 'btn');
+  const origSa = thBtn.setAttribute.bind(thBtn);
+  thBtn.setAttribute = (k, v) => { cardDomWrites += 1; opLog.push(`write:attr:${k}`); return origSa(k, v); };
+
+  // 1) Steady-state re-renders with unchanged signature perform 0 DOM writes
+  ctrl.renderCardSection();
+  ctrl.renderCardSection();
+  assert.equal(cardDomWrites, 0, 'Unchanged renderCardSection signature must execute 0 DOM writes');
+
+  // 2) Warm Fiber cache reuses cached slot (only 1 live fresh check after await, 0 pre-await or redundant reads) & keeps layout reads strictly before writes
+  await ctrl.evaluateNow();
+  opLog.length = 0;
+  fiberPropReads = 0;
+  await ctrl.evaluateNow();
+  assert.equal(cardDomWrites, 0, 'evaluateNow must perform 0 card DOM writes when unchanged');
+  assert.equal(fiberPropReads, 1, `Warm evaluateNow must read cached Fiber slot at most once for post-await verification (reads=${fiberPropReads})`);
+  assert.equal(opLog.some((x) => x.startsWith('write:')), false);
+
+  // Force a signature change (switch threshold to 85% via button click) -> reads finish before card write
+  opLog.length = 0;
+  const btn85 = cardSec.querySelector('button[data-ag-pcg-th="85"]');
+  btn85.click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.ok(cardDomWrites > 0, 'Switching threshold must update card UI once');
+  const firstWriteIdx = opLog.findIndex((x) => x.startsWith('write:'));
+  const readsAfterWrite = opLog.slice(firstWriteIdx + 1).filter((x) => x.startsWith('read:'));
+  assert.equal(readsAfterWrite.length, 0, 'Layout reads in evaluateNow must occur strictly BEFORE card DOM writes');
+
+  // 3) Disconnecting convView or changing route invalidates Fiber/node cache & picks up new CID_2
+  const convView2 = doc.createElement('div');
+  convView2.setAttribute('data-testid', 'conversation-view');
+  Object.defineProperty(convView2, '__reactFiberTest', {
+    enumerable: true,
+    configurable: true,
+    get() { return { return: { memoizedProps: { cascadeId: CID_2 }, return: null } }; },
+  });
+  convView.remove();
+  doc.body.appendChild(convView2);
+  win.location.pathname = '/c/' + CID_2;
+  const snap2 = await ctrl.evaluateNow();
+  assert.equal(snap2.cascadeId, CID_2, 'Detaching old convView + route change must invalidate cache and resolve CID_2');
+  assert.ok(snapCalls >= 2);
+  ctrl.destroy();
+});
+
+test('P1-6 regression: same-URL reused convView Fiber CID mutation before trigger & before Send aborts stale /compact', async () => {
+  const CID_1 = '33333333-3333-4333-8333-333333333333';
+  const CID_2 = '44444444-4444-4444-8444-444444444444';
+  const { win, doc, body, editor, convView, makeEl } = createMockCgEnv({ cascadeId: '', language: 'en' });
+  convView.removeAttribute('data-cascade-id');
+  win.location = { protocol: 'https:', href: 'https://127.0.0.1/workspace', pathname: '/workspace', search: '', hash: '' };
+  const inputBox = editor.parentNode;
+  editor.remove();
+  const lexEd = makeEl('div');
+  lexEd.setAttribute('data-lexical-editor', 'true');
+  lexEd.setAttribute('contenteditable', 'true');
+  inputBox.appendChild(lexEd);
+  const sendBtn = makeEl('button');
+  sendBtn.setAttribute('data-testid', 'input-send-button');
+  inputBox.appendChild(sendBtn);
+  const slashItem = makeEl('div');
+  slashItem.setAttribute('id', 'typeahead-item-0');
+  slashItem.setAttribute('role', 'option');
+  slashItem.textContent = '/compact';
+  body.appendChild(slashItem);
+
+  let activeCid = CID_1;
+  Object.defineProperty(convView, '__reactFiberReused', {
+    enumerable: true, configurable: true,
+    get() { return { return: { memoizedProps: { cascadeId: activeCid }, return: null } }; },
+  });
+
+  let sends = 0;
+  sendBtn.addEventListener('click', () => { sends += 1; });
+
+  const ctl = cgClient.createContextGuardController({
+    win, doc, enabled: true, compactThreshold: '80', lang: 'en',
+    getContextSnapshot: async ({ cascadeId }) => ({ cascadeId, verifiedCid: true, usedFraction: 0.85, compactedCount: 0, streaming: false, pendingApproval: false }),
+    countdownMs: 60,
+    scrollSettleMs: 0,
+    slashPollMs: 10,
+    slashSubmitDelayMs: 25,
+  });
+
+  await ctl.evaluateNow();
+  assert.equal(ctl.getDebugState().countdownActive, true);
+  // 1) Swap Fiber CID in-place on the reused DOM node (same URL) BEFORE countdown fires
+  activeCid = CID_2;
+  const abortedBeforeTrigger = ctl.triggerSilentCompact(CID_1);
+  assert.equal(abortedBeforeTrigger.ok, false);
+  assert.equal(abortedBeforeTrigger.reason, 'session-changed');
+  assert.equal(sends, 0);
+
+  // 2) Re-arm on CID_2, start Lexical /compact, and swap Fiber CID back to CID_1 RIGHT BEFORE final Send click
+  await ctl.evaluateNow();
+  const txRes = ctl.triggerSilentCompact(CID_2);
+  assert.equal(txRes.ok, true);
+  activeCid = CID_1; // swap during slashSubmitDelayMs right before fin() -> clickSendBtn()
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(sends, 0, 'Send button must NEVER click after Fiber CID swaps mid-transaction');
+  assert.equal(lexEd.textContent, '', 'Rolled-back /compact draft must be cleared');
+  ctl.destroy();
 });

@@ -162,9 +162,9 @@ function loadDockVm(files, extra = {}) {
   return { doc, sandbox, lsMap, cleanup };
 }
 
-test('1. Permanent schema parity gate: 100% of non-meta/non-alias schema.cjs keys and all 38 legacy settings-panel rows bind in Prism Dock', () => {
+test('1. Permanent schema parity gate: 100% of non-meta/non-alias schema.cjs keys bind in Prism Dock and Ch9 stays lightweight bridge', () => {
   const ALIAS_KEYS = new Set(['lang', 'homeMode', 'ripple', 'composer', 'promptStyle', 'sidebar']);
-  const SHELL_META_KEYS = new Set(['configVersion', 'prismDockPinned', 'hiddenDockTabs', 'showDownloadableContent']);
+  const SHELL_META_KEYS = new Set(['configVersion', 'prismDockPinned', 'hiddenDockTabs', 'showDownloadableContent', 'codexFlow', 'sideStage', 'sideStageMiniPod', 'nativeSkin']);
 
   const dockTabFiles = fs.readdirSync(DOCK_DIR).filter((f) => /^dock-tab-.*\.js$/.test(f));
   const renderBodies = dockTabFiles.map((f) => {
@@ -184,12 +184,14 @@ test('1. Permanent schema parity gate: 100% of non-meta/non-alias schema.cjs key
   }
   assert.deepEqual(missingSchemaKeys, [], `Schema keys missing from Prism Dock tab renderers: ${missingSchemaKeys.join(', ')}`);
 
-  // Also ensure every single rowDefs key in legacy settings-panel.js is represented in Dock
-  const legacySrc = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
-  const legacyRows = [...legacySrc.matchAll(/\b(?:RS|R)\(\s*'([^']+)'/g)].map((m) => m[1]);
-  assert.ok(legacyRows.length >= 38, `Expected >= 38 legacy rowDefs, found ${legacyRows.length}`);
-  const missingLegacy = legacyRows.filter((k) => !new RegExp(`['"\`]${k}['"\`]|\\.${k}\\b`).test(combinedRender));
-  assert.deepEqual(missingLegacy, [], `Legacy settings-panel rows missing in Prism Dock: ${missingLegacy.join(', ')}`);
+  // Verify retired Ch9 settings-panel.js is now strictly a lightweight Dock bridge (< 8 KB) with no legacy rowDefs
+  const bridgeSrc = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
+  assert.ok(Buffer.byteLength(bridgeSrc, 'utf8') < 8 * 1024, 'Wave 0b settings-panel.js must remain < 8 KB bridge');
+  assert.equal(/\b(?:RS|R)\(\s*'[^']+'/.test(bridgeSrc), false, 'Wave 0b settings-panel.js must not reintroduce legacy rowDefs');
+  const bridgeMod = require(path.join(ROOT, 'settings-panel.js'));
+  for (const fn of ['mountOrSyncSettingsSection', 'openSettings', 'toggleSettings', 'clearPrismLocalStorage', 'buildSanitizedConfigExport', 'destroy']) {
+    assert.equal(typeof bridgeMod[fn], 'function', `settings-panel.js bridge must export ${fn}`);
+  }
 });
 
 test('2. Permanent sidecar & maintenance parity gate: all 13 legacy Ch9 sidecar/LS/cache/preset/uninstall capabilities exist in both Dock UI and daemon actions', () => {
@@ -516,7 +518,41 @@ test('4. End-to-end Dock UI roundtrip: AI translation/cache/diagnose/suggester, 
     assert.equal(dock.getState().config.ambientIntensity, '0');
     assert.equal(dock.getState().config.smoothCaret, false);
 
-    // D) Topbar search direct routing for all 7 new search keywords
+    // C1b) Appearance: batterySaver binary switch defaults to 'off' and toggles 'off' <-> 'on'
+    const batteryRow = mainEl.querySelector('[data-prism-control="batterySaver"]');
+    assert.ok(batteryRow, 'Appearance tab must render batterySaver switch row');
+    const batterySw = batteryRow.querySelector('[role="switch"]');
+    assert.ok(batterySw, 'batterySaver row must contain a switch control');
+    assert.equal(batterySw.getAttribute('aria-checked'), 'false', 'batterySaver must default to off');
+    batterySw.click();
+    assert.equal(dock.getState().config.batterySaver, 'on', 'Clicking batterySaver switch must patch batterySaver=on');
+    batterySw.click();
+    assert.equal(dock.getState().config.batterySaver, 'off', 'Clicking batterySaver switch again must patch batterySaver=off');
+
+    // C2) Workspace -> Models & Input -> Interaction & Reading: inlineDiff & strictInputFocus binary switches toggle 'on' <-> 'off'
+    dock.switchTab('workspace', 'models');
+    await new Promise((r) => setTimeout(r, 20));
+    const inlineDiffRow = mainEl.querySelector('[data-prism-key="inlineDiff"]');
+    assert.ok(inlineDiffRow, 'Workspace models subtab must render inlineDiff switch row');
+    const inlineDiffSw = inlineDiffRow.querySelector('[role="switch"]');
+    assert.ok(inlineDiffSw, 'inlineDiff row must contain a switch control');
+    assert.equal(inlineDiffSw.getAttribute('aria-checked'), 'true', 'inlineDiff must default to on');
+    inlineDiffSw.click();
+    assert.equal(dock.getState().config.inlineDiff, 'off', 'Clicking inlineDiff switch must patch inlineDiff=off');
+    inlineDiffSw.click();
+    assert.equal(dock.getState().config.inlineDiff, 'on', 'Clicking inlineDiff switch again must patch inlineDiff=on');
+
+    const strictFocusRow = mainEl.querySelector('[data-prism-key="strictInputFocus"]');
+    assert.ok(strictFocusRow, 'Workspace models subtab must render strictInputFocus switch row');
+    const strictFocusSw = strictFocusRow.querySelector('[role="switch"]');
+    assert.ok(strictFocusSw, 'strictInputFocus row must contain a switch control');
+    assert.equal(strictFocusSw.getAttribute('aria-checked'), 'true', 'strictInputFocus must default to on');
+    strictFocusSw.click();
+    assert.equal(dock.getState().config.strictInputFocus, 'off', 'Clicking strictInputFocus switch must patch strictInputFocus=off');
+    strictFocusSw.click();
+    assert.equal(dock.getState().config.strictInputFocus, 'on', 'Clicking strictInputFocus switch again must patch strictInputFocus=on');
+
+    // D) Topbar search direct routing for all 7 new search keywords + inlineDiff + strictInputFocus
     const searchInp = shadow.querySelector('.dock-search-input');
     const searchTargets = [
       ['工具调用翻译', 'ai', ''],
@@ -526,6 +562,9 @@ test('4. End-to-end Dock UI roundtrip: AI translation/cache/diagnose/suggester, 
       ['language server', 'system', 'general'],
       ['还原归档', 'system', 'general'],
       ['场景预设', 'appearance', ''],
+      ['离电自动省电', 'appearance', ''],
+      ['行内差异预览', 'workspace', 'models'],
+      ['输入框防自动抢焦点', 'workspace', 'models'],
     ];
     for (const [qStr, expTab, expSub] of searchTargets) {
       searchInp.value = qStr;

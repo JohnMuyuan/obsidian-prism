@@ -462,7 +462,7 @@ test('Task 2, 3, 4 & Invariants: Q&A selected contrast (.bg-secondary.border-bor
     'Takeover rule must not rely on collapsible child margin-bottom:6px inside non-flex block wrappers'
   );
   assert.ok(
-    css.includes('& [data-ag-cs-takeover="1"]{margin-bottom:52px !important;position:relative !important;z-index:12 !important;&:not([data-testid="interaction-takeover-card"]):not([data-testid="side-question-panel"]){padding-bottom:6px !important;}}'),
+    css.includes('& [data-ag-cs-takeover="1"]{margin-bottom:52px !important;position:relative !important;z-index:12 !important;&:not([data-testid="interaction-takeover-card"],[data-testid="side-question-panel"]){padding-bottom:6px !important;}}'),
     'Takeover rule must guarantee 52px net bottom clearance without margin collapsing in both wrapper and direct modes'
   );
   assert.ok(
@@ -494,7 +494,8 @@ test('Task 2, 3, 4 & Invariants: Q&A selected contrast (.bg-secondary.border-bor
     'Q&A hover rule must exclude disabled .cursor-not-allowed options without raising specificity above ARIA selected states'
   );
   assert.ok(
-    css.includes('& [data-testid="ask-question-writein"]{background-color:transparent !important;border:0 !important;box-shadow:none !important;color:var(--foreground) !important;outline:none !important;}'),
+    css.includes('& [data-testid="ask-question-writein"]{background:0 0!important;border:0!important;box-shadow:none!important;color:var(--foreground)!important;outline:0!important}') ||
+      css.includes('& [data-testid="ask-question-writein"]{background-color:transparent !important;border:0 !important;box-shadow:none !important;color:var(--foreground) !important;outline:none !important;}'),
     'ask-question-writein textarea must remain transparent and borderless inside the selected write-in option capsule'
   );
   assert.ok(

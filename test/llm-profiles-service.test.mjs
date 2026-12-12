@@ -1015,7 +1015,12 @@ function createSelfSignedTlsPair(dnsName = 'api.openai.com') {
   const exts = derTag(0xa3, derSeq(
     derSeq(derTag(0x06, Buffer.from([0x55, 0x1d, 0x11])), derTag(0x04, derSeq(derTag(0x82, Buffer.from(dnsName, 'ascii')))))
   ));
-  const tbs = derSeq(derTag(0xa0, derInt(2)), derInt(crypto.randomBytes(8).map((b, i) => (i === 0 ? b & 0x7f : b))), algId, name, validity, name, spki, exts);
+  // Serial must be a minimally-encoded positive DER INTEGER: masking the top bit can leave a leading
+  // 0x00 followed by a byte with its high bit clear, which OpenSSL rejects as ERR_OSSL_ASN1_ILLEGAL_PADDING
+  let serialBytes = crypto.randomBytes(8);
+  serialBytes[0] &= 0x7f;
+  while (serialBytes.length > 1 && serialBytes[0] === 0) serialBytes = serialBytes.subarray(1);
+  const tbs = derSeq(derTag(0xa0, derInt(2)), derInt(serialBytes), algId, name, validity, name, spki, exts);
   const derCert = derSeq(tbs, algId, derTag(0x03, Buffer.concat([Buffer.from([0]), crypto.sign('sha256', tbs, privateKey)])));
   const b64 = derCert.toString('base64').match(/.{1,64}/g).join('\n');
   return { cert: `-----BEGIN CERTIFICATE-----\n${b64}\n-----END CERTIFICATE-----\n`, key: privateKey.export({ type: 'pkcs8', format: 'pem' }) };
@@ -2434,4 +2439,69 @@ test('llm-profiles-ops has no translator-service coupling and requestModelsViaPr
     () => requestModelsViaProxy('https://api.example.com/v1/models', {}, '10.0.0.1', { proxy }),
     (err) => err?.code === 'proxy_error' && /SSRF/.test(err.message),
   );
+});
+
+test('inferProtocol via saveProfile handles trailing DNS root dot and rejects substring host spoofing', (t) => {
+  const dir = mkTmp('prism-llm-trailing-dot-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const svc = createLlmProfilesService({ configDir: dir });
+
+  assert.equal(svc.saveProfile({ id: 'ant-dot', baseUrl: 'https://api.anthropic.com./v1', apiKey: 'sk-ant-dot-123456' }).ok, true);
+  assert.equal(svc.saveProfile({ id: 'gem-dot', baseUrl: 'https://generativelanguage.googleapis.com./v1beta', apiKey: 'AIza-gem-dot-123456' }).ok, true);
+  assert.equal(svc.saveProfile({ id: 'gem-oai-dot', baseUrl: 'https://generativelanguage.googleapis.com./v1beta/openai', apiKey: 'AIza-oai-dot-123456' }).ok, true);
+  assert.equal(svc.saveProfile({ id: 'spoof-host', baseUrl: 'https://api.anthropic.com.evil.example/v1', apiKey: 'sk-spoof-123456' }).ok, true);
+
+  const profiles = svc.loadStore().profiles;
+  assert.equal(profiles.find((p) => p.id === 'ant-dot')?.protocol, 'anthropic');
+  assert.equal(profiles.find((p) => p.id === 'gem-dot')?.protocol, 'gemini');
+  assert.equal(profiles.find((p) => p.id === 'gem-oai-dot')?.protocol, 'openai-compat');
+  assert.equal(profiles.find((p) => p.id === 'spoof-host')?.protocol, 'openai-compat');
+});
+
+test('Issue #347: LlmProfilesService preserves custom routes without /v1 and probes bare-origin /models with 404 /v1/models fallback', async (t) => {
+  const dir = mkTmp('prism-llm-347-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const svc = createLlmProfilesService({
+    configDir: dir,
+    dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+  });
+
+  const sBare = svc.saveProfile({ id: 'bare', name: 'Bare', baseUrl: 'https://relay.example.com/', apiKey: 'sk-bare-123456' });
+  const sV3 = svc.saveProfile({ id: 'v3', name: 'V3', baseUrl: 'https://relay.example.com/api/v3/', apiKey: 'sk-v3-123456' });
+  const sAnthV3 = svc.saveProfile({ id: 'ant-v3', name: 'AnthV3', protocol: 'anthropic', baseUrl: 'https://anth.example.com/api/v3/', apiKey: 'sk-ant-123456' });
+  assert.equal(sBare.profile.baseUrl, 'https://relay.example.com');
+  assert.equal(sV3.profile.baseUrl, 'https://relay.example.com/api/v3');
+  assert.equal(sAnthV3.profile.baseUrl, 'https://anth.example.com/api/v3');
+
+  const hitUrls = [];
+  const fetchImpl = async (url) => {
+    hitUrls.push(url);
+    if (url === 'https://relay.example.com/models') {
+      return { ok: false, status: 404, text: async () => 'not found' };
+    }
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ data: [{ id: 'm-ok' }] }),
+    };
+  };
+
+  const rV3 = await svc.fetchModels('v3', { fetchImpl });
+  assert.equal(rV3.ok, true);
+  assert.equal(rV3.endpoint, 'https://relay.example.com/api/v3/models');
+
+  const rAnthV3 = await svc.fetchModels('ant-v3', { fetchImpl });
+  assert.equal(rAnthV3.ok, true);
+  assert.equal(rAnthV3.endpoint, 'https://anth.example.com/api/v3/models');
+
+  const rBare = await svc.fetchModels('bare', { fetchImpl });
+  assert.equal(rBare.ok, true);
+  assert.equal(rBare.endpoint, 'https://relay.example.com/v1/models');
+  assert.equal(svc.loadStore().profiles.find((p) => p.id === 'bare')?.baseUrl, 'https://relay.example.com');
+  assert.deepEqual(hitUrls, [
+    'https://relay.example.com/api/v3/models',
+    'https://anth.example.com/api/v3/models',
+    'https://relay.example.com/models',
+    'https://relay.example.com/v1/models',
+  ]);
 });

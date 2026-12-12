@@ -44,6 +44,8 @@
     fr: 'Replier|Déplier|L|Plan| tours|Replier étapes|Replié ||Tout est clair|Filtrer les requêtes...|Aucun résultat|Chapitre|Requêtes',
     de: 'Einklappen|Ausklappen|Z|Gliederung| Runden|Schritte einklappen|Eingeklappt ||Bereinigt|Prompts filtern...|Keine Treffer|Kapitel|Prompts',
     tr: 'Katla|Genişlet| satır|Anahat| tur|Adımları katla|Katlanan | adım|Katlanacak yok|İstemleri filtrele...|Eşleşen istem yok|Bölüm|İstemler',
+    vi: 'Thu gọn|Mở rộng| dòng|Mục lục| lượt|Thu gọn bước|Đã thu gọn | bước|Đã gọn nhất|Lọc câu hỏi...|Không có kết quả|Chương|Câu hỏi',
+    'pt-BR': 'Recolher|Expandir| linhas|Sumário| turnos|Recolher etapas|Recolhidas | etapas|Nada para recolher|Filtrar prompts...|Nenhum prompt encontrado|Seção|Prompts',
   };
   const UI_STRINGS = {};
   for (const k in UI_RAW) {
@@ -78,6 +80,8 @@
     if (/^fr/.test(l) || l === 'french') return 'fr';
     if (/^de/.test(l) || l === 'german') return 'de';
     if (/^tr/.test(l) || l === 'turkish' || l === 'türkçe' || l === 'turkce') return 'tr';
+    if (/^vi/.test(l) || l === 'vietnamese' || l === 'tiếng việt' || l === 'tieng viet') return 'vi';
+    if (/^pt(?:-|$)/.test(l) || l === 'portuguese' || l === 'português' || l === 'portugues') return 'pt-BR';
     return 'en';
   }
 
@@ -277,6 +281,9 @@
     const ovSecAnimRafs = new Set();
     let scrollGlideRaf = 0, scrollGlideCleanup = null, lastAmbientSyncAt = 0, ambientThrottleTimer = 0;
     let sidebarMoreExpanded = false, sidebarMoreBtn = null;
+    const hostStyleIndex = (win?.__agPrismHostStyleIndex || G.__agPrismHostStyleIndex)?.create?.(doc) || null;
+    const middleAutoscroll = (win?.__agPrismMiddleAutoscroll || G.__agPrismMiddleAutoscroll)?.createMiddleAutoscrollController?.({ doc, win, isDestroyed: isDead }) || null;
+    const sidebarMotion = (win?.__agPrismSidebarMotion || G.__agPrismSidebarMotion)?.create?.(doc, win, getConfig) || null;
 
     const clrA = (e, k) => { if (ha(e, k)) ra(e, k); };
     const togA = (e, k, on) => { if (on) setA(e, k, '1'); else clrA(e, k); };
@@ -297,8 +304,8 @@
     }
 
     const SIDEBAR_MORE_FB = {
-      sidebarMoreLabel: { 'zh-CN': '更多', 'zh-TW': '更多', en: 'More', ja: 'その他', ko: '더보기', es: 'Más', fr: 'Plus', de: 'Mehr', tr: 'Daha fazla' },
-      sidebarLessLabel: { 'zh-CN': '收起', 'zh-TW': '收起', en: 'Less', ja: '折りたたむ', ko: '접기', es: 'Menos', fr: 'Moins', de: 'Weniger', tr: 'Daha az' },
+      sidebarMoreLabel: { 'zh-CN': '更多', 'zh-TW': '更多', en: 'More', ja: 'その他', ko: '더보기', es: 'Más', fr: 'Plus', de: 'Mehr', tr: 'Daha fazla', vi: 'Thêm', 'pt-BR': 'Mais' },
+      sidebarLessLabel: { 'zh-CN': '收起', 'zh-TW': '收起', en: 'Less', ja: '折りたたむ', ko: '접기', es: 'Menos', fr: 'Moins', de: 'Weniger', tr: 'Daha az', vi: 'Thu gọn', 'pt-BR': 'Menos' },
     };
     function getUiText(key, fallback) {
       if (tFn) {
@@ -504,7 +511,7 @@
     };
 
     function syncSidecarThemeBridge(forceSample = false) {
-      if (isDead() || !doc || doc.documentElement?.classList?.contains?.('no-transitions')) return;
+      if (isDead() || !doc || doc.documentElement?.classList?.contains?.('ag-th-sw') || doc.documentElement?.classList?.contains?.('no-transitions')) return;
       const iframes = querySidecarIframes();
       if (!iframes.length) { if (forceSample) sampleRootTheme(true); return; }
       pruneUnsubs(iframeUnsubscribers, false, boundIframes);
@@ -557,7 +564,7 @@
     function onThemeChange(force = true) {
       if (isDead()) return;
       deferredThemeTimer = cTO(deferredThemeTimer);
-      if (doc?.documentElement?.classList?.contains?.('no-transitions')) {
+      if (doc?.documentElement?.classList?.contains?.('ag-th-sw') || doc?.documentElement?.classList?.contains?.('no-transitions')) {
         deferredThemeTimer = setTimeout(() => {
           deferredThemeTimer = 0;
           if (!isDead()) (win?.requestIdleCallback ? win.requestIdleCallback(() => flushThemeChangeNow(force), { timeout: 240 }) : flushThemeChangeNow(force));
@@ -1220,6 +1227,7 @@ const cfg = getConfig() || {};
 if (cfg.scrollBottomMotion === 'instant' || isReducedMotionNow()) return false;
 const vp = findLocalScrollViewport(btnEl);
 if (!vp) return false;
+if (qs(vp, '[data-testid="detached-window-spacer"]')) { cancelScrollGlide(); return false; }
 const maxS = Math.max(0, (vp.scrollHeight || 0) - (vp.clientHeight || 0)), start = vp.scrollTop || 0, dist = maxS - start;
 if (dist <= 24 || !win.requestAnimationFrame) { vp.scrollTop = maxS; return true; }
 cancelScrollGlide();
@@ -1249,11 +1257,14 @@ else cancelScrollGlide();
     }
 /* @host-compat host-selectors.cjs#autoscrollViewport (heal runaway AutoScroll min-height void) */
 function staleQ(vp, h = -1) {
-if (isDead() || !vp || vp.isConnected === false) return null;
+if (isDead() || !vp || vp.isConnected === false || scrollGlideRaf) return null;
 const q = vp.firstElementChild?.firstElementChild, n = q?.firstElementChild, r = q?.style?.minHeight;
 if (!n || n.isConnected === false || !r || !r.endsWith('px')) return null;
 const m = parseFloat(r), v = vp.clientHeight || 0, ih = h > 0 ? h : (n.offsetHeight || 0);
-return isFinite(m) && m > 0 && v > 0 && ih > 0 && m - ih >= Math.min(120, Math.round(v * 0.25)) ? q : null;
+if (!(isFinite(m) && m > 0 && v > 0 && ih > 0 && m - ih >= Math.min(120, Math.round(v * 0.25)))) return null;
+const st = vp.scrollTop || 0, sh = vp.scrollHeight || 0;
+if (sh - v - st > 120 && ih < st + v) return null;
+return q;
 }
 function healViewportScrollFloor(vp, h = -1) {
 const q = staleQ(vp, h);
@@ -1489,6 +1500,7 @@ win.addEventListener('keydown', onWinKeyDown);
 // ── Public Lifecycle API ───────────────────────────────────────────────
 function sync(flags = null) {
 if (isDead()) return;
+try { hostStyleIndex?.sync?.(); } catch {}
 const hasFlags = !!(flags && typeof flags === 'object');
 const isFull = !hasFlags || !!flags.f || (!flags.g && !flags.o && !flags.s && !flags.c && !flags.t && !flags.l && !flags.b && !flags.r);
 const curLang = String(getLang() || ''), langChanged = !!(lastSyncedLang && curLang !== lastSyncedLang);
@@ -1513,6 +1525,9 @@ if (langChanged) { refreshCodeFoldLabels(); refreshOutlineLocaleTexts(); }
 function destroy() {
 if (localDestroyed) return;
 localDestroyed = true;
+try { hostStyleIndex?.destroy?.(); } catch {}
+try { sidebarMotion?.destroy?.(); } catch {}
+try { middleAutoscroll?.destroy?.(); } catch {}
 cancelFoldRaf(); cancelOpenOutlineRaf(); cancelHideOutlineTimer(); cancelScrollGlide();
 foldFeedbackTimer = cTO(foldFeedbackTimer);
 deferredThemeTimer = cTO(deferredThemeTimer);

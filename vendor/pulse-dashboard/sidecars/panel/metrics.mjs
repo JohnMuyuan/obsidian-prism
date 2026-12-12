@@ -1,8 +1,9 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
 // Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
 // Pure transforms. No credentials, prompts, or message text enter the public result.
-import { contextMetrics } from './context.mjs';
 import { classifyRates, RATE_VERSION, RATE_REASONS } from './rate-quality.mjs';
+import { firstValidIso, resolveContextMetrics, safeNonNegInt, isStepFailedOrCanceled, chatPromptTokens } from './context-resolver.mjs';
+import { formatModelName, modelContextCapacity } from './context.mjs';
 export function seconds(value) {
   if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
   if (typeof value === 'string' && /^\d+(?:\.\d+)?s$/.test(value)) {
@@ -36,13 +37,174 @@ export function canonicalModelBase(raw) {
     const idx = s.indexOf('--');
     if (idx > 0) s = s.slice(idx + 2);
   }
-  const suffixRe = /(?:\s*\[(?:1m|200k|512k|1m-context|200k-context)\]|\s*\((?:extra[\s_-]*high|x?high|medium|med|low|minimal|max)\)|[-_\s]+(?:extra[\s_-]*high|x?high|medium|med|low|minimal|max))$/i;
+  const suffixRe = /(?:\s*\[\s*\d+(?:\.\d+)?\s*[km](?:-context)?\s*\]|\s*\((?:extra[\s_-]*high|x?high|medium|med|low|minimal|max|default|thinking)\)|[-_\s]+(?:extra[\s_-]*high|x?high|medium|med|low|minimal|max|default|thinking))$/i;
   let prev;
   do {
     prev = s;
     s = s.replace(suffixRe, '').trim();
   } while (s !== prev);
   return s.replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+const cleanStr = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 256) : '');
+const QUOTA_KNOWN_RE = /gemini|claude|anthropic|sonnet|opus|haiku|gpt|openai|\bo[134]\b|codex|argon|neon|carbon|hydrogen|orchestrator|deepseek|minimax/i;
+
+function modelFamilyOf(raw) {
+  const s = (formatModelName(raw) || String(raw || '')).toLowerCase();
+  if (!s) return '';
+  if (/claude|anthropic|sonnet|opus|haiku/.test(s)) return 'claude';
+  if (/gemini|orchestrator|neon|carbon|argon|hydrogen/.test(s)) return 'gemini';
+  if (/gpt|openai|\bo[134]\b|codex/.test(s)) return 'openai';
+  if (/deepseek/.test(s)) return 'deepseek';
+  if (/minimax/.test(s)) return 'minimax';
+  return '';
+}
+
+function normCompareBase(raw) {
+  const s = cleanStr(raw).replace(/-\d{8}(?=$|\s|\[)/g, '').replace(/^model[-_]+(?!placeholder(?:[-_\s]|$))/i, '');
+  if (!s) return '';
+  return canonicalModelBase(formatModelName(s) || s);
+}
+
+const GRAY_ROUTE_SUFFIX_RE = /(?:^|[-_.])(?:tiered|canary|exp|preview|ab)(?:[-_.\d]|$)/i;
+const TIERED_ROUTE_RE = /(?:^|[-_.])tiered(?:[-_.\d]|$)/i;
+const NON_TIERED_GRAY_RE = /(?:^|[-_.])(?:canary|exp|preview|ab)(?:[-_.\d]|$)/i;
+const FIXED_TIER_RE = /(?:^|[\s(_-])(?:minimal|low|medium|med|high|xhigh|extra[- ]?high|max)(?:$|[\s)_])/i;
+const stripTiered = (raw) => String(raw || '').replace(/(?:^|[-_.\s])tiered(?=$|[-_.\d\s])/ig, '').trim();
+
+function isKnownPublicEnum(knownModelEnums, modelEnum) {
+  if (!knownModelEnums || !modelEnum) return true;
+  if (knownModelEnums instanceof Set) return knownModelEnums.size === 0 || knownModelEnums.has(modelEnum);
+  if (knownModelEnums instanceof Map) {
+    if (knownModelEnums.size === 0) return true;
+    if (knownModelEnums.has(modelEnum)) return true;
+    for (const v of knownModelEnums.values()) if (v === modelEnum) return true;
+    return false;
+  }
+  if (Array.isArray(knownModelEnums)) return knownModelEnums.length === 0 || knownModelEnums.includes(modelEnum);
+  const vals = Object.values(knownModelEnums);
+  return vals.length === 0 || vals.includes(modelEnum) || Object.hasOwn(knownModelEnums, modelEnum);
+}
+
+/** Zero-false-positive mismatch detector between UI-selected model and backend-routed model. */
+export function detectRouteMismatch({ selectedModel = null, routedModel = null, modelEnum = null, knownModelEnums = null, customMetadata = null, apiProvider = null, requestedEnum = null } = {}) {
+  const sel = cleanStr(selectedModel);
+  const selFam = modelFamilyOf(sel);
+  const routed = cleanStr(routedModel);
+  const routedFam = modelFamilyOf(routed);
+  const isStepGemini = routedFam === 'gemini' || (!routedFam && /GOOGLE_GEMINI/i.test(String(apiProvider || '')));
+  if (
+    selFam === 'gemini' &&
+    !isStepGemini &&
+    (customMetadata?.used_claude === 'true' || customMetadata?.used_claude === true || customMetadata?.used_non_gemini_model === 'true' || customMetadata?.used_non_gemini_model === true)
+  ) {
+    return true;
+  }
+  const enumStr = cleanStr(modelEnum);
+  const hasExplicitFixedTier = Boolean(sel && FIXED_TIER_RE.test(sel));
+  const isGenericSel = !sel || /^(?:auto|default|router|recommended|unknown|model #?\d+|\d+)$/i.test(sel);
+  const baseWithTiered = (raw) => normCompareBase(!hasExplicitFixedTier ? stripTiered(raw) : raw);
+  const selBase = baseWithTiered(sel);
+  const routedBase = baseWithTiered(routed);
+  const sameTieredBase = Boolean(
+    isGenericSel ||
+    !routedBase ||
+    !selBase ||
+    selBase === routedBase ||
+    (selBase === 'gemini 4' && routedBase.startsWith('gemini 4 '))
+  );
+  const isAdaptiveTieredAllowed = Boolean(
+    !hasExplicitFixedTier &&
+    (!enumStr || !NON_TIERED_GRAY_RE.test(enumStr)) &&
+    (!routed || !NON_TIERED_GRAY_RE.test(routed)) &&
+    (!sel || !NON_TIERED_GRAY_RE.test(sel)) &&
+    (TIERED_ROUTE_RE.test(routed) || TIERED_ROUTE_RE.test(enumStr)) &&
+    (!selFam || !routedFam || selFam === routedFam) &&
+    sameTieredBase
+  );
+  if (enumStr && !/^\d+$/.test(enumStr) && !isKnownPublicEnum(knownModelEnums, enumStr)) {
+    const reqEnum = cleanStr(requestedEnum);
+    const hasGray = Boolean(
+      GRAY_ROUTE_SUFFIX_RE.test(enumStr) ||
+      (routed && GRAY_ROUTE_SUFFIX_RE.test(routed)) ||
+      (sel && GRAY_ROUTE_SUFFIX_RE.test(sel))
+    );
+    const matchesRequestOrNorm = Boolean(
+      (reqEnum && !/^\d+$/.test(reqEnum) && reqEnum === enumStr) ||
+      (normCompareBase(enumStr) &&
+        normCompareBase(enumStr) === normCompareBase(routed) &&
+        (!sel || normCompareBase(sel) === normCompareBase(routed)))
+    );
+    const secondaryGeminiEnumOk = Boolean(
+      isStepGemini &&
+      modelFamilyOf(enumStr) === 'gemini' &&
+      (!selFam || selFam === 'gemini') &&
+      !hasGray &&
+      matchesRequestOrNorm
+    );
+    const enumTieredBase = baseWithTiered(enumStr);
+    const enumFam = modelFamilyOf(enumStr);
+    const adaptiveTieredEnumOk = Boolean(
+      isAdaptiveTieredAllowed &&
+      !NON_TIERED_GRAY_RE.test(enumStr) &&
+      enumFam === (routedFam || selFam || enumFam) &&
+      enumTieredBase &&
+      (routedBase ? enumTieredBase === routedBase : (!selBase || enumTieredBase === selBase))
+    );
+    const placeholderMatchesSelAndRouted = Boolean(
+      /^MODEL_PLACEHOLDER_M\d+$/i.test(enumStr) &&
+      routed &&
+      !GRAY_ROUTE_SUFFIX_RE.test(routed) &&
+      (!sel || normCompareBase(sel) === normCompareBase(routed))
+    );
+    if (!secondaryGeminiEnumOk && !adaptiveTieredEnumOk && !placeholderMatchesSelAndRouted) return true;
+  }
+  if (routed && GRAY_ROUTE_SUFFIX_RE.test(routed) && !(sel && GRAY_ROUTE_SUFFIX_RE.test(sel))) {
+    const tieredAllowedHere = Boolean(
+      TIERED_ROUTE_RE.test(routed) &&
+      !NON_TIERED_GRAY_RE.test(routed) &&
+      !hasExplicitFixedTier &&
+      (!selFam || !routedFam || selFam === routedFam)
+    );
+    if (!tieredAllowedHere) return true;
+  }
+  if (!sel || !routed) return false;
+  if (/^(?:auto|default|router|recommended|unknown|model #?\d+|\d+)$/i.test(sel) || /^(?:auto|default|router|recommended|unknown|model #?\d+|\d+)$/i.test(routed)) {
+    return false;
+  }
+  if (!routedFam && !modelContextCapacity(routed)) return false;
+  if (selFam && routedFam && selFam !== routedFam) return true;
+  if (!selBase || !routedBase || selBase === routedBase) return false;
+  if (selBase === 'gemini 4' && routedBase.startsWith('gemini 4 ')) {
+    return false;
+  }
+  return true;
+}
+
+function resolveChatRouting(chat, usage, knownModelEnums, knownModelLabels) {
+  const rawKey = chat?.model ?? usage?.model;
+  const keyStr = rawKey != null && String(rawKey) !== '0' ? String(rawKey) : '';
+  const mapGet = (m, k) => (!m || !k ? '' : typeof m.get === 'function' ? m.get(k) : m[k]);
+  const modelEnum = cleanStr(chat?.customMetadata?.model_enum) || cleanStr(chat?.modelEnum) || cleanStr(mapGet(knownModelEnums, keyStr)) || (keyStr && !/^\d+$/.test(keyStr) ? keyStr : '') || null;
+  const selectedModel = cleanStr(chat?.selectedModel) || cleanStr(chat?.modelDisplayName) || cleanStr(mapGet(knownModelLabels, keyStr)) || null;
+  const routedModel = cleanStr(chat?.responseModelFull) || cleanStr(chat?.responseModel) || modelEnum || null;
+  const rawReqModel = cleanStr(typeof chat?.model === 'string' ? chat.model : '');
+  const requestedEnum = rawReqModel && !/^\d+$/.test(rawReqModel) ? rawReqModel : null;
+  const routeMismatch = detectRouteMismatch({
+    selectedModel,
+    routedModel,
+    modelEnum,
+    knownModelEnums,
+    customMetadata: chat?.customMetadata,
+    apiProvider: chat?.usage?.apiProvider ?? usage?.apiProvider ?? null,
+    requestedEnum,
+  });
+  const routedRecognized = routedModel && (QUOTA_KNOWN_RE.test(formatModelName(routedModel) || routedModel) || modelContextCapacity(routedModel));
+  const routedDisplay = routedRecognized ? (formatModelName(routedModel) || routedModel) : '';
+  const effectiveModel = (routeMismatch && routedDisplay)
+    ? routedDisplay
+    : cleanStr(chat?.modelDisplayName) || selectedModel || routedDisplay || routedModel || keyStr || '';
+  return { effectiveModel, routedModel, selectedModel, modelEnum, routeMismatch };
 }
 
 // Single source of truth for proto3 JSON zero-input omission: when cacheRead/cacheWrite
@@ -92,344 +254,13 @@ function unionSeconds(intervals) {
   return total / 1000;
 }
 
-function safeNonNegInt(value) {
-  if (value === undefined || value === null || value === '' || typeof value === 'boolean') return null;
-  const n = Number(value);
-  return Number.isSafeInteger(n) && n >= 0 ? n : null;
-}
-
-function firstValidIso(...values) {
-  for (const v of values) {
-    if (typeof v === 'string' && Number.isFinite(Date.parse(v))) {
-      return new Date(v).toISOString();
-    }
-  }
-  return null;
-}
-
-function estimateTextFieldTokens(val) {
-  if (typeof val === 'number') return Number.isFinite(val) && val > 0 ? Math.round(val) : 0;
-  if (typeof val === 'bigint') {
-    const n = Number(val);
-    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
-  }
-  if (val && typeof val === 'object' && typeof val.tokens === 'number' && Number.isFinite(val.tokens) && val.tokens > 0) {
-    return Math.round(val.tokens);
-  }
-  if (typeof val !== 'string' || !val) return 0;
-  let nonAscii = 0;
-  for (let i = 0; i < val.length; i++) if (val.charCodeAt(i) > 127) nonAscii++;
-  return Math.ceil((val.length - nonAscii) / 4 + nonAscii / 1.5);
-}
-
-function isStepInProgress(status) {
-  if (status === undefined || status === null) return false;
-  if (typeof status === 'number' || typeof status === 'bigint') {
-    const n = Number(status);
-    return n === 1 || n === 2 || n === 8 || n === 9 || n === 11;
-  }
-  return /PENDING|RUNNING|GENERATING|WAITING|QUEUED/i.test(String(status));
-}
-
-function isStepFailedOrCanceled(status) {
-  if (status === undefined || status === null) return false;
-  if (typeof status === 'number' || typeof status === 'bigint') {
-    const n = Number(status);
-    return n === 4 || n === 5 || n === 6 || n === 7 || n === 12;
-  }
-  return /INVALID|CLEARED|CANCEL|ERROR|INTERRUPT/i.test(String(status));
-}
-
-function extractCheckpointPayload(step) {
-  if (!step || typeof step !== 'object') return null;
-  const typeStr = String(step.type || '');
-  const stepCase = step.stepCase || step.step?.case || '';
-  const hasCpObj = step.checkpoint && typeof step.checkpoint === 'object';
-  if (!/CHECKPOINT|COMPACT/i.test(typeStr) && stepCase !== 'checkpoint' && !hasCpObj) return null;
-  return (hasCpObj ? step.checkpoint : null) || (stepCase === 'checkpoint' && step.step?.value && typeof step.step.value === 'object' ? step.step.value : null) || {};
-}
-
-function findPostChatCompaction(response, trajectory, steps, lastChatInfo, lastActiveAt) {
-  const totalSteps = Number(steps?.length) || 0;
-  let latestCp = null;
-  if (totalSteps > 0) {
-    const lowerBound =
-      lastChatInfo?.anchorStepIndex !== null && lastChatInfo?.anchorStepIndex !== undefined
-        ? Math.max(0, lastChatInfo.anchorStepIndex)
-        : Math.max(0, totalSteps - 64);
-    for (let i = totalSteps - 1; i >= lowerBound; i--) {
-      const step = steps[i];
-      const cp = extractCheckpointPayload(step);
-      if (!cp) continue;
-      if (cp.intentOnly === true) continue;
-      if (cp.modelSummarizationFailed === true && cp.usedFallbackSummary !== true) continue;
-      if (isStepInProgress(step.status) || isStepFailedOrCanceled(step.status)) continue;
-      const cpTimeIso = firstValidIso(step.metadata?.completedAt, step.metadata?.startedAt, step.metadata?.createdAt);
-      const cpMs = cpTimeIso ? Date.parse(cpTimeIso) : NaN;
-      const cpIdx = safeNonNegInt(cp.checkpointIndex);
-      let isAfter = false;
-      const hasStrongAnchor = lastChatInfo && lastChatInfo.maxStepIndex !== null;
-      const hasBothTimes = Boolean(lastChatInfo && Number.isFinite(cpMs) && Number.isFinite(lastChatInfo.createdMs));
-      if (!lastChatInfo) {
-        isAfter = true;
-      } else if (hasStrongAnchor) {
-        if (i > lastChatInfo.maxStepIndex) isAfter = true;
-        else if (i === lastChatInfo.maxStepIndex) {
-          isAfter =
-            (cpIdx !== null && lastChatInfo.checkpointIndex !== null && lastChatInfo.checkpointIndex > 0 && cpIdx > lastChatInfo.checkpointIndex) ||
-            (hasBothTimes && cpMs > lastChatInfo.createdMs);
-        }
-      } else if (hasBothTimes && cpMs < lastChatInfo.createdMs) {
-        // 无强 stepIndices 锚点时，若 checkpoint 时间早于最新 chat 请求时间则严格否决，避免旧压缩误清高水位
-        isAfter = false;
-      } else if (lastChatInfo.anchorStepIndex !== null) {
-        if (i > lastChatInfo.anchorStepIndex) isAfter = true;
-        else if (i === lastChatInfo.anchorStepIndex) {
-          isAfter =
-            (cpIdx !== null && lastChatInfo.checkpointIndex !== null && lastChatInfo.checkpointIndex > 0 && cpIdx > lastChatInfo.checkpointIndex) ||
-            (hasBothTimes && cpMs > lastChatInfo.createdMs);
-        }
-      } else if (cpIdx !== null && lastChatInfo.checkpointIndex !== null && lastChatInfo.checkpointIndex > 0 && cpIdx > lastChatInfo.checkpointIndex) {
-        isAfter = true;
-      } else if (hasBothTimes) {
-        isAfter = cpMs > lastChatInfo.createdMs;
-      } else if (lastChatInfo.checkpointIndex !== null && lastChatInfo.checkpointIndex > 0 && cpIdx !== null && cpIdx <= lastChatInfo.checkpointIndex) {
-        isAfter = false;
-      } else if (i >= totalSteps - 3) {
-        isAfter = true;
-      }
-      if (isAfter) {
-        latestCp = { stepIndex: i, checkpoint: cp, timeIso: cpTimeIso, ms: cpMs };
-        break;
-      }
-    }
-  }
-
-  const rawIndices =
-    response?.compactedAtStepIndices ??
-    response?.compactionInfo?.compactedAtStepIndices ??
-    trajectory?.compactedAtStepIndices ??
-    trajectory?.compactionInfo?.compactedAtStepIndices;
-  let maxCompactedIdx = null;
-  if (Array.isArray(rawIndices)) {
-    for (const v of rawIndices) {
-      const n = safeNonNegInt(v);
-      if (n !== null && (maxCompactedIdx === null || n > maxCompactedIdx)) maxCompactedIdx = n;
-    }
-  }
-
-  if (maxCompactedIdx !== null) {
-    const stepAt = maxCompactedIdx < totalSteps ? steps[maxCompactedIdx] : null;
-    const stepTimeIso = firstValidIso(stepAt?.metadata?.completedAt, stepAt?.metadata?.startedAt, stepAt?.metadata?.createdAt, lastActiveAt);
-    const stepMs = stepTimeIso ? Date.parse(stepTimeIso) : NaN;
-    let idxAfter = false;
-    const hasStrongAnchor = lastChatInfo && lastChatInfo.maxStepIndex !== null;
-    const hasBothTimes = Boolean(lastChatInfo && Number.isFinite(stepMs) && Number.isFinite(lastChatInfo.createdMs));
-    if (!lastChatInfo) {
-      idxAfter = true;
-    } else if (hasStrongAnchor) {
-      idxAfter = maxCompactedIdx > lastChatInfo.maxStepIndex;
-    } else if (hasBothTimes && stepMs < lastChatInfo.createdMs) {
-      idxAfter = false;
-    } else if (lastChatInfo.anchorStepIndex !== null) {
-      idxAfter = maxCompactedIdx > lastChatInfo.anchorStepIndex;
-    } else if (hasBothTimes) {
-      idxAfter = stepMs > lastChatInfo.createdMs;
-    } else if (maxCompactedIdx >= Math.max(0, totalSteps - 3)) {
-      idxAfter = true;
-    }
-    if (idxAfter && (!latestCp || maxCompactedIdx > latestCp.stepIndex)) {
-      return {
-        stepIndex: maxCompactedIdx,
-        checkpoint: extractCheckpointPayload(stepAt),
-        timeIso: stepTimeIso,
-        ms: stepMs,
-        fromIndices: true,
-      };
-    }
-  }
-
-  return latestCp;
-}
-
-function estimatePostCompactionTokens(compaction, totalSteps, prevUsed, maxTokens) {
-  const cp = compaction?.checkpoint || {};
-  const explicitSum = safeNonNegInt(cp.summaryTokens);
-  const summaryTokens =
-    explicitSum !== null && explicitSum > 0
-      ? explicitSum
-      : estimateTextFieldTokens(cp.userIntent) +
-        estimateTextFieldTokens(cp.sessionSummary) +
-        estimateTextFieldTokens(cp.codeChangeSummary) +
-        estimateTextFieldTokens(cp.memorySummary);
-  const trailingSteps =
-    Number.isSafeInteger(compaction?.stepIndex) && totalSteps > compaction.stepIndex + 1
-      ? totalSteps - 1 - compaction.stepIndex
-      : 0;
-  const trailingTokens = Math.min(trailingSteps, 32) * 300;
-  const maxCap = maxTokens > 0 ? maxTokens : 512000;
-  let baseOverhead = Math.min(16000, Math.max(4000, Math.round(maxCap * 0.025)));
-  if (prevUsed !== null && prevUsed > 0) {
-    baseOverhead = Math.min(baseOverhead, Math.floor(prevUsed * 0.5));
-  }
-  let est =
-    summaryTokens > 0
-      ? baseOverhead + summaryTokens + trailingTokens
-      : Math.max(4000, Math.round(maxCap * 0.04)) + trailingTokens;
-  if (prevUsed !== null && prevUsed > 0) {
-    const ceiling = Math.min(Math.max(1000, Math.floor(prevUsed * 0.35)), Math.floor(maxCap * 0.35));
-    est = Math.min(est, ceiling);
-  }
-  if (maxTokens > 0) est = Math.min(est, maxTokens);
-  return Math.max(0, Math.round(est));
-}
-
-function chatUsageContextTokens(chat) {
-  const usage = chat?.usage;
-  if (!usage || typeof usage !== 'object') return null;
-  const input = tokenCount(usage.inputTokens);
-  const read = tokenCount(usage.cacheReadTokens);
-  const write = tokenCount(usage.cacheWriteTokens);
-  if (input === null && read === null && write === null) return null;
-  const output = tokenCount(usage.outputTokens);
-  const visible = tokenCount(usage.responseOutputTokens);
-  const thinking = tokenCount(usage.thinkingOutputTokens);
-  const nonThinkingOutput = visible ?? (output !== null && thinking !== null ? Math.max(0, output - thinking) : output);
-  const total = (input ?? 0) + (read ?? 0) + (write ?? 0) + (nonThinkingOutput ?? 0);
-  return Number.isSafeInteger(total) && total >= 0 ? total : null;
-}
-
-function resolveContextMetrics(response, trajectory, steps, lastChatInfo, lastChatWithCw, lastActiveAt) {
-  const lastChat = lastChatInfo?.chat || null;
-  const lastChatCw = lastChat?.chatStartMetadata?.contextWindowMetadata || null;
-  const fallbackMax =
-    tokenCount(lastChatCw?.maxContextTokens) ||
-    tokenCount(lastChatWithCw?.chat?.chatStartMetadata?.contextWindowMetadata?.maxContextTokens) ||
-    null;
-  const model =
-    lastChat?.modelDisplayName ||
-    lastChat?.responseModel ||
-    String(lastChat?.model || '') ||
-    lastChatWithCw?.chat?.modelDisplayName ||
-    lastChatWithCw?.chat?.responseModel ||
-    '';
-
-  const latestCompaction = findPostChatCompaction(response, trajectory, steps, lastChatInfo, lastActiveAt);
-  // 防非主对话请求污染：仅采纳携带 contextWindowMetadata 且非纯 CHECKPOINT 的主请求 usage；
-  // 缺失 contextWindowMetadata 时仅回退至绑定 PLANNER_RESPONSE 的记录。
-  const usageChat =
-    lastChatInfo && !lastChatInfo.isCheckpointOnly && (lastChatInfo.hasCw || lastChatInfo.hasPlanner)
-      ? lastChatInfo.chat
-      : (lastChatWithCw && !lastChatWithCw.isCheckpointOnly ? lastChatWithCw.chat : null);
-  const rawUsageTokens = chatUsageContextTokens(usageChat);
-  const capUsage = (limit) => {
-    if (rawUsageTokens === null) return null;
-    return limit > 0 ? Math.min(rawUsageTokens, limit) : rawUsageTokens;
-  };
-
-  // 1) Host-reported live ContextWindowUsage (Antigravity v2.34+ AgentState.contextWindowUsage)
-  const rawCwu = response?.contextWindowUsage || trajectory?.contextWindowUsage || null;
-  const cwuUsed = rawCwu && typeof rawCwu === 'object' ? tokenCount(rawCwu.estimatedTokensUsed) : null;
-  if (cwuUsed !== null) {
-    const cwuMax = tokenCount(rawCwu.maxContextTokens) || fallbackMax;
-    const cwuGmIdx = safeNonNegInt(rawCwu.generatorMetadataIndex);
-    const cwuLastStepIdx = safeNonNegInt(rawCwu.lastStepIndex);
-    const cwuAfterCompact = rawCwu.estimatedAfterCompaction === true;
-    const chatNewerByGm = lastChatInfo && cwuGmIdx !== null && lastChatInfo.index !== null && lastChatInfo.index > cwuGmIdx;
-    const chatNewerByStep =
-      lastChatInfo &&
-      lastChatInfo.anchorStepIndex !== null &&
-      cwuLastStepIdx !== null &&
-      lastChatInfo.anchorStepIndex > cwuLastStepIdx;
-    const chatStrictlyNewer = Boolean(chatNewerByGm || chatNewerByStep);
-    const prevChatUsed = tokenCount(lastChatCw?.estimatedTokensUsed);
-    const lastChatHasCw = prevChatUsed !== null;
-    const cwuNewerStep =
-      lastChatInfo &&
-      lastChatInfo.anchorStepIndex !== null &&
-      cwuLastStepIdx !== null &&
-      cwuLastStepIdx > lastChatInfo.anchorStepIndex;
-    const cwuSharpDrop = Boolean(
-      prevChatUsed !== null &&
-      prevChatUsed >= 20000 &&
-      cwuUsed < prevChatUsed * 0.65 &&
-      prevChatUsed - cwuUsed >= 10000
-    );
-
-    if (!chatStrictlyNewer && (cwuAfterCompact || !lastChatHasCw || latestCompaction !== null || cwuNewerStep || cwuSharpDrop)) {
-      const isCompacted = cwuAfterCompact || Boolean(latestCompaction) || cwuSharpDrop;
-      const calibratedUsage = !isCompacted ? capUsage(cwuMax) : null;
-      const used = calibratedUsage !== null ? Math.max(cwuUsed, calibratedUsage) : cwuUsed;
-      return contextMetrics(
-        { estimatedTokensUsed: used, maxContextTokens: cwuMax },
-        {
-          model,
-          sampledAt: latestCompaction?.timeIso || lastActiveAt || lastChatInfo?.createdAt || null,
-          compacted: isCompacted,
-          estimatedAfterCompaction: isCompacted,
-          source: 'Antigravity context window usage',
-        }
-      );
-    }
-  }
-
-  // 2) Post-compaction fallback when a completed non-intentOnly checkpoint / compactedAtStepIndices is newer than lastChat
-  if (latestCompaction) {
-    const cpCw = latestCompaction.checkpoint?.contextWindowMetadata;
-    const cpCwUsed = cpCw && typeof cpCw === 'object' ? tokenCount(cpCw.estimatedTokensUsed) : null;
-    const cpCwMax = (cpCw && typeof cpCw === 'object' ? tokenCount(cpCw.maxContextTokens) : null) || fallbackMax;
-    if (cpCwUsed !== null) {
-      return contextMetrics(
-        { estimatedTokensUsed: cpCwUsed, maxContextTokens: cpCwMax },
-        {
-          model,
-          sampledAt: latestCompaction.timeIso || lastActiveAt || lastChatInfo?.createdAt || null,
-          compacted: true,
-          estimatedAfterCompaction: true,
-          source: 'Antigravity context window usage',
-        }
-      );
-    }
-    const prevUsed = tokenCount(lastChatCw?.estimatedTokensUsed);
-    if (prevUsed !== null || fallbackMax !== null) {
-      const est = estimatePostCompactionTokens(latestCompaction, Number(steps?.length) || 0, prevUsed, fallbackMax);
-      return contextMetrics(
-        { estimatedTokensUsed: est, maxContextTokens: fallbackMax },
-        {
-          model,
-          sampledAt: latestCompaction.timeIso || lastActiveAt || lastChatInfo?.createdAt || null,
-          compacted: true,
-          estimatedAfterCompaction: true,
-          source: 'Antigravity post-compaction estimate',
-        }
-      );
-    }
-  }
-
-  // 3) Default: latest chatModel's chatStartMetadata.contextWindowMetadata (calibrated with real multimodal usage)
-  const cwUsed = tokenCount(lastChatCw?.estimatedTokensUsed);
-  const cwMax = tokenCount(lastChatCw?.maxContextTokens) || fallbackMax;
-  const calibratedUsage = capUsage(cwMax);
-  if (cwUsed !== null || (calibratedUsage !== null && cwMax !== null)) {
-    const finalUsed =
-      cwUsed !== null && calibratedUsage !== null
-        ? Math.max(cwUsed, calibratedUsage)
-        : (cwUsed ?? calibratedUsage);
-    return contextMetrics(
-      { estimatedTokensUsed: finalUsed, maxContextTokens: cwMax },
-      { model, sampledAt: lastChatInfo?.createdAt || null }
-    );
-  }
-  return contextMetrics(lastChatCw, {
-    model,
-    sampledAt: lastChatInfo?.createdAt || null,
-  });
-}
-
-export function trajectoryMetrics(response, storage = null) {
+export function trajectoryMetrics(response, storage = null, options = null) {
   const trajectory = response.trajectory || {};
   const generators = trajectory.generatorMetadata || [];
+  const hasRealStorage = Boolean(storage && typeof storage.toolSeconds === 'function');
   const samples = storage?.samples || [], ids = storage?.ids || new Map();
+  const knownModelEnums = options?.knownModelEnums || (!hasRealStorage && storage?.knownModelEnums) || null;
+  const knownModelLabels = options?.knownModelLabels || (!hasRealStorage && storage?.knownModelLabels) || null;
   const steps = trajectory.steps || [];
   const counts = { input: 0, output: 0, responseOutput: 0, thinkingOutput: 0, cacheRead: 0, cacheWrite: 0 };
   let modelSeconds = 0, ttftSeconds = 0, ttftSamples = 0, missingTiming = 0;
@@ -439,8 +270,9 @@ export function trajectoryMetrics(response, storage = null) {
   const tokens = { inputTokens:0, cachedTokens:0, cacheWriteTokens:0, uncachedTokens:0, outputTokens:0,
     measuredRequests:0, inputRequests:0, outputRequests:0, missingInputRequests:0, missingOutputRequests:0,
     uncachedRequests:0, cachedRequests:0, cacheWriteRequests:0 };
-  let lastChatInfo = null, lastChatWithCw = null;
-  let activeModel = null, latestTtftSeconds = null, prevCache = null, latestCache = null, cacheBreakCount = 0;
+  let lastChatInfo = null, lastChatWithCw = null, lastValidPromptInfo = null;
+  let activeModel = null, activeRouting = { effectiveModel: '', routedModel: null, selectedModel: null, modelEnum: null, routeMismatch: false };
+  let latestTtftSeconds = null, prevCache = null, latestCache = null, cacheBreakCount = 0;
   for (const [index, generator] of generators.entries()) {
     const chat = generator?.chatModel;
     let isCheckpointOnly = false;
@@ -459,27 +291,42 @@ export function trajectoryMetrics(response, storage = null) {
             Boolean(s.checkpoint && typeof s.checkpoint === 'object')
         );
       const hasPlanner = genStepObjs.some(s => /PLANNER_RESPONSE/.test(String(s.type || '')));
-      const hasCw = Boolean(chat.chatStartMetadata?.contextWindowMetadata && typeof chat.chatStartMetadata.contextWindowMetadata === 'object');
-      const startStepIndex = safeNonNegInt(chat.chatStartMetadata?.startStepIndex);
-      const checkpointIndex = safeNonNegInt(chat.chatStartMetadata?.checkpointIndex);
-      const createdAt = firstValidIso(chat.chatStartMetadata?.createdAt);
-      const createdMs = createdAt ? Date.parse(createdAt) : NaN;
-      lastChatInfo = {
-        index,
-        chat,
-        maxStepIndex,
-        startStepIndex,
-        // proto3 未设置标量常序列化为 0，仅在 startStepIndex > 0 时作为弱回退锚点，避免将 0 误判为有效步序锚点
-        anchorStepIndex: maxStepIndex !== null ? maxStepIndex : (startStepIndex !== null && startStepIndex > 0 ? startStepIndex : null),
-        checkpointIndex,
-        createdAt,
-        createdMs,
-        isCheckpointOnly,
-        hasPlanner,
-        hasCw,
-      };
-      if (hasCw && !isCheckpointOnly) {
-        lastChatWithCw = lastChatInfo;
+      const hasFailedStep = genStepObjs.length > 0 && genStepObjs.every(s => isStepFailedOrCanceled(s.status));
+      const hasValidPrompt = chatPromptTokens(chat, tokenCount) !== null;
+      const rawCw = chat.chatStartMetadata?.contextWindowMetadata;
+      const hasCw = Boolean(
+        rawCw &&
+        typeof rawCw === 'object' &&
+        (tokenCount(rawCw.estimatedTokensUsed) !== null || (tokenCount(rawCw.maxContextTokens) ?? 0) > 0)
+      );
+      if (!isCheckpointOnly) {
+        const startStepIndex = safeNonNegInt(chat.chatStartMetadata?.startStepIndex);
+        const checkpointIndex = safeNonNegInt(chat.chatStartMetadata?.checkpointIndex);
+        const createdAt = firstValidIso(chat.chatStartMetadata?.createdAt);
+        const createdMs = createdAt ? Date.parse(createdAt) : NaN;
+        const info = {
+          index,
+          chat,
+          maxStepIndex,
+          startStepIndex,
+          // proto3 未设置标量常序列化为 0，仅在 startStepIndex > 0 时作为弱回退锚点，避免将 0 误判为有效步序锚点
+          anchorStepIndex: maxStepIndex !== null ? maxStepIndex : (startStepIndex !== null && startStepIndex > 0 ? startStepIndex : null),
+          checkpointIndex,
+          createdAt,
+          createdMs,
+          isCheckpointOnly,
+          hasPlanner,
+          hasFailedStep,
+          hasValidPrompt,
+          hasCw,
+        };
+        lastChatInfo = info;
+        if (!hasFailedStep && hasValidPrompt) {
+          lastValidPromptInfo = info;
+        }
+        if (hasCw && !hasFailedStep && (hasValidPrompt || !lastValidPromptInfo)) {
+          lastChatWithCw = info;
+        }
       }
     }
     if (!chat?.usage) continue;
@@ -574,8 +421,12 @@ export function trajectoryMetrics(response, storage = null) {
     const toolOnly = planners.length > 0 && planners.every(step=>step.plannerResponse?.toolCalls?.length > 0 &&
       !String(step.plannerResponse?.response || '').trim());
     const basis = output !== null ? 'total-output' : (visible !== null || thinking !== null ? 'response' : 'all-output');
-    const sampleModel = chat.modelDisplayName || chat.responseModel || String(chat.model || usage.model || '');
-    if (!isCheckpointOnly && sampleModel) activeModel = sampleModel;
+    const chatRouting = resolveChatRouting(chat, usage, knownModelEnums, knownModelLabels);
+    const sampleModel = chatRouting.effectiveModel;
+    if (!isCheckpointOnly && sampleModel) {
+      activeModel = sampleModel;
+      activeRouting = chatRouting;
+    }
     const sample = { outputTokens: output, thinkingTokens: thinking, responseTokens, decodeTokens, duration, ttft, reasons, toolOnly,
       isCompaction: isCheckpointOnly,
       tps: decodeTokens !== null && duration > 0 ? decodeTokens / duration : null,
@@ -585,10 +436,10 @@ export function trajectoryMetrics(response, storage = null) {
     samples.push(sample);
     ids.set(id,{signature,sample});
   }
-  (storage?.classify || classifyRates)(samples);
+  (hasRealStorage ? storage.classify : classifyRates)(samples);
   const timingReasons = Object.fromEntries(RATE_REASONS.map(reason=>[reason,0]));
   const pushRing = (ring, item) => { if (ring.length === 5) ring.shift(); ring.push(item); };
-  const activeBase = canonicalModelBase(activeModel || lastChatInfo?.chat?.modelDisplayName || lastChatInfo?.chat?.responseModel || '');
+  const activeBase = canonicalModelBase(activeModel || lastChatInfo?.chat?.modelDisplayName || lastChatInfo?.chat?.selectedModel || lastChatInfo?.chat?.responseModel || '');
   const winModelRep = [], winModelAll = [], winAnyRep = [], winAnyAll = [];
   let acceptedCount = 0, excludedTiming = 0, rateWarnings = 0, streamingSeconds = 0, sampledTokens = 0;
   let responseStreamingSeconds = 0, sampledResponseTokens = 0, peakTps = null;
@@ -639,8 +490,8 @@ export function trajectoryMetrics(response, storage = null) {
   const responseTps = responseStreamingSeconds > 0 ? sampledResponseTokens / responseStreamingSeconds : null;
   const latestSample = latestNonComp || latest;
   const tools = steps.filter(s => /SEARCH_WEB|BROWSE|RUN_COMMAND|COMMAND|READ|WRITE|EDIT|CODE_ACTION|TOOL|MCP|LIST|GREP|VIEW|FIND|TERMINAL/i.test(String(s.type || '')) || s.metadata?.toolCall);
-  const toolSeconds = storage ? storage.toolSeconds() : unionSeconds(tools.map(s => [Date.parse(s.metadata?.startedAt || s.metadata?.createdAt), Date.parse(s.metadata?.completedAt)]));
-  const lastChat = lastChatInfo?.chat || (storage ? storage.lastChat() : null);
+  const toolSeconds = hasRealStorage ? storage.toolSeconds() : unionSeconds(tools.map(s => [Date.parse(s.metadata?.startedAt || s.metadata?.createdAt), Date.parse(s.metadata?.completedAt)]));
+  const lastChat = lastChatInfo?.chat || (hasRealStorage && storage.lastChat ? storage.lastChat() : null);
   if (!lastChatInfo && lastChat && typeof lastChat === 'object') {
     const startStepIndex = safeNonNegInt(lastChat.chatStartMetadata?.startStepIndex);
     const checkpointIndex = safeNonNegInt(lastChat.chatStartMetadata?.checkpointIndex);
@@ -656,6 +507,11 @@ export function trajectoryMetrics(response, storage = null) {
       createdMs: createdAt ? Date.parse(createdAt) : NaN,
     };
   }
+  if (!activeRouting.effectiveModel && lastChat) {
+    activeRouting = resolveChatRouting(lastChat, lastChat.usage, knownModelEnums, knownModelLabels);
+    if (!activeModel && activeRouting.effectiveModel) activeModel = activeRouting.effectiveModel;
+  }
+  const ctxChatInfo = lastChatInfo ? { ...lastChatInfo, ...(lastValidPromptInfo ? { lastValidPromptInfo } : {}) } : null;
   let lastActiveMs = NaN;
   const considerTime = value => {
     if (typeof value !== 'string') return;
@@ -673,6 +529,8 @@ export function trajectoryMetrics(response, storage = null) {
   const inputParts=[tokens.uncachedTokens,tokens.cachedTokens,tokens.cacheWriteTokens];
   tokens.inputTokens = tokenCount(inputParts.reduce((sum,value)=>sum+(value??0),0));
   const totalTokens=tokenCount((tokens.inputTokens??0)+(tokens.outputTokens??0));
+  const avgCacheRate = cache.inputTokens > 0 ? cache.cachedTokens / cache.inputTokens : null;
+  const latestCacheRate = latestCache ? latestCache.hitRate : null;
   return {
     source: 'Antigravity request metadata', status: response.status || null,
     conversationId: trajectory.cascadeId || null,
@@ -680,10 +538,11 @@ export function trajectoryMetrics(response, storage = null) {
     requests: ids.size, measuredRequests: acceptedCount, missingTiming, excludedTiming, rateWarnings, timingReasons, rateVersion: RATE_VERSION, counts,
     tokens:{...tokens,totalTokens,
       complete:tokens.missingInputRequests===0&&tokens.missingOutputRequests===0&&inputParts.every(value=>value!==null)&&tokens.outputTokens!==null&&totalTokens!==null},
-    cache:{...cache,totalTokens:cache.inputTokens+cache.outputTokens,hitRate:cache.inputTokens>0?cache.cachedTokens/cache.inputTokens:null,
-      latestHitRate:latestCache?latestCache.hitRate:null,latestInputTokens:latestCache?latestCache.inputTokens:null,
+    cache:{...cache,totalTokens:cache.inputTokens+cache.outputTokens,hitRate:avgCacheRate,
+      latestHitRate:latestCacheRate,latestInputTokens:latestCache?latestCache.inputTokens:null,
       latestCachedTokens:latestCache?latestCache.cachedTokens:null,latestCacheWriteTokens:latestCache?latestCache.cacheWriteTokens:null,
       breakCount:cacheBreakCount,latestBreak:latestCache?latestCache.isBreak:false,complete:cache.missingRequests===0},
+    avgCacheRate, latestCacheRate,
     tps: windowTps ?? sessionTps, sessionTps, windowTps, responseTps, latestTps: latestSample?.status === 'ok' ? latestSample.tps : null,
     peakTps, recentTps, lastActiveAt,
     latestRateStatus: latestSample?.status ?? 'missing',
@@ -692,9 +551,15 @@ export function trajectoryMetrics(response, storage = null) {
     streamingSeconds, modelSeconds, toolSeconds,
     ttftSeconds: latestTtftSeconds ?? (ttftSamples ? ttftSeconds / ttftSamples : null),
     sessionTtftSeconds: ttftSamples ? ttftSeconds / ttftSamples : null, latestTtftSeconds,
-    latestShortSample: latestSample?.status === 'ok' && latestSample.duration < 1, model: activeModel || latestSample?.model || null,
-    context: resolveContextMetrics(response, trajectory, steps, lastChatInfo, lastChatWithCw, lastActiveAt),
+    latestShortSample: latestSample?.status === 'ok' && latestSample.duration < 1,
+    model: activeModel || latestSample?.model || null,
+    routedModel: activeRouting.routedModel,
+    selectedModel: activeRouting.selectedModel,
+    modelEnum: activeRouting.modelEnum,
+    routeMismatch: activeRouting.routeMismatch === true,
+    context: resolveContextMetrics(response, trajectory, steps, ctxChatInfo, lastChatWithCw, lastActiveAt, tokenCount, activeRouting),
     complete: Number(response.numTotalGeneratorMetadata ?? generators.length) === generators.length,
+    ...(trajectory._forkSliced === true ? { forkSliced: true } : {}),
   };
 }
 

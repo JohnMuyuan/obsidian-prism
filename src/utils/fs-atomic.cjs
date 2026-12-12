@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const fsSafe = require('./fs-safe.cjs');
 const { execFile } = require('node:child_process');
 
 function execGit(args, cwd, timeoutMs = 12000, extraConfigs = []) {
@@ -62,6 +63,156 @@ function sanitizeGitRemoteUrl(rawUrl) {
   return s.replace(/\/\/[^/\s:@]+:[^/\s@]+@/, '//');
 }
 
+function matchesDarwinSystemRootTarget(curPath, linkTarget) {
+  return (
+    (curPath === '/var' && (linkTarget === 'private/var' || linkTarget === '/private/var')) ||
+    (curPath === '/tmp' && (linkTarget === 'private/tmp' || linkTarget === '/private/tmp'))
+  );
+}
+
+function isDarwinSystemRootSymlink(curPath, { platform = process.platform, fsImpl = fs } = {}) {
+  if (platform !== 'darwin' || (curPath !== '/var' && curPath !== '/tmp')) return false;
+  try {
+    return matchesDarwinSystemRootTarget(curPath, fsImpl.readlinkSync(curPath));
+  } catch {
+    return false;
+  }
+}
+
+async function isDarwinSystemRootSymlinkAsync(curPath, { platform = process.platform, fsImpl = fs } = {}) {
+  if (platform !== 'darwin' || (curPath !== '/var' && curPath !== '/tmp')) return false;
+  try {
+    return matchesDarwinSystemRootTarget(curPath, await fsImpl.promises.readlink(curPath));
+  } catch {
+    return false;
+  }
+}
+
+function splitPathChain(targetPath) {
+  const resolved = path.resolve(targetPath);
+  const parsed = path.parse(resolved);
+  return { root: parsed.root, parts: resolved.slice(parsed.root.length).split(/[\\/]+/).filter(Boolean) };
+}
+
+function checkDirStat(resolved, st) {
+  if (!st || !st.isDirectory()) throw new Error(`Expected directory but found non-directory: ${resolved}`);
+}
+
+function assertPathChainNoSymlinks(targetPath, label = 'path') {
+  const { root, parts } = splitPathChain(targetPath);
+  let cur = root;
+  let lastStat = null;
+  for (const part of parts) {
+    cur = path.join(cur, part);
+    try {
+      const st = fs.lstatSync(cur);
+      if (st.isSymbolicLink()) {
+        if (isDarwinSystemRootSymlink(cur) || fsSafe.isTrustedWindowsGeminiRootJunction(cur)) {
+          lastStat = fs.statSync(cur);
+          continue;
+        }
+        throw new Error(`Refusing symbolic link in ${label} chain: ${cur}`);
+      }
+      lastStat = st;
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        lastStat = null;
+        break;
+      }
+      throw err;
+    }
+  }
+  return lastStat;
+}
+
+async function assertPathChainNoSymlinksAsync(targetPath, label = 'path') {
+  const { root, parts } = splitPathChain(targetPath);
+  let cur = root;
+  let lastStat = null;
+  for (const part of parts) {
+    cur = path.join(cur, part);
+    try {
+      const st = await fs.promises.lstat(cur);
+      if (st.isSymbolicLink()) {
+        if (await isDarwinSystemRootSymlinkAsync(cur) || fsSafe.isTrustedWindowsGeminiRootJunction(cur)) {
+          lastStat = await fs.promises.stat(cur);
+          continue;
+        }
+        throw new Error(`Refusing symbolic link in ${label} chain: ${cur}`);
+      }
+      lastStat = st;
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        lastStat = null;
+        break;
+      }
+      throw err;
+    }
+  }
+  return lastStat;
+}
+
+function ensureSafeDir(dirPath) {
+  const resolved = path.resolve(dirPath);
+  const st = assertPathChainNoSymlinks(resolved, 'directory');
+  if (!st) {
+    fs.mkdirSync(resolved, { recursive: true, mode: 0o700 });
+    const after = assertPathChainNoSymlinks(resolved, 'directory');
+    if (!after || !after.isDirectory()) throw new Error(`Failed to create safe directory: ${resolved}`);
+  } else {
+    checkDirStat(resolved, st);
+  }
+  return resolved;
+}
+
+async function ensureSafeDirAsync(dirPath) {
+  const resolved = path.resolve(dirPath);
+  const st = await assertPathChainNoSymlinksAsync(resolved, 'directory');
+  if (!st) {
+    await fs.promises.mkdir(resolved, { recursive: true, mode: 0o700 });
+    const after = await assertPathChainNoSymlinksAsync(resolved, 'directory');
+    if (!after || !after.isDirectory()) throw new Error(`Failed to create safe directory: ${resolved}`);
+  } else {
+    checkDirStat(resolved, st);
+  }
+  return resolved;
+}
+
+function atomicWriteTextExclusiveSync(filePath, text, mode = 0o600) {
+  const resolved = path.resolve(filePath);
+  assertPathChainNoSymlinks(resolved, 'target file');
+  ensureSafeDir(path.dirname(resolved));
+  const tmp = `${resolved}.tmp.${crypto.randomBytes(8).toString('hex')}`;
+  let fd = null;
+  try {
+    fd = fs.openSync(tmp, 'wx', mode);
+    fs.writeFileSync(fd, text, { encoding: 'utf8' });
+    try { fs.fsyncSync(fd); } catch {}
+    fs.closeSync(fd);
+    fd = null;
+    try { fs.chmodSync(tmp, mode); } catch {}
+    fs.renameSync(tmp, resolved);
+  } catch (err) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch {}
+    }
+    try { fs.unlinkSync(tmp); } catch {}
+    throw err;
+  }
+}
+
+function atomicWriteJsonSync(filePath, data) {
+  atomicWriteTextExclusiveSync(filePath, JSON.stringify(data, null, 2) + '\n', 0o600);
+}
+
+function assertSafeHelperPath(p, label) {
+  const s = String(p || '');
+  if (!s || /[\r\n\0"&|<>^`$;!]/.test(s)) {
+    throw new Error(`Unsafe characters in ${label}: refusing to generate shell script`);
+  }
+  return s;
+}
+
 function assertNotSymlinkSync(targetPath, label = 'path') {
   try {
     const st = fs.lstatSync(targetPath);
@@ -76,67 +227,7 @@ function assertNotSymlinkSync(targetPath, label = 'path') {
 }
 
 function writeFileAtomicSync(targetPath, content, { mode = 0o600 } = {}) {
-  const resolvedTarget = path.resolve(targetPath);
-  const dir = path.dirname(resolvedTarget);
-  const dirStat = assertNotSymlinkSync(dir, 'target directory');
-  if (dirStat && !dirStat.isDirectory()) {
-    throw new Error(`Target parent is not a directory: ${dir}`);
-  }
-  assertNotSymlinkSync(resolvedTarget, 'target file');
-
-  const base = path.basename(resolvedTarget);
-  const tmpName = `.${base}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-  const tmpPath = path.join(dir, tmpName);
-  let fd = null;
-  try {
-    fd = fs.openSync(tmpPath, 'wx', mode);
-    fs.writeFileSync(fd, content, 'utf8');
-    try { fs.fsyncSync(fd); } catch {}
-    fs.closeSync(fd);
-    fd = null;
-    try { fs.chmodSync(tmpPath, mode); } catch {}
-  } catch (err) {
-    if (fd !== null) {
-      try { fs.closeSync(fd); } catch {}
-    }
-    try { fs.unlinkSync(tmpPath); } catch {}
-    throw err;
-  }
-
-  try {
-    assertNotSymlinkSync(dir, 'target directory');
-    assertNotSymlinkSync(resolvedTarget, 'target file');
-    let renamed = false;
-    let lastErr = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        fs.renameSync(tmpPath, resolvedTarget);
-        renamed = true;
-        break;
-      } catch (err) {
-        lastErr = err;
-        if (process.platform !== 'win32' || !['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(err?.code)) {
-          throw err;
-        }
-      }
-    }
-    if (!renamed) {
-      // Windows 兼容回退：句柄短暂占用导致 renameSync 失败时先复核非符号链接再覆盖目标并清理临时文件
-      if (process.platform === 'win32' && ['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(lastErr?.code)) {
-        assertNotSymlinkSync(dir, 'target directory');
-        assertNotSymlinkSync(resolvedTarget, 'target file');
-        fs.copyFileSync(tmpPath, resolvedTarget);
-        try { fs.unlinkSync(tmpPath); } catch {}
-      } else {
-        throw lastErr;
-      }
-    }
-    assertNotSymlinkSync(resolvedTarget, 'target file');
-    try { fs.chmodSync(resolvedTarget, mode); } catch {}
-  } catch (err) {
-    try { fs.unlinkSync(tmpPath); } catch {}
-    throw err;
-  }
+  return fsSafe.writeFileAtomicNoSymlinkSync(targetPath, content, { mode, checkExistingRegular: false });
 }
 
 async function assertNotSymlinkAsync(targetPath, label = 'path') {
@@ -218,21 +309,13 @@ async function writeFileAtomicAsync(targetPath, content, { mode = 0o600, shouldA
         if (process.platform !== 'win32' || !['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(err?.code)) {
           throw err;
         }
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, attempt === 0 ? 15 : 40));
+        }
       }
     }
     if (!renamed) {
-      if (process.platform === 'win32' && ['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(lastErr?.code)) {
-        await assertNotSymlinkAsync(dir, 'target directory');
-        await assertNotSymlinkAsync(resolvedTarget, 'target file');
-        if (aborted()) {
-          try { await fs.promises.unlink(tmpPath); } catch {}
-          return false;
-        }
-        await fs.promises.copyFile(tmpPath, resolvedTarget);
-        try { await fs.promises.unlink(tmpPath); } catch {}
-      } else {
-        throw lastErr;
-      }
+      throw lastErr;
     }
     await assertNotSymlinkAsync(resolvedTarget, 'target file');
     try { await fs.promises.chmod(resolvedTarget, mode); } catch {}
@@ -267,7 +350,10 @@ function hasSymlinkSegment(rootDir, targetPath) {
     cur = path.join(cur, part);
     try {
       const st = fs.lstatSync(cur);
-      if (st.isSymbolicLink()) return true;
+      if (st.isSymbolicLink()) {
+        if (isDarwinSystemRootSymlink(cur) || fsSafe.isTrustedWindowsGeminiRootJunction(cur)) continue;
+        return true;
+      }
     } catch (err) {
       if (err && err.code === 'ENOENT') break;
       return true;
@@ -294,6 +380,16 @@ module.exports = {
   serializeJsonForEval,
   formatJsonArgForEval,
   sanitizeGitRemoteUrl,
+  matchesDarwinSystemRootTarget,
+  isDarwinSystemRootSymlink,
+  isDarwinSystemRootSymlinkAsync,
+  assertPathChainNoSymlinks,
+  assertPathChainNoSymlinksAsync,
+  ensureSafeDir,
+  ensureSafeDirAsync,
+  atomicWriteTextExclusiveSync,
+  atomicWriteJsonSync,
+  assertSafeHelperPath,
   assertNotSymlinkSync,
   writeFileAtomicSync,
   assertNotSymlinkAsync,

@@ -327,11 +327,15 @@ test('moat-0-flicker: focusin/out, 45s idle, 650ms blank hover, agentic-thinking
   img.dispatchEvent({ type: 'load' });
   env.advanceTimers(100);
 
+  const wpRootEl = env.doc.getElementById('ag-prism-wallpaper-root');
+  assert.ok(wpRootEl, '#ag-prism-wallpaper-root must exist');
   const readingAlphas = [];
   const dimOverlays = [];
   const sample = () => {
-    const ra = Number(env.html.style.getPropertyValue('--ag-prism-wp-reading-alpha'));
-    const da = Number(env.html.style.getPropertyValue('--ag-wp-dim-alpha'));
+    assert.equal(env.html.style.getPropertyValue('--ag-prism-wp-reading-alpha'), '');
+    assert.equal(env.html.style.getPropertyValue('--ag-wp-dim-alpha'), '');
+    const ra = Number(convSeat.style.getPropertyValue('--ag-prism-wp-reading-alpha'));
+    const da = Number(wpRootEl.style.getPropertyValue('--ag-wp-dim-alpha'));
     assert.ok(Number.isFinite(ra) && ra > 0, 'readingAlpha must be finite');
     assert.ok(Number.isFinite(da) && da > 0, 'dimOverlay must be finite');
     readingAlphas.push(ra);
@@ -504,8 +508,13 @@ test('moat-2-spatial-zones: clean high-contrast zones stay near 0 while cluttere
   });
   env.doc.querySelector('#ag-prism-wallpaper-root img.ag-prism-wp-media').dispatchEvent({ type: 'load' });
   const varsCss = env.doc.getElementById('ag-prism-wp-vars-css')?.textContent || '';
+  const wpZoneRoot = env.doc.getElementById('ag-prism-wallpaper-root');
+  const wpZoneDim = wpZoneRoot?.querySelector('.ag-prism-wp-dim');
+  assert.ok(wpZoneRoot && wpZoneDim, '#ag-prism-wallpaper-root and .ag-prism-wp-dim must exist');
   for (const z of ['top', 'left', 'center', 'bottom']) {
-    assert.match(varsCss, new RegExp(`--ag-wp-zone-${z}-a:[0-9.]+`), `vars stylesheet must emit --ag-wp-zone-${z}-a`);
+    assert.equal(varsCss.includes(`--ag-wp-zone-${z}-a`), false, `:root #ag-prism-wp-vars-css must not carry stage var --ag-wp-zone-${z}-a`);
+    assert.match(wpZoneRoot.style.getPropertyValue(`--ag-wp-zone-${z}-a`), /^[0-9.]+$/, `#ag-prism-wallpaper-root must set --ag-wp-zone-${z}-a`);
+    assert.match(wpZoneDim.style.getPropertyValue(`--ag-wp-zone-${z}-a`), /^[0-9.]+$/, `.ag-prism-wp-dim must set --ag-wp-zone-${z}-a`);
   }
   client.destroy();
 });
@@ -1332,4 +1341,37 @@ test('wave-k1-perf: redundant conv-glow yield, CSSOM budget reduction, safe cont
   assert.equal(env.html.getAttribute('data-ag-wp-mica'), null, 'destroy() must remove data-ag-wp-mica');
   assert.equal(topEl.style.getPropertyValue('--ag-wp-mica-top'), '', 'destroy() must clear --ag-wp-mica-* on shell nodes');
   assert.equal(readEl.style.getPropertyValue('--ag-wp-mica-read'), '');
+});
+
+test('Codex P2-11: :root #ag-prism-wp-vars-css emits --ag-prism-wp-divider and --ag-prism-wp-border-strong for root scrollbars', () => {
+  const env = createMoatSandbox();
+  env.loadFullL1();
+  const client = env.sandbox.__agPrismWallpaperFactory({ window: env.sandbox, document: env.doc });
+  try {
+    client.applyConfig({
+      enabled: true, schemaVersion: 2, rev: 1,
+      slots: { dark: { source: { kind: 'builtin', builtinId: 'obsidian-caustics' }, mediaType: 'builtin' } },
+    });
+    const varsCss = env.doc.getElementById('ag-prism-wp-vars-css')?.textContent || '';
+    assert.ok(varsCss.includes('--ag-prism-wp-divider:'), 'Root stylesheet must expose --ag-prism-wp-divider');
+    assert.ok(varsCss.includes('--ag-prism-wp-border-strong:'), 'Root stylesheet must expose --ag-prism-wp-border-strong');
+    assert.equal(env.html.style.getPropertyValue('--ag-prism-wp-divider'), '', 'html.style stays free of sunk divider var');
+  } finally {
+    client.destroy();
+  }
+  assert.equal(env.doc.getElementById('ag-prism-wp-vars-css'), null, 'destroy() must remove :root stylesheet');
+});
+
+test('PR #407: Markdown table wrappers allow vertical wheel chaining (overscroll-behavior-y:auto) while keeping horizontal contain & 4px scrollbars', () => {
+  const { SECONDARY_CSS_RULES } = require(path.join(WP_DIR, 'optics-css-secondary.js'));
+  const t11Rule = SECONDARY_CSS_RULES[0] || '';
+  assert.ok(
+    t11Rule.includes(':is(.agy-md-table,.agy-md-table.md-table-frame,.md-table-frame,.md-table-host,.md-table-host>.md-table-scroll){overscroll-behavior-x:contain;overscroll-behavior-y:auto;}'),
+    'T1.1 must set overscroll-behavior-x:contain;overscroll-behavior-y:auto; on MD_TBL_WRAP'
+  );
+  const containBlock = t11Rule.match(/& ([^&{}]+)\{overscroll-behavior:contain;\}/);
+  assert.ok(containBlock, 'T1.1 must still scope overscroll-behavior:contain to inner step/thought containers');
+  for (const tblSel of ['.md-table-scroll', '.md-table-host', '.md-table-frame', '.agy-md-table']) {
+    assert.equal(containBlock[1].includes(tblSel), false, `T1.1 overscroll-behavior:contain must NOT trap ${tblSel}`);
+  }
 });

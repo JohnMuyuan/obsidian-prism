@@ -1,21 +1,28 @@
 // Binding RPC table dispatcher & main-frame host context guard (Tier 2)
+import { createRequire } from 'node:module';
 import { OMNI_BINDING } from '../../vendor/omni-viewer/omni-server.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import {
   METRICS_BINDING, REPO_BINDING, THOUGHT_BINDING, USAGE_BINDING, INLINE_DIFF_BINDING,
-  SIDEBAR_BINDING, WALLPAPER_BINDING, SUGGESTER_BINDING, PROMPT_ENHANCER_BINDING, PARTITIONS_BINDING, PRISM_DOCK_BINDING,
+  SIDEBAR_BINDING, WALLPAPER_BINDING, SUGGESTER_BINDING, PROMPT_ENHANCER_BINDING, COMPOSER_DRAFTS_BINDING, PARTITIONS_BINDING, PRISM_DOCK_BINDING, CODEX_MEDIA_BINDING, VISUAL_CAPTURE_BINDING,
   WALLPAPER_MAX_PAYLOAD_BYTES, WALLPAPER_ALLOWED_ACTIONS, SUGGESTER_MAX_PAYLOAD_BYTES, SUGGESTER_ALLOWED_ACTIONS,
 } from './constants.mjs';
 import { serializeJsonForEval, formatJsonArgForEval } from './fs-atomic.mjs';
 import { isAutomatedTestRuntime } from './pid-lock.mjs';
-import { INLINE_DIFF_MAX_PAYLOAD_BYTES, INLINE_DIFF_MAX_URI_LENGTH } from './inline-diff-filter.mjs';
-import { readSafeInlineDiff } from './inline-diff-service.mjs';
+import { handleInlineDiffRpcBinding } from './inline-diff-rpc.mjs';
 import { deliverPeriodicPickerFullToEntry } from './channel-sync-engine.mjs';
 import { buildMetricsBindingReply } from './metrics-delta.mjs';
 import { handleProjectPartitionsBinding } from './project-partitions-rpc.mjs';
 import { dispatchMetricsReplyWithSafetyMonitor } from '../../sidecars/daemon/safety-monitor-ui.mjs';
 import { handlePromptEnhancerBinding } from './prompt-enhancer-rpc.mjs';
+import { handleComposerDraftsBinding } from './composer-drafts-rpc.mjs';
+import { handleCodexMediaBinding } from './codex-media-rpc.mjs';
+import { handleVisualCaptureRpcBinding } from './visual-capture-rpc.mjs';
+import { createPrismDockDispatcher } from './rpc-dock-dispatch.mjs';
 import { handlePrismDockBinding, REFRESH_DOCK_AI, refreshLlmCacheFromLegacy } from './prism-dock-rpc.mjs';
+
+const require = createRequire(import.meta.url);
+const { applyLegacyMascotTogglePatch } = require('../config/schema.cjs');
 import {
   detectActiveThemeFromConfig, detectActiveSkinFromConfig, deliverWallpaperRuntimeToEntry,
   deliverWallpaperHudToEntry, dispatchWallpaperUiCommand, broadcastWallpaperConfigToWindows, executeWallpaperRpc,
@@ -119,11 +126,12 @@ async function handleSettingBinding(rpc, entry, payload, executionContextId) {
     if (parsed.action === 'request-periodic-picker') { await deliverPeriodicPickerFullToEntry(rpc.channelOrchestrator, entry, executionContextId); return; }
     const orch = rpc.channelOrchestrator;
     const isBatch = parsed.action === 'patch-batch' && parsed.entries && typeof parsed.entries === 'object';
+    const patch = applyLegacyMascotTogglePatch(isBatch ? { ...parsed.entries } : { [parsed.key]: parsed.value }, rpc.getCdp?.());
     let res;
     if (typeof orch.updateConfigBatchWithResult === 'function') {
-      res = orch.updateConfigBatchWithResult(isBatch ? parsed.entries : { [parsed.key]: parsed.value });
+      res = orch.updateConfigBatchWithResult(patch);
     } else {
-      const ok = Boolean(isBatch ? orch.updateConfigBatch(parsed.entries) : orch.updateConfigSetting(parsed.key, parsed.value));
+      const ok = Boolean((isBatch || Object.keys(patch).length > 1) && typeof orch.updateConfigBatch === 'function' ? orch.updateConfigBatch(patch) : orch.updateConfigSetting(parsed.key, parsed.value));
       res = { ok, config: rpc.getCdp?.()?.readConfig?.() || null, ...(ok ? {} : { error: 'config_write_failed' }) };
     }
     if (res.ok) {
@@ -202,9 +210,9 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
   const input = parsed?.input && typeof parsed.input === 'object' ? parsed.input : {};
   const action = parsed?.action || input.action || 'get-config';
 
-  let result;
+  let svc = null, result;
   try {
-    const svc = await rpc.channelOrchestrator.ensureThoughtService();
+    svc = await rpc.channelOrchestrator.ensureThoughtService();
     if (!svc) result = { ok: false, error: 'thought_service_unavailable' };
     else if (action === 'get-config') result = svc.getSanitizedConfig();
     else if (action === 'save-config') result = svc.saveConfig(input);
@@ -276,7 +284,7 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
   }
   logThoughtFailure(rpc, action, result);
   const saved = action === 'save-config' && result?.ok;
-  if (saved) refreshLlmCacheFromLegacy(rpc, rpc.getCdp?.()?.readConfig?.()?.features?.ai === false ? 'off' : undefined);
+  if (saved) refreshLlmCacheFromLegacy(rpc, rpc.getCdp?.()?.readConfig?.()?.features?.ai === false ? 'off' : undefined, input, svc?.configFile);
   if (!entry.session.closed) {
     await sendFireAndForgetEval(entry.session, `window.__agPrismThoughtResolve && window.__agPrismThoughtResolve(${Number(reqId) | 0}, ${formatJsonArgForEval(result)})`, executionContextId);
   }
@@ -307,8 +315,10 @@ async function handleUsageBinding(rpc, entry, payload, executionContextId) {
     tel.beginActivity();
     try {
       const scopeKey = typeof parsed.scopeKey === 'string' ? parsed.scopeKey.trim() : '';
+      const action = parsed.action || 'fetch-batch';
       result = await tel.fetchUsageRollupBatch(parsed.items, {
-        action: parsed.action || 'fetch-batch', includeSummaries: Boolean(parsed.includeSummaries), entry,
+        action, includeSummaries: Boolean(parsed.includeSummaries), entry,
+        ...(action !== 'list-summaries' ? { cachedOnly: parsed.allowRemoteFetch !== true } : {}),
         ...(scopeKey ? { scopeKey } : {}),
       });
     } catch (err) {
@@ -322,48 +332,8 @@ async function handleUsageBinding(rpc, entry, payload, executionContextId) {
   }
 }
 
-async function handleInlineDiffBinding(_rpc, entry, payload, executionContextId) {
-  const initialCtx = typeof executionContextId === 'number' ? entry.contextFrames?.get(executionContextId) : undefined;
-  const expectedDocGen = typeof entry.sidebarDocument === 'number' ? entry.sidebarDocument : null;
-  const checkCtx = () =>
-    isTrustedHostContext(entry, executionContextId, expectedDocGen, {
-      expectedContext: initialCtx,
-      requireTrackedFrames: true,
-    });
-  if (!checkCtx()) return;
-  if (typeof payload !== 'string' || payload.length > INLINE_DIFF_MAX_PAYLOAD_BYTES) return;
-  if (Buffer.byteLength(payload, 'utf8') > INLINE_DIFF_MAX_PAYLOAD_BYTES) return;
-  let parsed;
-  try { parsed = JSON.parse(payload); } catch { return; }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-  if (!Number.isSafeInteger(parsed.id) || parsed.id < 0) return;
-  if (parsed.action !== 'readInlineDiff') return;
-  if (typeof parsed.uri !== 'string' || parsed.uri.length > INLINE_DIFF_MAX_URI_LENGTH) return;
-
-  const reqId = serializeJsonForEval(Math.trunc(Number(parsed.id)));
-  const hints =
-    parsed.hints && typeof parsed.hints === 'object' && !Array.isArray(parsed.hints)
-      ? {
-          additions: Number.isSafeInteger(parsed.hints.additions) && parsed.hints.additions >= 0 ? parsed.hints.additions : 0,
-          deletions: Number.isSafeInteger(parsed.hints.deletions) && parsed.hints.deletions >= 0 ? parsed.hints.deletions : 0,
-          ...(parsed.hints.isCreated === true ? { isCreated: true } : {}),
-        }
-      : undefined;
-  const rpcOpts = {};
-  if (hints) rpcOpts.hints = hints;
-  if (parsed.expand === true) rpcOpts.expand = true;
-  let resp;
-  try {
-    resp = await readSafeInlineDiff(parsed.uri, rpcOpts);
-  } catch {
-    resp = { ok: false, error: 'internal_error' };
-  }
-  if (checkCtx()) {
-    const resolveExpr = `window.__agPrismInlineDiffResolve?.(${reqId}, ${formatJsonArgForEval(resp)})`;
-    await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
-  }
-  return resp;
-}
+const handleInlineDiffBinding = (rpc, entry, payload, executionContextId) =>
+  handleInlineDiffRpcBinding(rpc, entry, payload, executionContextId, PARTITIONS_RPC_HELPERS);
 
 async function handleOmniBinding(rpc, entry, payload, executionContextId) {
   if (typeof payload !== 'string' || payload.length > 65536) return;
@@ -557,48 +527,19 @@ async function handleSuggesterBinding(rpc, entry, payload, executionContextId) {
 const PARTITIONS_RPC_HELPERS = Object.freeze({ isTrustedHostContext, resolveTrustedBroadcastContextId, sendFireAndForgetEval });
 const dispatchProjectPartitionsBinding = (rpc, entry, payload, ctxId) => handleProjectPartitionsBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
 const dispatchPromptEnhancerBinding = (rpc, entry, payload, ctxId) => handlePromptEnhancerBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
-const DOCK_WRITE_ACTIONS = new Set([
-  'dock-set-width', 'module-disable', 'module-enable', 'module-undo',
-  'config-patch', 'dlc-set-enabled', 'snapshot-restore', 'config-import',
-  'config-reset', 'config-reset-preferences', 'ai-clear-keys', 'dlc-install', 'dlc-import-zip',
-  'dlc-uninstall', 'we-scene-switch-mode', 'we-scene-apply-baked', 'we-scene-render',
-]);
-async function dispatchPrismDockBinding(rpc, entry, payload, ctxId) {
-  let ep = 0, act = '', acked = false;
-  const expectedDocGen = typeof entry?.sidebarDocument === 'number' ? entry.sidebarDocument : null;
-  if (entry && typeof payload === 'string' && payload.length <= 131072) {
-    try {
-      const p = JSON.parse(payload);
-      act = typeof p?.action === 'string' ? p.action.trim() : '';
-      const n = Number(p?.clientEpoch ?? p?.payload?.clientEpoch);
-      if (Number.isSafeInteger(n) && n > 0) ep = n;
-    } catch {}
-  }
-  const isWrite = ep > 0 && entry && DOCK_WRITE_ACTIONS.has(act);
-  const ack = () => {
-    if (acked || !isWrite || !entry || (expectedDocGen !== null && entry.sidebarDocument !== expectedDocGen)) return;
-    acked = true;
-    entry.pendingAckEpoch = Math.max(Number(entry.pendingAckEpoch || 0), ep);
-  };
-  const scopedRpc = isWrite && rpc
-    ? new Proxy(rpc, {
-        get(t, k) {
-          if (k === 'invokeBroadcastConfigRefresh') return () => { ack(); return t.invokeBroadcastConfigRefresh(); };
-          const v = Reflect.get(t, k, t);
-          return typeof v === 'function' ? v.bind(t) : v;
-        },
-      })
-    : rpc;
-  const res = await handlePrismDockBinding(scopedRpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
-  if (res?.ok && !acked) ack();
-  return res;
-}
+const dispatchComposerDraftsBinding = (rpc, entry, payload, ctxId) => handleComposerDraftsBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
+const dispatchCodexMediaBinding = (rpc, entry, payload, ctxId) => handleCodexMediaBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
+const dispatchVisualCaptureBinding = (rpc, entry, payload, ctxId) => handleVisualCaptureRpcBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
+const dispatchPrismDockBinding = createPrismDockDispatcher(handlePrismDockBinding, PARTITIONS_RPC_HELPERS);
 
 const STATIC_BINDING_TABLE = Object.freeze({
   [REPO_BINDING]: handleRepoBinding, [METRICS_BINDING]: handleMetricsBinding, [THOUGHT_BINDING]: handleThoughtBinding,
   [USAGE_BINDING]: handleUsageBinding, [INLINE_DIFF_BINDING]: handleInlineDiffBinding, [OMNI_BINDING]: handleOmniBinding,
   [SIDEBAR_BINDING]: handleSidebarBinding, [WALLPAPER_BINDING]: handleWallpaperBinding, [SUGGESTER_BINDING]: handleSuggesterBinding,
   [PROMPT_ENHANCER_BINDING]: dispatchPromptEnhancerBinding, [PARTITIONS_BINDING]: dispatchProjectPartitionsBinding,
+  [COMPOSER_DRAFTS_BINDING]: dispatchComposerDraftsBinding,
+  [CODEX_MEDIA_BINDING]: dispatchCodexMediaBinding,
+  [VISUAL_CAPTURE_BINDING]: dispatchVisualCaptureBinding,
   [PRISM_DOCK_BINDING]: dispatchPrismDockBinding,
 });
 
@@ -643,6 +584,8 @@ export class RpcDispatcher {
     if (name === (cdp?.WALLPAPER_BINDING || WALLPAPER_BINDING)) return handleWallpaperBinding(this, entry, payload, executionContextId);
     if (name === (cdp?.SUGGESTER_BINDING || SUGGESTER_BINDING)) return handleSuggesterBinding(this, entry, payload, executionContextId);
     if (name === (cdp?.PROMPT_ENHANCER_BINDING || PROMPT_ENHANCER_BINDING)) return dispatchPromptEnhancerBinding(this, entry, payload, executionContextId);
+    if (name === (cdp?.COMPOSER_DRAFTS_BINDING || COMPOSER_DRAFTS_BINDING)) return dispatchComposerDraftsBinding(this, entry, payload, executionContextId);
+    if (name === (cdp?.CODEX_MEDIA_BINDING || CODEX_MEDIA_BINDING)) return dispatchCodexMediaBinding(this, entry, payload, executionContextId);
     if (name === (cdp?.PARTITIONS_BINDING || PARTITIONS_BINDING)) return dispatchProjectPartitionsBinding(this, entry, payload, executionContextId);
     const handler = STATIC_BINDING_TABLE[name];
     if (typeof handler === 'function') return handler(this, entry, payload, executionContextId);

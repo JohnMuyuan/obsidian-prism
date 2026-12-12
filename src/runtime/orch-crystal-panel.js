@@ -19,7 +19,7 @@
 
     const K_IC = 'isConnected', K_PE = 'parentElement', K_CL = 'classList', A_AH = 'aria-hidden', A_OW = 'data-ag-owned',
       A_OC = 'data-orch-crystal-canvas', A_OA = 'data-ag-cs-orch-active', A_NI = 'data-ag-no-i18n',
-      A_RH = 'data-row-hidden', A_MS = 'data-ces-model-selected', C_OT = 'ag-cs-orch-track';
+      A_IG = 'data-agi18n-ignore', A_RH = 'data-row-hidden', A_MS = 'data-ces-model-selected', C_OT = 'ag-cs-orch-track';
     const isF = Number.isFinite, pF = parseFloat, nowMs = () => performance.now(), clamp01 = (v) => Math.max(0, Math.min(1, v));
     const ga = (e, k) => e?.getAttribute?.(k);
     const sa = (e, k, v = '') => e?.setAttribute?.(k, String(v));
@@ -43,9 +43,10 @@
     };
     const markNoTr = (el) => {
       if (!el) return el;
+      sa(el, A_IG, 'true');
       const fn = G.AntigravityCodexEffortSlider?.markNoTranslate;
       if (fn) return fn(el);
-      sas(el, [['data-ag-i18n-skip', '1'], ['data-ag-no-tr', '1'], ['data-no-translate', '1'], ['data-translate', 'no'], ['translate', 'no']]);
+      sas(el, [['data-ag-i18n-skip', '1'], ['data-ag-no-tr', '1'], ['data-no-translate', '1'], ['data-translate', 'no'], ['translate', 'no'], ['data-ag-localization-skip', 'true'], [A_NI, '']]);
       el[K_CL]?.add?.('notranslate');
       return el;
     };
@@ -170,15 +171,26 @@
       if (!mInst.isIdle?.() && !isHid()) mRaf = rAF(stepCrystalLoop);
     };
 
+    const findOpenModelPanel = (d) => {
+      if (!d) return null;
+      const sel = '[data-testid="model-selector-panel"]';
+      const one = qs(d, sel);
+      if (!one && d.querySelector) return null;
+      if (G.__agPrismModelSync?.findOpenPanel) return G.__agPrismModelSync.findOpenPanel(d, sel);
+      const p = one || qa(d, sel)[0] || null;
+      return p && p[K_IC] !== false && !p.hidden && !ha(p, 'hidden') && !ha(p, 'inert') && ga(p, A_AH) !== 'true' && ga(p, 'data-state') !== 'closed' ? p : null;
+    };
     const syncModelSelectorPanel = (prim) => {
-      const p = qs(docOf(), '[data-testid="model-selector-panel"]'); syncModelMenuAttrs(p);
-      if (!p) { clearPanelRowGlyphs(); if (mPanel || mBar) teardownCrystalMount(); return; }
+      const p = findOpenModelPanel(docOf()); syncModelMenuAttrs(p);
+      if (!p) { if (mPanel || mBar) teardownCrystalMount(); return; }
       if (mPanel && mPanel !== p) { teardownCrystalMount(); syncModelMenuAttrs(p); }
       clearPanelRowGlyphs(p);
       if (isEffortSliderOff()) { qa(p, '[data-testid="orchestrator-effort-bar"]').forEach((b) => b.remove?.()); stopCrystalOnPanel(p); return; }
       const isO = detectPanelIsOrchestrator(p, prim), isOT = isO && ga(p, 'data-ces-orch-tunable') === 'true', cs = qs(p, '.ces-ag-section');
       if (cs) { if (ga(cs, 'data-effort-slot') !== 'true') sa(cs, 'data-effort-slot', 'true'); qs(cs, '[role="separator"]') ? setAttrIfChanged(cs, 'data-has-sep', '1') : ha(cs, 'data-has-sep') && ra(cs, 'data-has-sep'); }
       const slot = cs || p;
+      // Normal models need only row decoration; allocate the crystal controls on demand.
+      if (!isO) { if (mBar || mInst) stopCrystalOnPanel(p); mPanel = p; return; }
       let bar = qs(p, '[data-testid="orchestrator-effort-bar"]');
       if (!isO && !bar) {
         clearSliderPrismOverlay(p);

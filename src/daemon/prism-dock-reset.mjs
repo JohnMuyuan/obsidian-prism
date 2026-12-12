@@ -1,4 +1,9 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createRequire } from 'node:module';
+import { assertNotSymlinkSync, hasSymlinkSegment, isDarwinSystemRootSymlink, writeFileAtomicSync } from './fs-atomic.mjs';
 import { createSnapshot, diffSnapshot, listSnapshots, restoreSnapshot } from './config-snapshot-service.mjs';
 
 const require = createRequire(import.meta.url);
@@ -12,9 +17,55 @@ const {
 
 const RESET_SNAPSHOTS = new Map();
 const SENSITIVE_KEY = /(?:key|token|secret|password|auth)/i;
-const isObject = (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+export const isObject = (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
-export const validPreference = (key, value) => !SENSITIVE_KEY.test(key) && validateConfigEntry(key, value);
+export function assertExportAncestorsNoSymlink(targetDir, { platform = process.platform, fsImpl = fs } = {}) {
+  const raw = String(targetDir || '');
+  const pathImpl = platform !== 'win32' && process.platform === 'win32' && raw.startsWith('/') ? path.posix : path;
+  const resolved = pathImpl.resolve(raw);
+  const root = pathImpl.parse(resolved).root;
+  let cur = resolved;
+  while (cur && cur !== root) {
+    if (isDarwinSystemRootSymlink(cur, { platform, fsImpl })) {
+      const parent = pathImpl.dirname(cur);
+      if (parent === cur) break;
+      cur = parent;
+      continue;
+    }
+    if (fsImpl === fs) {
+      assertNotSymlinkSync(cur, 'export ancestor directory');
+    } else {
+      try {
+        if (fsImpl.lstatSync(cur).isSymbolicLink()) {
+          throw new Error(`Refusing symbolic link export ancestor directory: ${cur}`);
+        }
+      } catch (err) {
+        if (!err || err.code !== 'ENOENT') throw err;
+      }
+    }
+    const parent = pathImpl.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+}
+
+export const validPreference = (key, value) => key !== 'compatSeeded' && !SENSITIVE_KEY.test(key) && validateConfigEntry(key, value);
+
+export function filterValidPreferencePatch(entries) {
+  const list = Array.isArray(entries) ? entries : (isObject(entries) ? Object.entries(entries) : []);
+  const patch = {};
+  const appliedKeys = [];
+  const rejectedKeys = [];
+  for (const [key, value] of list) {
+    if (!validPreference(key, value)) {
+      rejectedKeys.push(key);
+      continue;
+    }
+    patch[key] = value;
+    appliedKeys.push(key);
+  }
+  return { patch, appliedKeys, rejectedKeys };
+}
 
 export function getResetPreferenceKeys() {
   return Object.keys(CONFIG_SCHEMA).filter(
@@ -52,9 +103,12 @@ export async function resetPreferences(env, keys, resetWidth = false, hooks = {}
   const baseFeatures = isObject(current.features) ? { ...current.features } : {};
   if (resetWidth) delete baseFeatures.dockWidthPx;
   const hiddenSet = new Set(String(nextCfg.hiddenDockTabs || '').split(',').map((s) => s.trim()).filter(Boolean));
-  nextCfg.features = isFreshV2
-    ? { ...baseFeatures, wallpaper: !hiddenSet.has('wallpaper'), mascot: !hiddenSet.has('mascot'), ai: !hiddenSet.has('ai') }
-    : { ...baseFeatures, ai: !hiddenSet.has('ai'), wallpaper: !hiddenSet.has('wallpaper') };
+  nextCfg.features = {
+    ...baseFeatures,
+    wallpaper: !hiddenSet.has('wallpaper'),
+    mascot: !hiddenSet.has('mascot'),
+    ai: !hiddenSet.has('ai'),
+  };
   if (typeof writeConfig === 'function') writeConfig(env, nextCfg);
   const syncedCfg = typeof syncFeaturesAndAiAfterConfigWrite === 'function'
     ? await syncFeaturesAndAiAfterConfigWrite(env, nextCfg)
@@ -85,12 +139,7 @@ export async function importPreferences(env, payload, hooks = {}) {
   ) {
     return resetPreferences(env, entries.length === 55 ? entries.map(([k]) => k) : resetKeys, false, hooks);
   }
-  const patch = {}, appliedKeys = [], rejectedKeys = [];
-  for (const [key, value] of entries) {
-    if (!validPreference(key, value)) { rejectedKeys.push(key); continue; }
-    patch[key] = value;
-    appliedKeys.push(key);
-  }
+  const { patch, appliedKeys, rejectedKeys } = filterValidPreferencePatch(entries);
   if (!appliedKeys.length) return { ok: false, code: 'empty_config_patch', appliedKeys, rejectedKeys };
   const prevCfg = env.readConfig();
   const nextCfg = { ...prevCfg, ...reconcileConfigAliases(patch) };
@@ -139,8 +188,78 @@ export async function handleSnapshotAndResetAction(action, payload, env, hooks =
       }
       return { ok: true, id: result.id, config: syncedCfg, refreshed: await env.refresh() };
     }
-    case 'config-export':
-      return { ok: true, version: 1, exportedAt: new Date().toISOString(), config: safeConfig(env.readConfig()) };
+    case 'config-export': {
+      const exportedAt = new Date().toISOString();
+      const safeCfg = safeConfig(env.readConfig());
+      const now = new Date();
+      const pad2 = (n) => String(n).padStart(2, '0');
+      const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+      const randHex = crypto.randomBytes(2).toString('hex');
+      const fileName = `obsidian-prism-config-${stamp}-${randHex}.json`;
+      const payloadOut = { version: 1, exportedAt, config: safeCfg };
+      if (input.writeFile === false) {
+        return { ...payloadOut, ok: true, writeFile: false, exportedPath: null, exportedDir: null, fileName };
+      }
+      const body = `${JSON.stringify(payloadOut, null, 2)}\n`;
+      const isTestRuntime = Boolean(
+        process.env.NODE_TEST_CONTEXT ||
+        process.env.NODE_ENV === 'test' ||
+        (Array.isArray(process.execArgv) && process.execArgv.some((a) => a === '--test' || a.startsWith('--test-')))
+      );
+      const assertNoAncestorSymlink = (targetDir) => assertExportAncestorsNoSymlink(targetDir);
+      const tryAtomicExport = (dirPath, rootCheckDir, ensureDir) => {
+        const resolvedDir = path.resolve(dirPath);
+        assertNoAncestorSymlink(resolvedDir);
+        if (rootCheckDir) {
+          assertNotSymlinkSync(path.resolve(rootCheckDir), 'export root directory');
+        }
+        assertNotSymlinkSync(resolvedDir, 'export directory');
+        const exists = fs.existsSync(resolvedDir);
+        if (!exists) {
+          if (!ensureDir) throw new Error(`Export directory does not exist: ${resolvedDir}`);
+          fs.mkdirSync(resolvedDir, { recursive: true, mode: 0o700 });
+        }
+        const dirStat = assertNotSymlinkSync(resolvedDir, 'export directory');
+        if (!dirStat || !dirStat.isDirectory()) {
+          throw new Error(`Export target is not a directory: ${resolvedDir}`);
+        }
+        if (rootCheckDir && hasSymlinkSegment(path.resolve(rootCheckDir), resolvedDir)) {
+          throw new Error(`Refusing symbolic link segment in export directory: ${resolvedDir}`);
+        }
+        const outPath = path.join(resolvedDir, fileName);
+        assertNotSymlinkSync(outPath, 'export file');
+        writeFileAtomicSync(outPath, body, { mode: 0o600 });
+        return { exportedPath: outPath, exportedDir: resolvedDir };
+      };
+      const candidates = [];
+      if (typeof env.downloadsDir === 'string' && env.downloadsDir.trim()) {
+        candidates.push({ dir: env.downloadsDir.trim(), root: null, ensureDir: false });
+      } else if (!isTestRuntime) {
+        const home = os.homedir();
+        if (home) candidates.push({ dir: path.join(home, 'Downloads'), root: home, ensureDir: false });
+      }
+      if (typeof baseDir === 'string' && baseDir.trim()) {
+        const resolvedBase = path.resolve(baseDir.trim());
+        candidates.push({ dir: path.join(resolvedBase, 'backups', 'exports'), root: resolvedBase, ensureDir: true });
+      }
+      let lastErr = null;
+      for (const c of candidates) {
+        try {
+          if (c.root === path.resolve(baseDir || '')) {
+            assertNotSymlinkSync(path.join(c.root, 'backups'), 'backups directory');
+          }
+          const written = tryAtomicExport(c.dir, c.root, c.ensureDir);
+          return { ...payloadOut, ok: true, exportedPath: written.exportedPath, exportedDir: written.exportedDir, fileName };
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      return {
+        ok: false,
+        code: 'config_write_failed',
+        error: lastErr?.message || 'config_export_write_failed',
+      };
+    }
     case 'config-import':
       return importPreferences(env, input, hooks);
     case 'config-reset':

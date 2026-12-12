@@ -72,9 +72,11 @@ function createTestTlsPair(dnsNames = ['api.github.com', 'github.com', 'objects.
       derSeq(derOid([0x55, 0x1d, 0x11]), derOctet(derSeq(...sanEntries)))
     )
   );
+  const serialBytes = crypto.randomBytes(8);
+  serialBytes[0] = (serialBytes[0] & 0x7f) || 0x01;
   const tbs = derSeq(
     derTag(0xa0, derInt(2)),
-    derInt(crypto.randomBytes(8).map((b, i) => (i === 0 ? b & 0x7f : b))),
+    derInt(serialBytes),
     algId,
     name,
     validity,
@@ -391,7 +393,7 @@ test('UpdateService transparently routes checkForUpdates & 6MB binary download v
       clientSocket.end('HTTP/1.1 407 Proxy Authentication Required\r\n\r\n');
       return;
     }
-    if (String(req.url).startsWith('evil.example.com')) {
+    if (String(req.url).split(':')[0].toLowerCase() === 'evil.example.com') {
       evilAttempted.push(req.url);
       clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
       return;
@@ -657,7 +659,7 @@ test('dlc-zip safeTrustedFetch routes through proxy without local DNS, strips au
     activeSockets.add(clientSocket);
     clientSocket.once('close', () => activeSockets.delete(clientSocket));
     connectHosts.push(req.url);
-    if (String(req.url).startsWith('evil.example.com')) {
+    if (String(req.url).split(':')[0].toLowerCase() === 'evil.example.com') {
       clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
       return;
     }

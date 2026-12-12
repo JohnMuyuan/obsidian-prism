@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { getFileSig, sha256Text, computeHash } = require('../utils/fs-safe.cjs');
+const { getFileSig, sha256Text, computeHash, serializeJsonForEval } = require('../utils/fs-safe.cjs');
 const { flattenNestedCss, minifyCss, serializeJsValue, packCssJsExpr } = require('./css-pack.cjs');
 const { PACK_DEFLATE_B91_DEC, packDeflateBase91Expr } = require('./pack-deflate-b91.cjs');
 const { tokenizeJs } = require('./js-tokenizer.cjs');
@@ -54,12 +54,21 @@ function createCh1Compiler({
     return Boolean(_unifiedBundleCache.bundleCode);
   }
 
+  function getCssSig() {
+    const tPath = path.join(rootDir, 'src', 'theme', 'prism-theme-tokens.css');
+    const styleSig = getFileSig(path.join(rootDir, 'style.css'));
+    const tokSig = fs.existsSync(tPath) ? getFileSig(tPath) : '';
+    return tokSig ? `${tokSig}|${styleSig}` : styleSig;
+  }
+
   function readCss() {
     const p = path.join(rootDir, 'style.css');
-    const sig = getFileSig(p);
+    const tPath = path.join(rootDir, 'src', 'theme', 'prism-theme-tokens.css');
+    const sig = getCssSig();
     if (_cssCache.sig !== sig) {
       if (stats) stats.cssMinifyRuns += 1;
-      const minCss = minifyCss(fs.readFileSync(p, 'utf8'));
+      const rawTokens = fs.existsSync(tPath) ? `${fs.readFileSync(tPath, 'utf8')}\n` : '';
+      const minCss = minifyCss(`${rawTokens}${fs.readFileSync(p, 'utf8')}`);
       _cssCache = { sig, minCss, flatMinCss: '', packedExpr: '' };
     }
     return _cssCache.minCss;
@@ -108,6 +117,9 @@ function createCh1Compiler({
       if (partName === 'vendor/effort-slider/slider-coexist.js') {
         const upPath = path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js');
         if (fs.existsSync(upPath)) sig += '|' + getFileSig(upPath);
+      } else if (partName === 'src/runtime/third-party-guard.js') {
+        const compatPath = path.join(rootDir, 'src', 'compat', 'third-party-compat.cjs');
+        if (fs.existsSync(compatPath)) sig += '|' + getFileSig(compatPath);
       }
       sigParts.push(`${partName}:${sig}`);
       partMeta.push({ partName, fullPath, sig });
@@ -211,8 +223,8 @@ function createCh1Compiler({
     const sharedPoolRaw = sharedPoolList.join(SEP);
     const packedPoolExpr = packTextJsExpr(sharedPoolRaw, 5600);
     const agMExpr = `globalThis.__agM=s=>{let p=globalThis.__agSP,r=[],i=0;for(;i<s.length;i++){let c=s.charCodeAt(i);r.push(p[c<${POOL_IDX_BASE}?(c<60?c-35:c<92?c-38:c-39):c<${HI_CHAR_BASE}?c-${POOL_IDX_BASE - ASCII_SLOT_COUNT}:${SINGLE_TOTAL_LIMIT}+((c-${HI_CHAR_BASE})<<6)+s.charCodeAt(++i)-${POOL_IDX_BASE}])}return r};`;
-    const bootstrapHeader = `globalThis.__agSP=${packedPoolExpr}.split(${JSON.stringify(SEP)});${agMExpr}`;
-    const deferredPoolHeader = `globalThis.__agSP=(()=>{const p=_U(),s=p[1];p[1]='';return s})().split(${JSON.stringify(SEP)});${agMExpr}`;
+    const bootstrapHeader = `globalThis.__agSP=${packedPoolExpr}.split(${serializeJsonForEval(SEP)});${agMExpr}`;
+    const deferredPoolHeader = `globalThis.__agSP=(()=>{const p=_U(),s=p[1];p[1]='';return s})().split(${serializeJsonForEval(SEP)});${agMExpr}`;
 
     const partCodeByName = new Map();
     const orderedCodes = [];
@@ -285,7 +297,7 @@ function createCh1Compiler({
     }
 
     let prepped = rawSource;
-    if (normName === 'pulse-vial-bridge.js' || normName === 'vendor/pulse-dashboard/inline-fallback.js') {
+    if (normName === 'pulse-vial-bridge.js') {
       prepped = minifyEmbeddedCssTemplate(prepped);
     } else if (normName === 'i18n-locales.js') {
       prepped = compactStaticStringArrayMap(prepped, 'UI_TABLE');
@@ -297,6 +309,8 @@ function createCh1Compiler({
         const wrapperMin = minifySingleSource(rawSource);
         return `globalThis.__agCodexEffortSliderDisableAutoBoot=!0;if(typeof window!=="undefined")window.__agCodexEffortSliderDisableAutoBoot=!0;\n${upstreamMin}\n${wrapperMin}`;
       }
+    } else if (normName === 'src/runtime/third-party-guard.js') {
+      prepped = preprocessPartToUnits(normName, prepped, rootDir)[0].src;
     }
     const singleOpts = CH1_NO_MEMBER_PROP_POOL_PARTS.has(normName) ? { allowMemberProps: false } : null;
     return minifySingleSource(prepped, singleOpts);
@@ -343,6 +357,7 @@ function createCh1Compiler({
   return {
     clearMemCaches,
     hasCompiledUnifiedBundle,
+    getCssSig,
     readCss,
     readPackedCssExpr,
     getEffectiveBundlePartNames,

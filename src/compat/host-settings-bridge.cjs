@@ -7,7 +7,13 @@
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this, function () {
   'use strict';
 
-  const CANONICAL_LOCALES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
+  const serializeJsonForEval = (val) =>
+    String(JSON.stringify(val === undefined ? null : val)).replace(
+      /[<>/\u2028\u2029]/g,
+      (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
+    );
+
+  const CANONICAL_LOCALES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR']);
   const IGNORED_ANCESTOR_SELECTORS = Object.freeze([
     '#ag-cs-settings-sec', '#ag-prism-periodic-picker-root', '.ag-cs-home-panel',
     '.ag-prism-thought-overlay', '[data-ag-prism-ui]', '[data-testid="step-plan"]',
@@ -23,6 +29,8 @@
     fr: Object.freeze(['afficher la réflexion', 'mode réflexion', 'processus de réflexion']),
     de: Object.freeze(['denken anzeigen', 'denkmodus', 'denkprozess']),
     tr: Object.freeze(['düşünmeyi göster', 'düşünme modunu etkinleştir', 'düşünme modu', 'düşünme süreci']),
+    vi: Object.freeze(['hiện suy luận', 'hiển thị suy luận', 'bật chế độ suy luận', 'chế độ suy luận', 'quá trình suy luận']),
+    'pt-BR': Object.freeze(['mostrar pensamento', 'ativar modo de pensamento', 'modo de pensamento', 'processo de pensamento']),
   });
 
   const OPEN_SETTINGS_KEYWORDS = Object.freeze({
@@ -35,6 +43,8 @@
     fr: Object.freeze(['ouvrir les paramètres', 'paramètres']),
     de: Object.freeze(['einstellungen öffnen', 'einstellungen']),
     tr: Object.freeze(['ayarları aç', 'ayarlar menüsünü aç', 'ayarlar']),
+    vi: Object.freeze(['mở cài đặt', 'mở menu cài đặt', 'cài đặt']),
+    'pt-BR': Object.freeze(['abrir configurações', 'abrir menu de configurações', 'configurações']),
   });
 
   const HOST_SETTINGS_BRIDGE_SPEC = Object.freeze({
@@ -279,7 +289,7 @@
   }
 
   function buildLiveBridgeProbeExpression() {
-    const specJson = JSON.stringify({
+    const specJson = serializeJsonForEval({
       ignored: IGNORED_ANCESTOR_SELECTORS, thinkingSelectors: HOST_SETTINGS_BRIDGE_SPEC.showThinking.selectors,
       controlSelector: HOST_SETTINGS_BRIDGE_SPEC.showThinking.controlSelector, thinkingTerms: ALL_THINKING_TERMS,
       settingsSelectors: HOST_SETTINGS_BRIDGE_SPEC.openNativeSettings.selectors, iconSelectors: HOST_SETTINGS_BRIDGE_SPEC.openNativeSettings.iconSelectors,
@@ -289,7 +299,7 @@
   }
 
   function buildOpenAppearanceSettingsExpression() {
-    const specJson = JSON.stringify({
+    const specJson = serializeJsonForEval({
       ignored: IGNORED_ANCESTOR_SELECTORS,
       settingsSelectors: HOST_SETTINGS_BRIDGE_SPEC.openNativeSettings.selectors,
       iconSelectors: HOST_SETTINGS_BRIDGE_SPEC.openNativeSettings.iconSelectors,

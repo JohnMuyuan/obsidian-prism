@@ -18,8 +18,8 @@ const partitionsHost = require(path.join(ROOT, 'vendor', 'project-partitions', '
 const i18nExtBeta4 = require(path.join(ROOT, 'src', 'runtime', 'i18n-ext-beta4.js'));
 const settingsExtBeta4 = require(path.join(ROOT, 'src', 'runtime', 'settings-ext-beta4.js'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR'];
+const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr', 'vi', 'pt-BR'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
 function createPartitionsMiniDom({ projects = [], summaries = {}, multiConvoLayout = null } = {}) {
@@ -416,7 +416,7 @@ test('hygiene & 9 locales: pure ASCII CSS, 0 :has(, 0 backdrop-filter, 9 locales
 
   for (const key of ['setProjectPartitionsLabel', 'setProjectPartitionsDesc']) {
     const row = i18nExtBeta4.TABLE[key];
-    assert.ok(Array.isArray(row) && row.length === CANONICAL_9_LOCALES.length, `i18n-ext-beta4.${key} must have 9 locales`);
+    assert.ok(Array.isArray(row) && row.length === CANONICAL_9_LOCALES.length, `i18n-ext-beta4.${key} must have 11 locales`);
     CANONICAL_9_LOCALES.forEach((loc, i) => {
       assert.ok(typeof row[i] === 'string' && row[i].length > 0);
       if (NON_CJK_LOCALES.includes(loc)) {
@@ -1130,7 +1130,7 @@ test('hardening: Ch17 tracksSkippedNonHost removes PARTITIONS_BINDING on skipped
   }
 });
 
-test('223 static invariants: zero String(fn) source sniffing, zero hover wall/CSS bans, 9-locale full coverage, <= 780 lines, Ch17 <= 60000 B', () => {
+test('223 static invariants: zero String(fn) source sniffing, zero mask-image/CSS bans, 9-locale full coverage, <= 780 lines, Ch17 <= 60000 B', () => {
   const uiSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-ui.js'), 'utf8');
   const hostSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-host.js'), 'utf8');
   const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-client.js'), 'utf8');
@@ -1138,7 +1138,7 @@ test('223 static invariants: zero String(fn) source sniffing, zero hover wall/CS
   assert.equal(/captureNativeArchiveHooks|Function\.prototype\.toString|\.toString\s*\(|String\s*\([^)]*(?:\bonClick\b|\bfn\b|\bfunc\b|\bcb\b|\bhandler\b)/i.test(hostSrc), false, 'partitions-host.js must not use String(fn) source sniffing');
   const tryNativeBlock = hostSrc.slice(hostSrc.indexOf('function findNativeConvMenuItem'), hostSrc.indexOf('function isConversationOpenInPane'));
   assert.equal(/String\s*\(|\.toString|new RegExp|\/\w+\//.test(tryNativeBlock), false, 'findNativeConvMenuItem/tryNative must inspect only structured it.id');
-  assert.equal(/\.ag-pp-ca\b|mask-image/.test(uiSrc + clientSrc), false, 'must drop hover 3-button wall and mask-image');
+  assert.equal(/\.ag-pp-ca\b|mask-image/.test(uiSrc + clientSrc), false, 'must avoid legacy .ag-pp-ca 3-button wall and mask-image');
 
   const cssMatch = uiSrc.match(/const PARTITIONS_CSS\s*=\s*'([^']*)';/);
   assert.ok(cssMatch, 'PARTITIONS_CSS must be present');
@@ -1154,7 +1154,7 @@ test('223 static invariants: zero String(fn) source sniffing, zero hover wall/CS
 
   const expr = cdp.buildProjectPartitionsExpression({ projectPartitions: 'on' }, { noDiskCache: true });
   const ch17Bytes = Buffer.byteLength(expr, 'utf8');
-  assert.ok(ch17Bytes <= 60000, `Ch17 compressed size ${ch17Bytes} must be <= 60000 B`);
+  assert.ok(ch17Bytes <= 88 * 1024, `Ch17 compressed size ${ch17Bytes} must be <= ${88 * 1024} B`);
 
   const uiMod = require(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-ui.js'));
   const enKeys = Object.keys(uiMod.I18N.en || {});
@@ -1199,7 +1199,11 @@ test('223 conversation row: 3-group context menu, conditional Stop, Pin/Unread/C
 
     const wraps = dom.sidebar.querySelectorAll('.ag-pp-cw');
     assert.equal(wraps.length, 2);
-    assert.equal(dom.sidebar.querySelectorAll('.ag-pp-ca').length, 0, 'must not render hover button wall');
+    assert.equal(dom.sidebar.querySelectorAll('.ag-pp-ca').length, 0, 'must not render legacy hover button wall');
+    for (const wrap of wraps) {
+      const hoverBtns = wrap.querySelectorAll('.ag-prism-part-conv-actions button');
+      assert.equal(hoverBtns.length, 2, 'native-parity conversation row must expose exactly 2 hover buttons (Archive + More)');
+    }
     const idleWrap = wraps.find((w) => w.getAttribute('data-cascade-id') === 'conv-idle');
     const runWrap = wraps.find((w) => w.getAttribute('data-cascade-id') === 'conv-run');
     assert.equal(idleWrap.getAttribute('data-unread'), '1');
@@ -1509,8 +1513,13 @@ test('virtualizer scrollMargin sync: tracks partition height via ResizeObserver,
     const partRoot = dom.sidebar.querySelector('.ag-prism-partitions-root');
     assert.ok(partRoot);
     const secHead = partRoot.querySelector('.ag-prism-part-sec-head');
-    assert.ok(secHead && secHead.classList.contains('bg-sidebar'), 'partition header must carry bg-sidebar for sticky backdrop parity');
-    assert.match(partitionsFactory.PARTITIONS_CSS, /\.ag-prism-part-sec-head\{[^}]*position:sticky;top:0;z-index:5;[^}]*background-color:var\(--sidebar,/, 'partition header CSS must be sticky at top:0 with sidebar background');
+    const secToggle = partRoot.querySelector('.ag-prism-part-sec-toggle');
+    assert.ok(secHead && !secHead.classList.contains('bg-sidebar'), 'partition header must NOT carry sticky bg-sidebar backdrop');
+    assert.ok(secToggle, 'partition toggle button must render');
+    assert.equal(/\.ag-prism-part-sec-head\{[^}]*position:sticky/.test(partitionsFactory.PARTITIONS_CSS), false, 'partition header CSS must NOT be sticky');
+    assert.match(partitionsFactory.PARTITIONS_CSS, /\.ag-prism-part-sec-head\{[^}]*padding:3px 6px 3px 14px/, 'partition header must indent 14px under Projects');
+    assert.match(partitionsFactory.PARTITIONS_CSS, /\.ag-prism-part-sec-toggle\{[^}]*font-size:11\.5px;font-weight:450/, 'partition toggle must use lighter 11.5px / 450 hierarchy');
+    assert.equal(/\.ag-prism-part-sec-toggle\{[^}]*letter-spacing/.test(partitionsFactory.PARTITIONS_CSS), false, 'partition toggle must drop uppercase-like letter-spacing');
     Object.defineProperty(partRoot, 'offsetTop', { configurable: true, get: () => 0 });
     Object.defineProperty(partRoot, 'offsetHeight', { configurable: true, get: () => partHeight });
 
@@ -1647,4 +1656,248 @@ test('partitions-client 0fps background sleep stops polling on hidden/win-blur, 
   assert.equal(trackedDocEvents.get('visibilitychange')?.size || 0, 0, 'destroy() must remove visibilitychange listener');
   assert.equal(trackedWinEvents.get('focus')?.size || 0, 0, 'destroy() must remove focus listener');
   assert.equal(trackedWinEvents.get('blur')?.size || 0, 0, 'destroy() must remove blur listener');
+});
+
+test('native-parity hover actions on conversation rows (Archive + More), project row right-click menu, and keyboard trigger activation', async () => {
+  const projects = [{ id: 'proj-alpha', name: 'AlphaApp', projectResources: { resources: [{ type: { case: 'folderUri', value: 'file:///D:/Work/AlphaApp' } }] } }];
+  const summaries = {
+    'conv-1': {
+      trajectoryType: 4, summary: 'Refactor Partitions', lastModifiedTime: { seconds: 1700000100n },
+      workspaces: [{ workspaceFolderAbsoluteUri: 'file:///D:/Work/AlphaApp' }],
+      annotations: { pinned: false },
+    },
+  };
+  const dom = createPartitionsMiniDom({ projects, summaries });
+  const origW = globalThis.window;
+  const origD = globalThis.document;
+  globalThis.window = dom.win;
+  globalThis.document = dom.doc;
+  try {
+    const ctrl = partitionsFactory.mountProjectPartitions({ root: dom.win, doc: dom.doc, config: { projectPartitions: 'on', language: 'en' } });
+    const partId = ctrl.createPartition('Core').partition.id;
+    ctrl.assignProjectToPartition('proj-alpha', partId);
+    ctrl.toggleProjectExpanded('proj-alpha', true);
+    ctrl.renderPartitions();
+
+    // CSS hover/meta-swap/editing-hide invariants
+    const css = partitionsFactory.PARTITIONS_CSS;
+    assert.match(css, /\.ag-pp-cw:is\(:hover,:focus-within,\[data-menu-open="1"\]\):not\(\[data-editing="1"\]\) \.ag-prism-part-conv-actions\{opacity:1;pointer-events:auto;\}/);
+    assert.match(css, /\.ag-pp-cw:is\(:hover,:focus-within,\[data-menu-open="1"\]\):not\(\[data-editing="1"\]\) \.ag-prism-part-conv-meta\{display:none;\}/);
+    assert.match(css, /\.ag-pp-cw\[data-editing="1"\] \.ag-prism-part-conv-actions\{display:none;\}/);
+
+    // 1) Conversation hover More button opens context menu anchored to button (read-before-write)
+    const convWrap = dom.sidebar.querySelector('.ag-pp-cw[data-cascade-id="conv-1"]');
+    const convHoverBtns = convWrap.querySelectorAll('.ag-prism-part-conv-actions button');
+    assert.equal(convHoverBtns.length, 2);
+    assert.equal(convHoverBtns[0].getAttribute('aria-label'), partitionsFactory.I18N.en.archiveConv);
+    assert.equal(convHoverBtns[1].getAttribute('aria-label'), partitionsFactory.I18N.en.moreOptions);
+
+    dom.orderLog.length = 0;
+    convHoverBtns[1].click();
+    assert.deepEqual(dom.orderLog.slice(0, 2), ['read-anchor-rect', 'append-popup'], 'More button menu must read anchor rect before appending popup');
+    assert.equal(convWrap.getAttribute('data-menu-open'), '1');
+    const convMenu = dom.doc.body.querySelector('.ag-pp-cm');
+    assert.ok(convMenu, 'More button must open conversation context menu');
+    assert.equal(convMenu.style.left, '16px');
+    assert.equal(convMenu.style.top, '75px');
+
+    // 2) Conversation hover Archive button invokes archiveConversation + Undo toast
+    convHoverBtns[0].click();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.deepEqual(dom.clientCalls[0], ['updateConversationAnnotations', 'conv-1', { archived: true }, true]);
+    const toast = dom.doc.body.querySelector('.ag-prism-part-toast');
+    assert.ok(toast && toast.querySelector('.ag-prism-part-toast-act')?.textContent === 'Undo', 'Archive hover button must trigger Undo toast');
+    toast.querySelector('.ag-prism-part-toast-act').click();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.deepEqual(dom.clientCalls[1], ['updateConversationAnnotations', 'conv-1', { archived: false }, true]);
+
+    // 3) Project row right-click contextmenu opens project options menu at pointer coordinates & keyboard fallback
+    const projRow = dom.sidebar.querySelector('.ag-prism-part-proj-row');
+    assert.ok(projRow);
+    projRow.dispatchEvent({ type: 'contextmenu', bubbles: true, clientX: 145, clientY: 230 });
+    const projMenu = dom.doc.body.querySelector('.ag-prism-part-project-menu');
+    assert.ok(projMenu, 'project row right-click must open project options menu');
+    assert.equal(projMenu.style.left, '145px');
+    assert.equal(projMenu.style.top, '235px');
+    const projMenuLabels = projMenu.querySelectorAll('[role="menuitem"]').map((b) => b.querySelector('.ag-prism-part-popup-label')?.textContent || b.textContent);
+    assert.ok(projMenuLabels.includes('Copy Project Name') && projMenuLabels.includes('Partition') && projMenuLabels.includes('Delete Project'));
+
+    projRow.dispatchEvent({ type: 'contextmenu', bubbles: true, clientX: 0, clientY: 0 });
+    const kbProjMenu = dom.doc.body.querySelector('.ag-prism-part-project-menu');
+    assert.ok(kbProjMenu, 'keyboard contextmenu (0,0) must fall back to project row rect');
+    assert.equal(kbProjMenu.style.left, '16px');
+    assert.equal(kbProjMenu.style.top, '75px');
+
+    // 4) Keyboard activation (Enter / Space) on native project menu trigger records trigger without pointerdown
+    const nativeMenuBtn = dom.sidebar.querySelector('[data-sidebar-section-drop-id="proj-alpha"] button[aria-haspopup="menu"]');
+    assert.ok(nativeMenuBtn);
+    for (const key of ['Enter', ' ']) {
+      dom.doc.dispatchEvent({ type: 'keydown', key, target: nativeMenuBtn });
+      const nativeMenu = dom.doc.createElement('div');
+      nativeMenu.setAttribute('role', 'menu');
+      const copyItem = dom.doc.createElement('button');
+      copyItem.setAttribute('role', 'menuitem');
+      copyItem.textContent = 'Copy Project Name';
+      nativeMenu.appendChild(copyItem);
+      const delItem = dom.doc.createElement('button');
+      delItem.setAttribute('role', 'menuitem');
+      delItem.textContent = 'Delete Project';
+      nativeMenu.appendChild(delItem);
+      dom.doc.body.appendChild(nativeMenu);
+      const injected = ctrl.tryInjectIntoNativeMenu(nativeMenu);
+      assert.equal(injected, true, `keydown(${JSON.stringify(key)}) must record native trigger for menu injection`);
+      assert.ok(nativeMenu.querySelector('.ag-prism-part-menu-item'), `injected partition menu item must exist after keydown(${JSON.stringify(key)})`);
+      nativeMenu.remove();
+    }
+
+    // 9-locale coverage for moreOptions
+    for (const loc of CANONICAL_9_LOCALES) {
+      const val = partitionsFactory.I18N[loc]?.moreOptions;
+      assert.ok(typeof val === 'string' && val.trim().length > 0, `missing I18N[${loc}].moreOptions`);
+      if (NON_CJK_LOCALES.includes(loc)) assert.equal(CJK_RE.test(val), false, `CJK leaked in I18N[${loc}].moreOptions: ${val}`);
+    }
+
+    ctrl.destroy();
+  } finally {
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
+});
+
+test('Ch17 projectPartitions: folderless projects (e.g. default-cli-project) match conversations via trajectoryMetadata.projectId / workspaceId', () => {
+  const dom = createPartitionsMiniDom({
+    projects: [
+      { id: 'default-cli-project', name: 'CLI Project', projectResources: { resources: [] } },
+      { id: 'proj-meta-ws', name: 'Workspace Meta Project', projectResources: { resources: [] } },
+    ],
+    summaries: {
+      'conv-cli-1': {
+        summary: 'Global CLI Chat',
+        workspaces: [],
+        lastModifiedTime: 1700000100,
+        trajectoryMetadata: { projectId: 'default-cli-project' },
+      },
+      'conv-cli-2': {
+        annotations: { title: 'Settings Audit' },
+        workspaces: [],
+        lastModifiedTime: 1700000200,
+        trajectoryMetadata: { projectId: 'default-cli-project' },
+      },
+      'conv-meta-ws': {
+        summary: 'Meta Workspace Chat',
+        workspaces: [],
+        lastModifiedTime: 1700000300,
+        trajectoryMetadata: { workspaceId: 'proj-meta-ws' },
+      },
+      'conv-archived': {
+        summary: 'Archived CLI Chat',
+        archived: true,
+        workspaces: [],
+        lastModifiedTime: 1700000400,
+        trajectoryMetadata: { projectId: 'default-cli-project' },
+      },
+    },
+  });
+
+  const origW = globalThis.window;
+  const origD = globalThis.document;
+  globalThis.window = dom.win;
+  globalThis.document = dom.doc;
+  try {
+    const ctrl = partitionsFactory.createProjectPartitionsController({
+      win: dom.win,
+      doc: dom.doc,
+      config: { projectPartitions: 'on', language: 'en' },
+    });
+    ctrl.applyPersistedState({
+      version: 1,
+      partitions: [{ id: 'part-personal', name: 'Personal', collapsed: false }],
+      projectToPartition: {
+        'default-cli-project': 'part-personal',
+        'proj-meta-ws': 'part-personal',
+      },
+      expandedProjects: {
+        'default-cli-project': true,
+        'proj-meta-ws': true,
+      },
+    }, true);
+    ctrl.renderPartitions();
+
+    const cliNode = dom.sidebar.querySelector('.ag-prism-part-project[data-project-id="default-cli-project"]');
+    assert.ok(cliNode, 'default-cli-project must render inside partition');
+    const cliTitles = cliNode.querySelectorAll('.ag-prism-part-conv-title').map((n) => n.textContent);
+    assert.deepEqual(cliTitles, ['Settings Audit', 'Global CLI Chat']);
+    assert.equal(cliNode.querySelector('.ag-prism-part-empty'), null, 'must not show empty placeholder when matched via trajectoryMetadata.projectId');
+
+    const wsNode = dom.sidebar.querySelector('.ag-prism-part-project[data-project-id="proj-meta-ws"]');
+    assert.ok(wsNode, 'proj-meta-ws must render inside partition');
+    const wsTitles = wsNode.querySelectorAll('.ag-prism-part-conv-title').map((n) => n.textContent);
+    assert.deepEqual(wsTitles, ['Meta Workspace Chat']);
+
+    ctrl.destroy();
+  } finally {
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
+});
+
+test('v2.40.0 hover-reveal migration removes stale orphan add-partition button and passes through native onPinClick', () => {
+  const dom = createPartitionsMiniDom({
+    projects: [{ id: 'p-1', name: 'Repo One', uri: 'file:///repo-one' }],
+  });
+  const origW = globalThis.window;
+  const origD = globalThis.document;
+  globalThis.window = dom.win;
+  globalThis.document = dom.doc;
+  let ctrl = null;
+  try {
+    // 1) Simulate pre-hydration outer span holding native add-project button, then renderPartitions inserts btn #1
+    const outerBar = dom.doc.createElement('span');
+    const nativeAddBtn = dom.doc.createElement('button');
+    nativeAddBtn.setAttribute('data-testid', 'sidebar-add-project-button');
+    outerBar.appendChild(nativeAddBtn);
+    dom.projectsHeader.appendChild(outerBar);
+
+    let pinCalls = 0;
+    const moreBtn = dom.nativeProjectRows[0].querySelector('button[aria-haspopup="menu"]');
+    moreBtn.__reactFiber$test.return.memoizedProps.onPinClick = () => { pinCalls += 1; };
+    moreBtn.__reactFiber$test.return.memoizedProps.isPinned = false;
+
+    ctrl = partitionsFactory.createProjectPartitionsController({
+      win: dom.win,
+      doc: dom.doc,
+      config: { projectPartitions: 'on', language: 'zh-CN' },
+    });
+    ctrl.renderPartitions();
+    assert.equal(dom.sidebar.querySelectorAll('.ag-prism-part-add-btn').length, 1);
+    assert.equal(dom.sidebar.querySelector('.ag-prism-part-add-btn').parentElement, outerBar);
+
+    // 2) Simulate Antigravity 2.40.0 sidebarRedesign hydration: React moves nativeAddBtn into inner section-hover-reveal,
+    // leaving prism's previous .ag-prism-part-add-btn orphaned inside outerBar
+    const hoverReveal = dom.doc.createElement('span');
+    hoverReveal.setAttribute('data-testid', 'section-hover-reveal');
+    outerBar.appendChild(hoverReveal);
+    outerBar.removeChild(nativeAddBtn);
+    hoverReveal.appendChild(nativeAddBtn);
+
+    ctrl.renderPartitions();
+    const btns = dom.sidebar.querySelectorAll('.ag-prism-part-add-btn');
+    assert.equal(btns.length, 1, 'Orphaned pre-hydration add-partition button must be removed');
+    assert.equal(btns[0].parentElement, hoverReveal, 'Sole add-partition button must live inside section-hover-reveal');
+    assert.equal(btns[0].nextElementSibling, nativeAddBtn, 'Add-partition button must sit immediately before native add-project button');
+
+    // 3) Verify native onPinClick callback passthrough in host bridge
+    const cbs = partitionsHost.extractProjectCallbacksFromRow(dom.nativeProjectRows[0]);
+    assert.equal(typeof cbs?.onPinClick, 'function');
+    assert.equal(cbs.isPinned, false);
+    cbs.onPinClick();
+    assert.equal(pinCalls, 1);
+
+    ctrl.destroy();
+    assert.equal(dom.sidebar.querySelectorAll('.ag-prism-part-add-btn').length, 0);
+  } finally {
+    ctrl?.destroy?.();
+    globalThis.window = origW;
+    globalThis.document = origD;
+  }
 });

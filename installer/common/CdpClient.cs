@@ -35,21 +35,12 @@ namespace AgyClaudeStyle
         public static void SetPreferredLang(string lang)
         {
             string normalized = NormalizeLang(lang);
-            lock (_langLock)
-            {
-                _explicitLang = normalized;
-            }
+            lock (_langLock) { _explicitLang = normalized; }
         }
 
         public static string ExplicitLang
         {
-            get
-            {
-                lock (_langLock)
-                {
-                    return _explicitLang;
-                }
-            }
+            get { lock (_langLock) { return _explicitLang; } }
         }
 
         public static string EffectiveLang
@@ -166,7 +157,7 @@ namespace AgyClaudeStyle
             string manifestPath = Path.Combine(baseDir, "manifest.json");
             Dictionary<string, object> raw = MiniJson.ParseObject(File.ReadAllText(manifestPath, Encoding.UTF8));
             PluginManifest m = new PluginManifest();
-            m.Version = GetString(raw, "version", "1.0.9-beta.4");
+            m.Version = GetString(raw, "version", "1.1.0-beta.1");
             m.StyleId = GetString(raw, "styleId", "ag-prism-css");
             m.SettingBinding = GetString(raw, "settingBinding", "__agPrismSetting");
             m.RemoveExpression = GetString(raw, "removeExpression", "");
@@ -821,14 +812,14 @@ namespace AgyClaudeStyle
             return pages;
         }
 
-        private static readonly string[] CanonicalLangValues = new string[]{"auto","zh-CN","zh-TW","en","ja","ko","es","fr","de","tr"};
+        private static readonly string[] CanonicalLangValues = new string[]{"auto","zh-CN","zh-TW","en","ja","ko","es","fr","de","tr","vi","pt-BR"};
         private static readonly string[] OnOffValues = new string[]{"on","off"};
         private static readonly string[] AutoOnOffValues = new string[]{"auto","on","off"};
         private static readonly string[] StrictOnBoolKeys = new string[]{"ignoreReducedMotion","sidebarCompact","codeLigatures","autoArchiveOnExit","prismDockPinned","telemetrySpeedCard"};
         private static readonly string[] NotOffBoolKeys = new string[]{"homeGlow","smoothCaret","contextMenu","showDownloadableContent"};
-        private static readonly string[] BoolToOnOffKeys = new string[]{"telemetryModule","effortSliderModule","effortMemory","sidebarNavFold","projectPartitions","omniModule","sidebarStudio","autoUpdate","sidePanelVerticalTabs","customCss","promptEnhancer","contextGuard","storageGuard"};
+        private static readonly string[] BoolToOnOffKeys = new string[]{"telemetryModule","effortSliderModule","effortMemory","sidebarNavFold","projectPartitions","omniModule","sidebarStudio","autoUpdate","sidePanelVerticalTabs","customCss","promptEnhancer","contextGuard","storageGuard","hostPerf","composerDrafts","inlineDiff","strictInputFocus","batterySaver","codexFlow","sideStage","sideStageMiniPod","nativeSkin"};
 
-        // Schema (78 keys)
+        // Schema (88)
         private static readonly string[,] EnumSchemaSpecs = new string[,]
         {
             {"language","auto","L"},{"lang","auto","L"},{"palette","obsidian","host,obsidian,warm,claude"},{"themeOverride","auto","auto,dark,light"},{"lightPreset","crystal","crystal,alabaster"},{"darkAuraStyle","prism","prism,neon"},
@@ -839,8 +830,8 @@ namespace AgyClaudeStyle
             {"accentTone","follow","follow,cobalt,iris,amber,mono"},{"userBubbleStyle","classic","classic,prism,aura"},{"permissionIconTone","off","off,duotone"},{"cornerStyle","balanced","sharp,balanced,soft"},
             {"chatFont","default","default,system-sans,noto-sans,inter,harmony,custom"},{"uiFontSize","default","default,12px,14px,16px"},{"codeFont","default","default,jetbrains,cascadia,sfmono,custom"},{"ambientIntensity","100","0,35,70,100"},
             {"darkAura","subtle","subtle,balanced,vivid"},{"thoughtView","immersive","immersive,bilingual"},{"omniModule","on","O"},{"linkTarget","builtin","builtin,external"},{"sidebarStudio","off","O"},{"hostLocalization","auto","A"},
-            {"autoUpdate","off","O"},{"updateChannel","stable","stable,beta"},{"inlineDiff","on","O"},{"sidePanelVerticalTabs","off","O"},{"customCss","off","O"},{"uiFont","default","default,system-sans,noto-sans,inter,harmony,custom"},
-            {"terminalFont","default","default,jetbrains,cascadia,sfmono,nerd-mono,custom"},{"promptEnhancer","off","O"},{"contextGuard","off","O"},{"compactThreshold","80","off,75,80,85,90"},{"storageGuard","on","O"}
+            {"autoUpdate","off","O"},{"updateChannel","stable","stable,beta"},{"sidePanelVerticalTabs","off","O"},{"customCss","off","O"},{"uiFont","default","default,system-sans,noto-sans,inter,harmony,custom"},
+            {"terminalFont","default","default,jetbrains,cascadia,sfmono,nerd-mono,custom"},{"promptEnhancer","off","O"},{"contextGuard","off","O"},{"compactThreshold","80","off,75,80,85,90"},{"storageGuard","on","O"},{"hostPerf","on","O"},{"composerDrafts","off","O"},{"inlineDiff","on","O"},{"strictInputFocus","on","O"},{"batterySaver","off","O"},{"codexFlow","on","O"},{"sideStage","on","O"},{"sideStageMiniPod","off","O"},{"nativeSkin","off","O"}
         };
         private static readonly string[] BoolSchemaDefaultTrueKeys = new string[]{"homeRipple","homeGlow","composerRestyle","sidebarRestyle","smoothCaret","contextMenu","showDownloadableContent"};
         private static readonly string[] BoolSchemaDefaultFalseKeys = new string[]{"ignoreReducedMotion","sidebarCompact","codeLigatures","autoArchiveOnExit","prismDockPinned","telemetrySpeedCard"};
@@ -869,7 +860,7 @@ namespace AgyClaudeStyle
         public static Dictionary<string, object> CreateFreshInstallConfig()
         {
             Dictionary<string, object> d = CreateDefaultConfig();
-            d["configVersion"] = 2L; d["mascot"] = "off"; d["homeGlow"] = false; d["homeRipple"] = false; d["ripple"] = "off";
+            d["configVersion"] = 2L; d["compatSeeded"] = false; d["mascot"] = "off"; d["homeGlow"] = false; d["homeRipple"] = false; d["ripple"] = "off";
             d["convRipple"] = "off"; d["hiddenDockTabs"] = "wallpaper,mascot,ai";
             d["features"] = new Dictionary<string, object>(StringComparer.Ordinal) { { "wallpaper", false }, { "mascot", false }, { "ai", false } };
             return d;
@@ -1135,6 +1126,7 @@ namespace AgyClaudeStyle
                             if (kv.Value is bool) cfg[kv.Key] = kv.Value;
                             continue;
                         }
+                        if (kv.Key == "compatSeeded") { if (kv.Value is bool) cfg[kv.Key] = kv.Value; continue; }
                         if (kv.Key == "features")
                         {
                             Dictionary<string, object> normFeat;
@@ -1178,6 +1170,7 @@ namespace AgyClaudeStyle
             if (key == "pollIntervalMs") { long iv; return TryGetSchemaInteger(value, out iv) && iv >= 500L && iv <= 60000L; }
             if (key == "configVersion") { long iv; return TryGetSchemaInteger(value, out iv) && iv >= 1L && iv <= 10L; }
             if (key == "autoPromptCdpRelaunch" || key == "autoRelaunchOnBareLaunch") return value is bool;
+            if (key == "compatSeeded") return value is bool;
             object rule = null;
             if ((manifest == null || manifest.Validators == null || !manifest.Validators.TryGetValue(key, out rule)) && !BuiltinValidators.TryGetValue(key, out rule)) return false;
             string ruleStr = rule as string;
@@ -1650,22 +1643,17 @@ namespace AgyClaudeStyle
         public static bool UpdateConfigBatch(string baseDir, PluginManifest manifest, Dictionary<string, object> entries)
         {
             if (entries == null || entries.Count == 0) return false;
-            Dictionary<string, object> validPatch = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (KeyValuePair<string, object> kv in entries)
+            var validPatch = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var kv in entries)
             {
-                if (ValidateConfigEntry(manifest, kv.Key, kv.Value))
-                {
-                    validPatch[kv.Key] = kv.Value;
-                }
+                if (ValidateConfigEntry(manifest, kv.Key, kv.Value)) validPatch[kv.Key] = kv.Value;
             }
             if (validPatch.Count == 0) return false;
-
-            Dictionary<string, object> reconciledPatch = ReconcileConfigAliases(validPatch);
-            Dictionary<string, object> next = ReadConfig(baseDir, manifest);
-            foreach (KeyValuePair<string, object> kv in reconciledPatch)
-            {
-                next[kv.Key] = kv.Value;
-            }
+            var reconciledPatch = ReconcileConfigAliases(validPatch);
+            var next = ReadConfig(baseDir, manifest);
+            object sv, cv;
+            if (reconciledPatch.TryGetValue("compatSeeded", out sv) && sv is bool && (bool)sv && !(next.TryGetValue("compatSeeded", out cv) && cv is bool && !(bool)cv)) return true;
+            foreach (var kv in reconciledPatch) next[kv.Key] = kv.Value;
             next = ReconcileConfigAliases(next);
             AtomicWriteJson(Path.Combine(baseDir, "config.json"), next);
             return true;
@@ -1960,6 +1948,13 @@ namespace AgyClaudeStyle
             return false;
         }
 
+        private static bool HasPrismOwnerToken(string c) {
+            return c.Contains("obsidian-prism") || c.Contains("antigravity-prism") || c.Contains("agy-claude-style");
+        }
+        private static bool HasDaemonEntryToken(string c, bool slash) {
+            return c.Contains("sidecars/daemon/main.mjs") || c.Contains(slash ? "/daemon/boot.mjs" : "daemon/boot.mjs") ||
+                c.Contains(slash ? "/daemon/main.mjs" : "daemon/main.mjs") || c.Contains(slash ? "/watch.js" : "watch.js");
+        }
         public static bool IsExpectedPrismDaemonProcess(Process proc, string pluginDir = null)
         {
             if (proc == null) return false;
@@ -1967,53 +1962,26 @@ namespace AgyClaudeStyle
             {
                 string name = (proc.ProcessName ?? "").ToLowerInvariant();
                 if (string.IsNullOrEmpty(name)) return false;
-                if (name == "obsidian-prism-watcher" ||
-                    name.Contains("obsidian-prism") ||
-                    name.Contains("agy-claude-style"))
-                {
-                    return true;
-                }
+                if (name == "obsidian-prism-watcher" || name.Contains("obsidian-prism") || name.Contains("agy-claude-style")) return true;
                 if (name.Contains("node") || name.Contains("watcher"))
                 {
                     bool accessDenied;
-                    string cmd = (QueryWindowsProcessCommandLine(proc.Id, false, out accessDenied) ?? "")
-                        .Replace('\\', '/')
-                        .ToLowerInvariant();
+                    string cmd = (QueryWindowsProcessCommandLine(proc.Id, false, out accessDenied) ?? "").Replace('\\', '/').ToLowerInvariant();
                     if (string.IsNullOrEmpty(cmd))
                     {
                         if (!accessDenied && MatchesNativeLockFilePid(proc.Id, pluginDir, true))
                         {
-                            try
-                            {
-                                if (proc.MainWindowHandle == IntPtr.Zero)
-                                {
-                                    string modFile = Path.GetFileName(proc.MainModule.FileName ?? "");
-                                    if (string.Equals(modFile, "node.exe", StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        return true;
-                                    }
-                                }
-                            }
-                            catch { }
+                            try {
+                                if (proc.MainWindowHandle == IntPtr.Zero && string.Equals(Path.GetFileName(proc.MainModule.FileName ?? ""), "node.exe", StringComparison.OrdinalIgnoreCase)) return true;
+                            } catch { }
                         }
                         return false;
                     }
-                    if (cmd.Contains("obsidian-prism") ||
-                        cmd.Contains("antigravity-prism") ||
-                        cmd.Contains("agy-claude-style") ||
-                        cmd.Contains("sidecars/daemon/main.mjs") ||
-                        cmd.Contains("daemon/main.mjs") ||
-                        cmd.Contains("watch.js"))
-                    {
-                        return true;
-                    }
+                    if (HasPrismOwnerToken(cmd) || HasDaemonEntryToken(cmd, false)) return true;
                     if (!string.IsNullOrEmpty(pluginDir))
                     {
                         string normPlugin = pluginDir.Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
-                        if (!string.IsNullOrEmpty(normPlugin) && cmd.Contains(normPlugin))
-                        {
-                            return true;
-                        }
+                        if (!string.IsNullOrEmpty(normPlugin) && cmd.Contains(normPlugin)) return true;
                     }
                     return false;
                 }
@@ -2026,41 +1994,30 @@ namespace AgyClaudeStyle
                     {
                         if (!accessDenied && MatchesNativeLockFilePid(proc.Id, pluginDir, true))
                         {
-                            try
-                            {
-                                if (proc.MainWindowHandle == IntPtr.Zero)
-                                {
+                            try {
+                                if (proc.MainWindowHandle == IntPtr.Zero) {
                                     string modFile = Path.GetFileName(proc.MainModule.FileName ?? "");
-                                    if (string.Equals(modFile, "Antigravity.exe", StringComparison.OrdinalIgnoreCase) ||
-                                        string.Equals(modFile, "electron.exe", StringComparison.OrdinalIgnoreCase) ||
-                                        string.Equals(modFile, "agy.exe", StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        return true;
-                                    }
+                                    if (string.Equals(modFile, "Antigravity.exe", StringComparison.OrdinalIgnoreCase) || string.Equals(modFile, "electron.exe", StringComparison.OrdinalIgnoreCase) || string.Equals(modFile, "agy.exe", StringComparison.OrdinalIgnoreCase)) return true;
                                 }
-                            }
-                            catch { }
+                            } catch { }
                         }
                         return false;
                     }
                     if (cmd.Contains("--type=")) return false;
-                    bool hasPrismOwner = cmd.Contains("obsidian-prism") || cmd.Contains("antigravity-prism") || cmd.Contains("agy-claude-style");
+                    bool hasPrismOwner = HasPrismOwnerToken(cmd);
                     if (!hasPrismOwner && !string.IsNullOrEmpty(pluginDir))
                     {
                         string normPlugin = pluginDir.Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
                         if (!string.IsNullOrEmpty(normPlugin) && cmd.Contains(normPlugin)) hasPrismOwner = true;
                     }
-                    bool hasDaemonEntry = cmd.Contains("sidecars/daemon/main.mjs") || cmd.Contains("/daemon/main.mjs") || cmd.Contains("/watch.js");
+                    bool hasDaemonEntry = HasDaemonEntryToken(cmd, true);
                     if ((hasPrismOwner || matchedLock) && hasDaemonEntry) return true;
-                    if (matchedLock && cmd.Contains("sidecar_sdk/register_loader.js") && cmd.Contains("main.mjs")) return true;
+                    if (matchedLock && cmd.Contains("sidecar_sdk/register_loader.js") && (cmd.Contains("boot.mjs") || cmd.Contains("main.mjs"))) return true;
                     return false;
                 }
                 return false;
             }
-            catch
-            {
-                return false;
-            }
+            catch { return false; }
         }
 
         public static string ResolveHostGeminiConfigDir(string pluginDir)
@@ -2431,219 +2388,103 @@ namespace AgyClaudeStyle
                     CollectLnkFilesBounded(dirs[i], 0, lnks);
                 }
                 if (lnks.Count == 0) return null;
-                for (int i = 0; i < lnks.Count; i++)
-                {
-                    try
-                    {
+                for (int i = 0; i < lnks.Count; i++) {
+                    try {
                         WindowsLnkInfo info = WindowsLnkCodec.ReadFile(lnks[i]);
-                        if (info == null) continue;
-                        string trimmed = (info.TargetPath ?? "").Trim().Trim('"');
-                        if (!string.IsNullOrEmpty(trimmed) &&
-                            string.Equals(Path.GetFileName(trimmed), "Antigravity.exe", StringComparison.OrdinalIgnoreCase) &&
-                            File.Exists(trimmed))
-                        {
-                            return trimmed;
-                        }
-                    }
-                    catch { }
+                        string t = info == null ? "" : (info.TargetPath ?? "").Trim().Trim('"');
+                        if (!string.IsNullOrEmpty(t) && string.Equals(Path.GetFileName(t), "Antigravity.exe", StringComparison.OrdinalIgnoreCase) && File.Exists(t)) return t;
+                    } catch { }
                 }
-            }
-            catch { }
+            } catch { }
             return null;
         }
-
-        public static string FindFallbackNodeExecutable()
-        {
-            string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
-            string[] parts = pathEnv.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
-            for (int i = 0; i < parts.Length; i++)
-            {
-                try
-                {
-                    string cand = Path.Combine(parts[i].Trim().Trim('"'), "node.exe");
-                    if (File.Exists(cand)) return cand;
-                }
-                catch { }
+        public static string FindFallbackNodeExecutable() {
+            foreach (string p in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) {
+                try { string c = Path.Combine(p.Trim().Trim('"'), "node.exe"); if (File.Exists(c)) return c; } catch { }
             }
-            string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            List<string> extra = new List<string>();
-            if (!string.IsNullOrEmpty(progFiles)) extra.Add(Path.Combine(progFiles, "nodejs", "node.exe"));
-            if (!string.IsNullOrEmpty(localAppData)) extra.Add(Path.Combine(localAppData, "Volta", "bin", "node.exe"));
-            if (!string.IsNullOrEmpty(localAppData)) extra.Add(Path.Combine(localAppData, "Programs", "nodejs", "node.exe"));
-            for (int i = 0; i < extra.Count; i++)
-            {
-                if (File.Exists(extra[i])) return extra[i];
-            }
-            if (!string.IsNullOrEmpty(appData))
-            {
-                string nvmRoot = Path.Combine(appData, "nvm");
-                if (Directory.Exists(nvmRoot))
-                {
-                    try
-                    {
-                        string[] dirs = Directory.GetDirectories(nvmRoot, "v*");
-                        Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
-                        for (int i = dirs.Length - 1; i >= 0; i--)
-                        {
-                            string cand = Path.Combine(dirs[i], "node.exe");
-                            if (File.Exists(cand)) return cand;
-                        }
-                    }
-                    catch { }
-                }
-            }
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), lad = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ad = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string[] extra = { string.IsNullOrEmpty(pf) ? "" : Path.Combine(pf, "nodejs", "node.exe"), string.IsNullOrEmpty(lad) ? "" : Path.Combine(lad, "Volta", "bin", "node.exe"), string.IsNullOrEmpty(lad) ? "" : Path.Combine(lad, "Programs", "nodejs", "node.exe") };
+            for (int i = 0; i < extra.Length; i++) if (!string.IsNullOrEmpty(extra[i]) && File.Exists(extra[i])) return extra[i];
+            if (!string.IsNullOrEmpty(ad)) { string nr = Path.Combine(ad, "nvm"); if (Directory.Exists(nr)) try { string[] ds = Directory.GetDirectories(nr, "v*"); Array.Sort(ds, StringComparer.OrdinalIgnoreCase); for (int i = ds.Length - 1; i >= 0; i--) { string c = Path.Combine(ds[i], "node.exe"); if (File.Exists(c)) return c; } } catch { } }
             return null;
         }
-
-        public static bool EnsureNativeDaemonRunning(string pluginDir, int? cdpPort = null, string preferredAgExe = null, Action<string> log = null)
-        {
-            if (string.Equals(Environment.GetEnvironmentVariable("AG_PRISM_NO_NATIVE_DAEMON"), "1", StringComparison.Ordinal))
-            {
-                return false;
-            }
-            if (string.IsNullOrEmpty(pluginDir)) return false;
-            string mainMjs = Path.Combine(pluginDir, Path.Combine("sidecars", Path.Combine("daemon", "main.mjs")));
-            if (!File.Exists(mainMjs)) return false;
+        private static bool IsNodeMajorAtLeast(string exe, int minMajor) {
+            if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) return false;
+            try { int fm = FileVersionInfo.GetVersionInfo(exe).FileMajorPart; if (fm > 0) return fm >= minMajor; } catch { }
+            try {
+                using (Process p = Process.Start(new ProcessStartInfo { FileName = exe, Arguments = "-v", UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true })) {
+                    if (p == null) return false;
+                    string ver = (p.StandardOutput.ReadToEnd() ?? "").Trim().TrimStart('v', 'V');
+                    if (!p.WaitForExit(2000) || p.ExitCode != 0) return false;
+                    int dot = ver.IndexOf('.'), maj;
+                    return int.TryParse(dot > 0 ? ver.Substring(0, dot) : ver, out maj) && maj >= minMajor;
+                }
+            } catch { return false; }
+        }
+        private static string HashPluginDirHex(string pluginDir) {
+            string norm = (pluginDir ?? "").Trim().TrimEnd('\\', '/').ToLowerInvariant();
+            uint h = 2166136261u;
+            for (int i = 0; i < norm.Length; i++) { h ^= norm[i]; h *= 16777619u; }
+            return h.ToString("x8");
+        }
+        public static bool EnsureNativeDaemonRunning(string pluginDir, int? cdpPort = null, string preferredAgExe = null, Action<string> log = null) {
+            if (string.Equals(Environment.GetEnvironmentVariable("AG_PRISM_NO_NATIVE_DAEMON"), "1", StringComparison.Ordinal) || string.IsNullOrEmpty(pluginDir)) return false;
+            string daemonDir = Path.Combine(pluginDir, Path.Combine("sidecars", "daemon"));
+            string bootMjs = Path.Combine(daemonDir, "boot.mjs"), mainMjs = Path.Combine(daemonDir, "main.mjs");
+            string entryMjs = File.Exists(bootMjs) ? bootMjs : mainMjs;
+            if (!File.Exists(entryMjs)) return false;
             if (IsNativeDaemonAlive(pluginDir)) return true;
-
-            string runtimeExe = FindAntigravityExecutable(preferredAgExe);
-            bool useElectronAsNode = !string.IsNullOrEmpty(runtimeExe);
-            if (!useElectronAsNode)
-            {
-                runtimeExe = FindFallbackNodeExecutable();
-            }
-            if (string.IsNullOrEmpty(runtimeExe) || !File.Exists(runtimeExe))
-            {
-                return false;
-            }
-
-            try
-            {
-                string args = "\"" + mainMjs + "\" --root \"" + pluginDir.TrimEnd('\\', '/') + "\"";
-                if (cdpPort.HasValue && cdpPort.Value > 0)
-                {
-                    args += " --port " + cdpPort.Value;
-                }
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = runtimeExe;
-                psi.Arguments = args;
-                psi.WorkingDirectory = Path.GetDirectoryName(mainMjs);
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                if (useElectronAsNode)
-                {
-                    psi.EnvironmentVariables["ELECTRON_RUN_AS_NODE"] = "1";
-                }
-                Process started = Process.Start(psi);
-                if (started == null) return false;
-
-                for (int i = 0; i < 25; i++)
-                {
-                    if (IsNativeDaemonAlive(pluginDir))
-                    {
-                        if (log != null)
-                        {
-                            log(InstallerI18n.TrFormat(
-                                "[✓] 已拉起原生五通道 Sidecar Daemon ({0})",
-                                "[✓] Started native 5-channel Sidecar Daemon ({0})",
-                                useElectronAsNode ? "ELECTRON_RUN_AS_NODE=1" : "node"
-                            ));
-                        }
-                        return true;
+            Mutex mtx = null; bool own = false;
+            try {
+                try { mtx = new Mutex(false, "Local\\ObsPrismDaemon_" + HashPluginDirHex(pluginDir)); try { own = mtx.WaitOne(3000); } catch (AbandonedMutexException) { own = true; } } catch { }
+                if (!own || IsNativeDaemonAlive(pluginDir)) return IsNativeDaemonAlive(pluginDir);
+                string nodeExe = FindFallbackNodeExecutable();
+                bool nodeOk = !string.IsNullOrEmpty(nodeExe) && IsNodeMajorAtLeast(nodeExe, 22);
+                if (!nodeOk && !string.IsNullOrEmpty(nodeExe) && log != null) log(InstallerI18n.Tr("[!] 检测到系统 Node < 22，回退宿主运行时", "[!] System node < 22; fallback host runtime"));
+                string agExe = FindAntigravityExecutable(preferredAgExe);
+                for (int pass = 0; pass < 2; pass++) {
+                    bool eNode = pass == 1 || !nodeOk; string exe = eNode ? agExe : nodeExe;
+                    if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) continue;
+                    string args = "\"" + entryMjs + "\" --root \"" + pluginDir.TrimEnd('\\', '/') + "\"" + (cdpPort.HasValue && cdpPort.Value > 0 ? " --port " + cdpPort.Value : "");
+                    var psi = new ProcessStartInfo { FileName = exe, Arguments = args, WorkingDirectory = Path.GetDirectoryName(entryMjs), UseShellExecute = false, CreateNoWindow = true };
+                    if (eNode) psi.EnvironmentVariables["ELECTRON_RUN_AS_NODE"] = "1";
+                    Process started = Process.Start(psi); if (started == null) continue;
+                    bool exitedEarly = false;
+                    var sw = Stopwatch.StartNew();
+                    while (sw.ElapsedMilliseconds < 9000) {
+                        if (IsNativeDaemonAlive(pluginDir)) { if (log != null) log(InstallerI18n.TrFormat("[✓] 已拉起原生五通道 Sidecar Daemon ({0})", "[✓] Started native 5-channel Sidecar Daemon ({0})", eNode ? "ELECTRON_RUN_AS_NODE=1" : "node")); return true; }
+                        try { if (started.HasExited) { exitedEarly = true; break; } } catch { }
+                        Thread.Sleep(120);
                     }
-                    try
-                    {
-                        if (started.HasExited) break;
-                    }
-                    catch { }
-                    Thread.Sleep(120);
+                    if (IsNativeDaemonAlive(pluginDir)) return true;
+                    if (!eNode && exitedEarly && !string.IsNullOrEmpty(agExe)) { if (log != null) log(InstallerI18n.Tr("[!] system node 早退，回退宿主运行时", "[!] system node exited early; fallback host")); continue; }
+                    break;
                 }
                 return IsNativeDaemonAlive(pluginDir);
-            }
-            catch
-            {
-                return false;
-            }
+            } catch { return false; }
+            finally { if (own && mtx != null) { try { mtx.ReleaseMutex(); } catch { } } if (mtx != null) { try { mtx.Dispose(); } catch { } } }
         }
-
-        private static void RemoveStaleDaemonLockIfMatches(string pluginDir, int stalePid)
-        {
+        private static void RemoveStaleDaemonLockIfMatches(string pluginDir, int stalePid) {
             if (string.IsNullOrEmpty(pluginDir) || stalePid <= 0) return;
-            try
-            {
-                if (ReadNativeDaemonPid(pluginDir) == stalePid)
-                {
-                    string pidPath = Path.Combine(pluginDir, ".daemon.pid");
-                    if (File.Exists(pidPath)) File.Delete(pidPath);
-                }
-            }
-            catch { }
+            try { if (ReadNativeDaemonPid(pluginDir) == stalePid) { string p = Path.Combine(pluginDir, ".daemon.pid"); if (File.Exists(p)) File.Delete(p); } } catch { }
         }
-
-        public static bool IsNativeDaemonAlive(string pluginDir)
-        {
+        public static bool IsNativeDaemonAlive(string pluginDir) {
             int? pid = ReadNativeDaemonPid(pluginDir);
             if (!pid.HasValue || pid.Value <= 0) return false;
             Process proc = null;
-            try
-            {
+            try {
                 proc = Process.GetProcessById(pid.Value);
-                if (proc.HasExited)
-                {
-                    lock (_daemonCacheLock)
-                    {
-                        if (_verifiedDaemonPid == pid.Value)
-                        {
-                            _verifiedDaemonPid = 0;
-                            _verifiedStartTicks = 0L;
-                        }
-                    }
-                    RemoveStaleDaemonLockIfMatches(pluginDir, pid.Value);
-                    return false;
-                }
-                long procStartTicks = 0L;
-                try { procStartTicks = proc.StartTime.ToUniversalTime().Ticks; } catch { procStartTicks = 0L; }
-                lock (_daemonCacheLock)
-                {
-                    if (_verifiedDaemonPid == pid.Value && _verifiedStartTicks == procStartTicks)
-                    {
-                        return true;
-                    }
-                }
-                if (IsExpectedPrismDaemonProcess(proc, pluginDir))
-                {
-                    lock (_daemonCacheLock)
-                    {
-                        _verifiedDaemonPid = pid.Value;
-                        _verifiedStartTicks = procStartTicks;
-                    }
-                    return true;
-                }
-                RemoveStaleDaemonLockIfMatches(pluginDir, pid.Value);
-                return false;
-            }
-            catch
-            {
-                lock (_daemonCacheLock)
-                {
-                    if (_verifiedDaemonPid == pid.Value)
-                    {
-                        _verifiedDaemonPid = 0;
-                        _verifiedStartTicks = 0L;
-                    }
-                }
-                RemoveStaleDaemonLockIfMatches(pluginDir, pid.Value);
-                return false;
-            }
-            finally
-            {
-                if (proc != null)
-                {
-                    try { proc.Dispose(); } catch { }
-                }
-            }
+                if (proc.HasExited) { lock (_daemonCacheLock) { if (_verifiedDaemonPid == pid.Value) { _verifiedDaemonPid = 0; _verifiedStartTicks = 0L; } } RemoveStaleDaemonLockIfMatches(pluginDir, pid.Value); return false; }
+                long procStartTicks = 0L; try { procStartTicks = proc.StartTime.ToUniversalTime().Ticks; } catch { procStartTicks = 0L; }
+                lock (_daemonCacheLock) { if (_verifiedDaemonPid == pid.Value && _verifiedStartTicks == procStartTicks) return true; }
+                if (IsExpectedPrismDaemonProcess(proc, pluginDir)) { lock (_daemonCacheLock) { _verifiedDaemonPid = pid.Value; _verifiedStartTicks = procStartTicks; } return true; }
+                long ageTicks = procStartTicks > 0L ? (DateTime.UtcNow.Ticks - procStartTicks) : -1L;
+                if (ageTicks >= 0L && ageTicks < TimeSpan.FromSeconds(8).Ticks) { string pn = (proc.ProcessName ?? "").ToLowerInvariant(); return pn.Contains("node") || pn.Contains("antigravity") || pn == "agy" || pn.Contains("electron"); }
+                RemoveStaleDaemonLockIfMatches(pluginDir, pid.Value); return false;
+            } catch {
+                lock (_daemonCacheLock) { if (_verifiedDaemonPid == pid.Value) { _verifiedDaemonPid = 0; _verifiedStartTicks = 0L; } }
+                RemoveStaleDaemonLockIfMatches(pluginDir, pid.Value); return false;
+            } finally { if (proc != null) { try { proc.Dispose(); } catch { } } }
         }
 
         public const string CdpOptInFlag = "--remote-debugging-port=0";
@@ -3172,6 +3013,7 @@ namespace AgyClaudeStyle
                         if (cmd.IndexOf("--type=", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                         if (cmd.IndexOf("--import=", StringComparison.OrdinalIgnoreCase) >= 0 ||
                             cmd.IndexOf("sidecar_sdk", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            cmd.IndexOf("boot.mjs", StringComparison.OrdinalIgnoreCase) >= 0 ||
                             cmd.IndexOf("main.mjs", StringComparison.OrdinalIgnoreCase) >= 0 ||
                             cmd.IndexOf("watch.js", StringComparison.OrdinalIgnoreCase) >= 0)
                         {
@@ -3179,7 +3021,7 @@ namespace AgyClaudeStyle
                         }
                         if (cmd.IndexOf("--remote-debugging-port", StringComparison.OrdinalIgnoreCase) >= 0)
                         {
-                            // A host process already opted into CDP is running
+                            // CDP active
                             return null;
                         }
                         if (candidate == null)
@@ -3396,7 +3238,7 @@ namespace AgyClaudeStyle
                     if (target != null) { try { target.Dispose(); } catch { } }
                 }
 
-                // Wait until single-instance lock holder is fully gone before spawning --remote-debugging-port=0
+                // Wait until lock holder exits before relaunch
                 int waited = 0;
                 while (waited < 5000)
                 {
@@ -3517,7 +3359,7 @@ namespace AgyClaudeStyle
                     "    try { w.__agPrismTelemetry?.sync?.(e); } catch {}\n" +
                     "    try { w.__agPrismEffortSlider?.sync?.(e); } catch {}\n" +
                     "    try { w.__agPrismThought?.sync?.(e); } catch {}\n" +
-                    "    try { w.__agPrismInlineDiff?.sync?.(e); } catch {}\n" +
+                    "    try { if (e && (e.inlineDiff === 'off' || e.inlineDiff === false)) w.__agPrismInlineDiff?.destroy?.(); else w.__agPrismInlineDiff?.sync?.(e); } catch {}\n" +
                     "    try { if (e.omniModule === 'off') w.__agPrismOmni?.destroy?.(); else w.__agPrismOmni?.sync?.(e, w.__agPrismOmniServerMeta || null); } catch {}\n" +
                     "    if (e && e.sidebarStudio !== 'on') {\n" +
                     "      try { w.__agPrismSidebar?.sync?.(e, w.__agPrismSidebarMeta || null); } catch {}\n" +
@@ -3527,7 +3369,7 @@ namespace AgyClaudeStyle
                     "    } else {\n" +
                     "      try { w.__agPrismSidebar?.sync?.(e, w.__agPrismSidebarMeta || null); } catch {}\n" +
                     "    }\n" +
-                    "    try { const hiMode = e.hostLocalization; const hiLang = e.language; const navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') w.__agPrismHostI18n?.setMode?.('on'); else if ((hiLang && hiLang !== 'zh-CN' && hiLang !== 'tr' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^(?:zh(?:$|-(?:cn|hans|sg)(?:-|$))|tr(?:$|-))/i.test(navL))) w.__agPrismHostI18n?.destroy?.(); else w.__agPrismHostI18n?.setMode?.('auto'); } catch {}\n" +
+                    "    try { const hiMode = e.hostLocalization; const hiLang = e.language; const navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') w.__agPrismHostI18n?.setMode?.('on'); else if ((hiLang && hiLang !== 'zh-CN' && hiLang !== 'tr' && hiLang !== 'vi' && hiLang !== 'pt-BR' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^(?:zh(?:$|-(?:cn|hans|sg)(?:-|$))|(?:tr|vi|pt)(?:$|-))/i.test(navL))) w.__agPrismHostI18n?.destroy?.(); else w.__agPrismHostI18n?.setMode?.('auto'); } catch {}\n" +
                     "    if (de) {\n" +
                     "      if (e && e.thoughtTranslate && e.thoughtTranslate !== 'off') de.setAttribute('data-ag-prism-thought-view', e.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');\n" +
                     "      else de.removeAttribute('data-ag-prism-thought-view');\n" +
@@ -3541,12 +3383,25 @@ namespace AgyClaudeStyle
             return sb.ToString();
         }
 
+        private static string ReadSafeFile(string dir, string rel)
+        {
+            string p = ResolveSafePluginFile(dir, rel);
+            if (string.IsNullOrEmpty(p)) return "";
+            try { return File.ReadAllText(p, Encoding.UTF8) ?? ""; } catch { return ""; }
+        }
+
+        private static string PrependParts(string dir, string s, string pfx, params string[] rels)
+        {
+            var c = new List<string>(rels.Length + 1);
+            foreach (string r in rels) { string t = ReadSafeFile(dir, r.IndexOf('/') >= 0 ? r : pfx + r); if (!string.IsNullOrEmpty(t)) c.Add(t); }
+            if (c.Count == 0) return s; c.Add(s); return string.Join(";\n", c);
+        }
+
         public static string BuildOmniClientExpression(string baseDir, PluginManifest manifest)
         {
-            string omniPath = Path.Combine(baseDir, Path.Combine("vendor", Path.Combine("omni-viewer", "omni-client.js")));
-            if (!File.Exists(omniPath)) return "";
-            string clientSource = File.ReadAllText(omniPath, Encoding.UTF8);
+            string clientSource = ReadSafeFile(baseDir, "vendor/omni-viewer/omni-client.js");
             if (string.IsNullOrEmpty(clientSource)) return "";
+            clientSource = PrependParts(baseDir, clientSource, "vendor/omni-viewer/", "omni-url-path.js", "omni-aux-overlay.js");
             Dictionary<string, object> config = ReadConfig(baseDir, manifest);
             string cfgJson = MiniJson.Stringify(config, false);
             string hashJson = MiniJson.StringifyString(ComputeHash(clientSource));
@@ -3679,29 +3534,10 @@ namespace AgyClaudeStyle
         public static string BuildThoughtExpression(string pluginDir, Dictionary<string, object> cfg)
         {
             if (!ShouldEnableThought(cfg)) return "";
-            string clientPath = ResolveSafePluginFile(pluginDir, "vendor/thought-translator/thought-client.js");
-            string settingsUiPath = ResolveSafePluginFile(pluginDir, "vendor/thought-translator/thought-settings-ui.js");
-            if (string.IsNullOrEmpty(clientPath) || string.IsNullOrEmpty(settingsUiPath)) return "";
-
-            string clientSource;
-            string settingsUiSource;
-            try
-            {
-                clientSource = File.ReadAllText(clientPath, Encoding.UTF8);
-                settingsUiSource = File.ReadAllText(settingsUiPath, Encoding.UTF8);
-            }
-            catch { return ""; }
+            string clientSource = ReadSafeFile(pluginDir, "vendor/thought-translator/thought-client.js");
+            string settingsUiSource = ReadSafeFile(pluginDir, "vendor/thought-translator/thought-settings-ui.js");
             if (string.IsNullOrEmpty(clientSource) || string.IsNullOrEmpty(settingsUiSource)) return "";
-            string verbsPath = ResolveSafePluginFile(pluginDir, "vendor/thought-translator/tool-step-verbs.js");
-            if (!string.IsNullOrEmpty(verbsPath))
-            {
-                try
-                {
-                    string verbsSource = File.ReadAllText(verbsPath, Encoding.UTF8);
-                    if (!string.IsNullOrEmpty(verbsSource)) clientSource = verbsSource + ";\n" + clientSource;
-                }
-                catch { }
-            }
+            clientSource = PrependParts(pluginDir, clientSource, "vendor/thought-translator/", "vendor/thought-translator/tool-step-verbs.js", "thought-markdown-pills.js", "thought-stream-dom.js");
 
             Dictionary<string, object> bootCfg = new Dictionary<string, object>(ReconcileConfigAliases(cfg), StringComparer.Ordinal);
             object rawModeObj;
@@ -3716,15 +3552,9 @@ namespace AgyClaudeStyle
             StringBuilder sb = new StringBuilder(clientSource.Length + settingsUiSource.Length + bootCfgJson.Length + 3072);
             sb.Append(SubchannelHostGuardPrefix).Append(
                 "  const getSettingsSec = () => { try { return document.getElementById?.('ag-cs-settings-sec') || document.getElementById?.('ag-prism-settings-sec') || null; } catch { return null; } };\n" +
-                "  const cleanupThought = () => {\n" +
-                "    try { window.__agPrismThought?.destroy?.(); } catch {}\n" +
-                "    try { document.querySelectorAll?.('[data-testid=\"prism-thought-ai-config\"]')?.forEach?.((el) => el.remove()); } catch {}\n" +
-                "    try { delete window.__agPrismThought; } catch {}\n" +
-                "    try { delete globalThis.__agPrismThought; } catch {}\n" +
-                "    try { delete window.__agPrismThoughtSettingsUi; } catch {}\n" +
-                "    try { delete globalThis.__agPrismThoughtSettingsUi; } catch {}\n" +
-                "    try { const sec = getSettingsSec(); if (sec) { sec.__prismThoughtUiHandle = null; sec.__prismMountThoughtUi?.(); } } catch {}\n" +
-                "  };\n" +
+                "  const cleanupThought = () => { try { "
+            ).Append(ThoughtRemoveExpression).Append(
+                "; } catch {} };\n" +
                 "  const getLiveCfg = () => { try { const st = window.__agPrism?.getState?.(); return st && st.cfg && typeof st.cfg === 'object' ? st.cfg : null; } catch { return null; } };\n" +
                 "  const bootCfg = ").Append(bootCfgJson).Append(";\n" +
                 "  const initialLiveCfg = getLiveCfg();\n" +
@@ -3777,6 +3607,19 @@ namespace AgyClaudeStyle
             "  return { ok: true, status: 'off' };\n" +
             "})()";
 
+        public static bool ShouldEnableInlineDiff(Dictionary<string, object> cfg)
+        {
+            if (cfg == null) return true;
+            Dictionary<string, object> reconciled = ReconcileConfigAliases(cfg);
+            object rawObj;
+            if (!reconciled.TryGetValue("inlineDiff", out rawObj) || rawObj == null) return true;
+            if (rawObj is bool) return (bool)rawObj;
+            string rawStr = rawObj as string;
+            if (string.IsNullOrEmpty(rawStr)) return true;
+            string raw = rawStr.Trim().ToLowerInvariant();
+            return raw != "off" && raw != "false" && raw != "0" && raw != "none";
+        }
+
         public static string BuildInlineDiffExpression(string baseDir, PluginManifest manifest)
         {
             Dictionary<string, object> config = ReadConfig(baseDir, manifest);
@@ -3785,13 +3628,10 @@ namespace AgyClaudeStyle
 
         public static string BuildInlineDiffExpression(string pluginDir, Dictionary<string, object> cfg)
         {
-            string clientPath = ResolveSafePluginFile(pluginDir, "vendor/inline-diff/inline-diff-client.js");
-            if (string.IsNullOrEmpty(clientPath)) return "";
-
-            string clientSource;
-            try { clientSource = File.ReadAllText(clientPath, Encoding.UTF8); }
-            catch { return ""; }
+            if (!ShouldEnableInlineDiff(cfg)) return "";
+            string clientSource = ReadSafeFile(pluginDir, "vendor/inline-diff/inline-diff-client.js");
             if (string.IsNullOrEmpty(clientSource)) return "";
+            clientSource = PrependParts(pluginDir, clientSource, "vendor/inline-diff/", "inline-diff-styles.js", "inline-diff-renderer.js");
 
             Dictionary<string, object> bootCfg = ReconcileConfigAliases(cfg);
             object rawInlineDiff;
@@ -3802,18 +3642,17 @@ namespace AgyClaudeStyle
 
             StringBuilder sb = new StringBuilder(clientSource.Length + bootCfgJson.Length + 2560);
             sb.Append(SubchannelHostGuardPrefix).Append(
-                "  const cleanupInlineDiff = () => {\n" +
-                "    try { (window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff)?.destroy?.(); } catch {}\n" +
-                "    try { document.getElementById?.('ag-prism-inline-diff-css')?.remove?.(); } catch {}\n" +
-                "    try { document.querySelectorAll?.('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu')?.forEach?.((el) => el.remove()); } catch {}\n" +
-                "    try { delete window.__agPrismInlineDiff; delete globalThis.__agPrismInlineDiff; delete window.__agPrismInlineDiffFactory; delete globalThis.__agPrismInlineDiffFactory; delete window.__agPrismInlineDiffResolve; } catch {}\n" +
-                "  };\n" +
+                "  const cleanupInlineDiff = () => { try { "
+            ).Append(InlineDiffRemoveExpression).Append(
+                "; } catch {} };\n" +
                 "  const getLiveCfg = () => { try { const st = window.__agPrism?.getState?.(); return st && st.cfg && typeof st.cfg === 'object' ? st.cfg : null; } catch { return null; } };\n" +
                 "  const bootCfg = ").Append(bootCfgJson).Append(";\n" +
                 "  const targetHash = ").Append(hashJson).Append(";\n" +
                 "  const mountOrReuse = () => {\n" +
                 "    if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) return { ok: false, status: 'skipped-non-host' };\n" +
-                "    const effectiveCfg = getLiveCfg() || bootCfg;\n" +
+                "    const liveCfg = getLiveCfg();\n" +
+                "    if (liveCfg && (liveCfg.inlineDiff === 'off' || liveCfg.inlineDiff === false)) { cleanupInlineDiff(); return { ok: true, status: 'off', skippedByLiveCfg: true }; }\n" +
+                "    const effectiveCfg = liveCfg || bootCfg;\n" +
                 "    const existing = window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff;\n" +
                 "    if (existing && !existing.getDebugState?.()?.destroyed && existing.__prismCodeHash === targetHash && typeof existing.sync === 'function') {\n" +
                 "      try { existing.sync(effectiveCfg); } catch {}\n" +
@@ -3842,6 +3681,7 @@ namespace AgyClaudeStyle
         {
             Dictionary<string, object> initCfg = new Dictionary<string, object>(ReadConfig(baseDir, manifest), StringComparer.Ordinal);
             string css = File.ReadAllText(Path.Combine(baseDir, "style.css"), Encoding.UTF8);
+            if (css.IndexOf("--ag-prism-bg-canvas", StringComparison.Ordinal) < 0) { string tok = ReadSafeFile(baseDir, "src/theme/prism-theme-tokens.css"); if (!string.IsNullOrEmpty(tok)) css = tok + "\n" + css; }
             string bundle = ReadRuntimeBundle(baseDir, manifest);
             string codeHash = ComputeHash(bundle);
             initCfg["binding"] = manifest.SettingBinding;

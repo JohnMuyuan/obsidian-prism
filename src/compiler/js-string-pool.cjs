@@ -473,7 +473,7 @@ function internAndPackModuleStrings(tokens, opts = null) {
     const varNames = activeItems.map((x) => x.varName);
     const joined = activeItems.map((x) => x.strVal).join(SEP);
     const packedExpr = packTextJsExpr(joined, opts && opts.maxDict > 0 ? opts.maxDict : 760);
-    return `{const[${varNames.join(',')}]=${packedExpr}.split(${JSON.stringify(SEP)});${bodyCode}}`;
+    return `{const[${varNames.join(',')}]=${packedExpr}.split("\\x7f");${bodyCode}}`;
   });
 }
 

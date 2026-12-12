@@ -16,7 +16,10 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
     private readonly string _ffmpegPath;
     private readonly int _width;
     private readonly int _height;
-    private readonly int _fps;
+    private int _targetFps;
+    private int _spawnedFps;
+    private int _spawnedGop;
+    private long _pendingGopSwitchSinceTick;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly object _procLock = new();
     private readonly object _writeLock = new();
@@ -26,6 +29,8 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
     private Stream? _stdin;
     private Task? _stdoutTask;
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _procCts;
+    private long _encoderGen;
     private bool _disposed;
     private bool _triedFallback;
     private long _accessUnitsEmitted;
@@ -45,7 +50,28 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
         ActiveEncoder = preferredEncoder;
         _width = width;
         _height = height;
-        _fps = fps;
+        _targetFps = Math.Clamp(fps, 1, 120);
+    }
+
+    private static int ComputeGopFrames(int fps) => Math.Clamp(fps, 12, 30);
+
+    public void UpdateTargetFps(int fps)
+    {
+        if (fps <= 0) return;
+        var nextFps = Math.Clamp(fps, 1, 120);
+        Volatile.Write(ref _targetFps, nextFps);
+        var nextGop = ComputeGopFrames(nextFps);
+        lock (_procLock)
+        {
+            if (nextGop != _spawnedGop)
+            {
+                if (_pendingGopSwitchSinceTick == 0) _pendingGopSwitchSinceTick = Environment.TickCount64;
+            }
+            else
+            {
+                _pendingGopSwitchSinceTick = 0;
+            }
+        }
     }
 
     public void Start(CancellationToken parentCt)
@@ -75,6 +101,16 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
             lock (_procLock)
             {
                 if (_disposed) return false;
+                var desiredFps = Math.Clamp(Volatile.Read(ref _targetFps), 1, 120);
+                var desiredGop = ComputeGopFrames(desiredFps);
+                if (_process is not null && !_process.HasExited
+                    && _pendingGopSwitchSinceTick > 0
+                    && desiredGop != _spawnedGop
+                    && Environment.TickCount64 - _pendingGopSwitchSinceTick >= 500)
+                {
+                    KillProcessLocked();
+                    SpawnProcessLocked(ActiveEncoder);
+                }
                 proc = _process;
                 stdin = _stdin;
             }
@@ -150,6 +186,12 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
             RedirectStandardError = true
         };
 
+        var spawnFps = Math.Clamp(Volatile.Read(ref _targetFps), 1, 120);
+        var spawnGop = ComputeGopFrames(spawnFps);
+        _spawnedFps = spawnFps;
+        _spawnedGop = spawnGop;
+        _pendingGopSwitchSinceTick = 0;
+
         var args = psi.ArgumentList;
         args.Add("-hide_banner");
         args.Add("-loglevel");
@@ -167,7 +209,7 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
         args.Add("-s");
         args.Add($"{_width}x{_height}");
         args.Add("-r");
-        args.Add(_fps.ToString());
+        args.Add(spawnFps.ToString());
         args.Add("-i");
         args.Add("pipe:0");
         args.Add("-c:v");
@@ -211,7 +253,7 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
         args.Add("-bf");
         args.Add("0");
         args.Add("-g");
-        args.Add(_fps.ToString());
+        args.Add(spawnGop.ToString());
         args.Add("-pix_fmt");
         args.Add("yuv420p");
         args.Add("-flush_packets");
@@ -220,6 +262,18 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
         args.Add("flv");
         args.Add("pipe:1");
 
+        var taskGen = Interlocked.Increment(ref _encoderGen);
+        lock (_cacheLock)
+        {
+            _lastSps = null;
+            _lastPps = null;
+            _latestKeyframePacket = null;
+        }
+        try { _procCts?.Cancel(); } catch { }
+        try { _procCts?.Dispose(); } catch { }
+        var procCts = CancellationTokenSource.CreateLinkedTokenSource(_cts!.Token);
+        _procCts = procCts;
+
         var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start ffmpeg process");
         proc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Console.Error.WriteLine($"[wgc-ffmpeg] {e.Data}"); };
         proc.BeginErrorReadLine();
@@ -227,8 +281,8 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
         _process = proc;
         _stdin = proc.StandardInput.BaseStream;
         var stdout = proc.StandardOutput.BaseStream;
-        var ct = _cts!.Token;
-        _stdoutTask = Task.Run(() => ReadFlvStreamAsync(stdout, ct), ct);
+        var ct = procCts.Token;
+        _stdoutTask = Task.Run(() => ReadFlvStreamAsync(stdout, taskGen, procCts, ct), ct);
     }
 
     private static async Task<bool> ReadExactlyAsync(Stream stream, byte[] buffer, int count, CancellationToken ct)
@@ -243,7 +297,10 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
         return true;
     }
 
-    private async Task ReadFlvStreamAsync(Stream stdout, CancellationToken ct)
+    private bool IsCurrentGeneration(long taskGen, CancellationToken ct) =>
+        !_disposed && !ct.IsCancellationRequested && taskGen == Volatile.Read(ref _encoderGen);
+
+    private async Task ReadFlvStreamAsync(Stream stdout, long taskGen, CancellationTokenSource procCts, CancellationToken ct)
     {
         var header = new byte[9];
         var tagHeader = new byte[15]; // 4B prevTagSize + 11B FLV tag header
@@ -262,7 +319,7 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
                 if (!await ReadExactlyAsync(stdout, tagBuf, extra, ct).ConfigureAwait(false)) return;
             }
 
-            while (!ct.IsCancellationRequested)
+            while (IsCurrentGeneration(taskGen, ct))
             {
                 if (!await ReadExactlyAsync(stdout, tagHeader, 15, ct).ConfigureAwait(false)) break;
                 var tagType = tagHeader[4];
@@ -275,9 +332,10 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
                 }
                 if (!await ReadExactlyAsync(stdout, tagBuf, dataSize, ct).ConfigureAwait(false)) break;
 
+                if (!IsCurrentGeneration(taskGen, ct)) break;
                 if (tagType == 0x09 && dataSize >= 5)
                 {
-                    ProcessFlvVideoTag(tagBuf.AsSpan(0, dataSize), currentAu, ref nalLengthSize);
+                    ProcessFlvVideoTag(tagBuf.AsSpan(0, dataSize), currentAu, ref nalLengthSize, taskGen, ct);
                 }
             }
         }
@@ -289,9 +347,13 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
         {
             // 读取管道结束
         }
+        finally
+        {
+            try { procCts.Cancel(); } catch { }
+        }
     }
 
-    private void ProcessFlvVideoTag(ReadOnlySpan<byte> payload, MemoryStream currentAu, ref int nalLengthSize)
+    private void ProcessFlvVideoTag(ReadOnlySpan<byte> payload, MemoryStream currentAu, ref int nalLengthSize, long taskGen, CancellationToken ct)
     {
         var codecId = payload[0] & 0x0F;
         if (codecId != 7 || payload.Length < 5) return; // Only AVC (H.264)
@@ -300,7 +362,7 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
         var data = payload.Slice(5);
         if (avcPacketType == 0)
         {
-            ParseAvcDecoderConfig(data, ref nalLengthSize);
+            ParseAvcDecoderConfig(data, ref nalLengthSize, taskGen, ct);
             return;
         }
         if (avcPacketType != 1 || data.Length <= nalLengthSize) return;
@@ -314,6 +376,7 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
         var offset = 0;
         while (offset + nalLengthSize <= data.Length)
         {
+            if (!IsCurrentGeneration(taskGen, ct)) return;
             var naluLen = 0;
             for (var b = 0; b < nalLengthSize; b++)
             {
@@ -334,12 +397,20 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
 
             if (nalType == 7)
             {
-                _lastSps = annexB;
+                lock (_cacheLock)
+                {
+                    if (!IsCurrentGeneration(taskGen, ct)) return;
+                    _lastSps = annexB;
+                }
                 auHasSps = true;
             }
             else if (nalType == 8)
             {
-                _lastPps = annexB;
+                lock (_cacheLock)
+                {
+                    if (!IsCurrentGeneration(taskGen, ct)) return;
+                    _lastPps = annexB;
+                }
                 auHasPps = true;
             }
             else if (nalType == 5)
@@ -355,13 +426,13 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
             currentAu.Write(annexB);
         }
 
-        if (auHasVcl && currentAu.Length > 0)
+        if (auHasVcl && currentAu.Length > 0 && IsCurrentGeneration(taskGen, ct))
         {
-            FlushAccessUnit(currentAu, auIsKey, auHasSps, auHasPps);
+            FlushAccessUnit(currentAu, auIsKey, auHasSps, auHasPps, taskGen, ct);
         }
     }
 
-    private void ParseAvcDecoderConfig(ReadOnlySpan<byte> cfg, ref int nalLengthSize)
+    private void ParseAvcDecoderConfig(ReadOnlySpan<byte> cfg, ref int nalLengthSize, long taskGen, CancellationToken ct)
     {
         if (cfg.Length < 7) return;
         nalLengthSize = (cfg[4] & 0x03) + 1;
@@ -375,7 +446,11 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
             var sps = new byte[4 + len];
             sps[3] = 1;
             cfg.Slice(pos, len).CopyTo(sps.AsSpan(4));
-            _lastSps = sps;
+            lock (_cacheLock)
+            {
+                if (!IsCurrentGeneration(taskGen, ct)) return;
+                _lastSps = sps;
+            }
             pos += len;
         }
         if (pos >= cfg.Length) return;
@@ -388,18 +463,28 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
             var pps = new byte[4 + len];
             pps[3] = 1;
             cfg.Slice(pos, len).CopyTo(pps.AsSpan(4));
-            _lastPps = pps;
+            lock (_cacheLock)
+            {
+                if (!IsCurrentGeneration(taskGen, ct)) return;
+                _lastPps = pps;
+            }
             pos += len;
         }
     }
 
-    private void FlushAccessUnit(MemoryStream currentAu, bool isKey, bool hasSps, bool hasPps)
+    private void FlushAccessUnit(MemoryStream currentAu, bool isKey, bool hasSps, bool hasPps, long taskGen, CancellationToken ct)
     {
         var auLen = (int)currentAu.Length;
-        if (auLen <= 0) return;
+        if (auLen <= 0 || !IsCurrentGeneration(taskGen, ct)) return;
 
-        var spsPrefix = (isKey && !hasSps) ? _lastSps : null;
-        var ppsPrefix = (isKey && !hasPps) ? _lastPps : null;
+        byte[]? spsPrefix;
+        byte[]? ppsPrefix;
+        lock (_cacheLock)
+        {
+            if (!IsCurrentGeneration(taskGen, ct)) return;
+            spsPrefix = (isKey && !hasSps) ? _lastSps : null;
+            ppsPrefix = (isKey && !hasPps) ? _lastPps : null;
+        }
         var prefixLen = (spsPrefix?.Length ?? 0) + (ppsPrefix?.Length ?? 0);
 
         var packet = new byte[10 + prefixLen + auLen];
@@ -422,14 +507,16 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
         }
         Buffer.BlockCopy(currentAu.GetBuffer(), 0, packet, offset, auLen);
 
-        if (isKey && (_lastSps is not null && _lastPps is not null))
+        lock (_cacheLock)
         {
-            lock (_cacheLock)
+            if (!IsCurrentGeneration(taskGen, ct)) return;
+            if (isKey && _lastSps is not null && _lastPps is not null)
             {
                 _latestKeyframePacket = packet;
             }
         }
 
+        if (!IsCurrentGeneration(taskGen, ct)) return;
         var auIdx = Interlocked.Increment(ref _accessUnitsEmitted);
         if (auIdx == 1) Console.Error.WriteLine($"[wgc-diag] first_au enc={ActiveEncoder} key={isKey} bytes={packet.Length}");
         AccessUnitReady?.Invoke(packet, isKey);
@@ -459,6 +546,18 @@ internal sealed class H264StreamEncoder : IVideoStreamEncoder
 
     private void KillProcessLocked()
     {
+        Interlocked.Increment(ref _encoderGen);
+        try { _procCts?.Cancel(); } catch { }
+        try { _procCts?.Dispose(); } catch { }
+        _procCts = null;
+
+        lock (_cacheLock)
+        {
+            _lastSps = null;
+            _lastPps = null;
+            _latestKeyframePacket = null;
+        }
+
         try
         {
             _stdin?.Dispose();

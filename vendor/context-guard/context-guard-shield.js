@@ -65,7 +65,7 @@
 
   function markNoTranslate(el) {
     if (!el || typeof el.setAttribute !== 'function') return el;
-    for (const [k, v] of [['data-ag-prism-cg-owned', '1'], ['data-ag-no-i18n', '1'], ['translate', 'no'], ['data-no-translate', 'true'], ['data-ag-localization-skip', 'true'], ['data-antigravity-zh-skip', '1']]) {
+    for (const [k, v] of [['data-ag-prism-cg-owned', '1'], ['data-ag-no-i18n', '1'], ['translate', 'no'], ['data-no-translate', 'true'], ['data-ag-localization-skip', 'true'], ['data-antigravity-zh-skip', '1'], ['data-agi18n-ignore', 'true']]) {
       el.setAttribute(k, v);
     }
     return el;
@@ -126,6 +126,8 @@
     const getTop = desc ? () => Number(desc.get.call(vp)) || 0 : () => rawTop;
     const setTop = desc ? (v) => safe(() => desc.set.call(vp, v)) : (v) => { rawTop = Math.max(0, Number(v) || 0); };
 
+    const shieldWin = ctx.win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const isMidCruise = () => Boolean(shieldWin?.__agPrismMiddleScrollActive || G?.__agPrismMiddleScrollActive);
     let pinned = getTop(), intentUntil = 0, dy = 0, drag = false, rel = false, sawSt = false, relT = null, topOv = false;
     const t0 = nowFn(), sL = [], ovs = [];
     const shieldTopGet = () => getTop();
@@ -164,7 +166,12 @@
 
     safe(() => {
       if (!hadTop || ownTop?.configurable !== false) {
-        Object.defineProperty(vp, 'scrollTop', { configurable: true, enumerable: Boolean(ownTop?.enumerable), get: shieldTopGet, set: () => {} });
+        Object.defineProperty(vp, 'scrollTop', {
+          configurable: true,
+          enumerable: Boolean(ownTop?.enumerable),
+          get: shieldTopGet,
+          set: (v) => { if (isMidCruise()) { setTop(v); pinned = getTop(); mark(320); } },
+        });
         topOv = true;
       }
     });
@@ -186,9 +193,10 @@
       if (ev?.target?.closest?.('[data-testid="conversation-row-sidebar"]')) { release(); return; }
       const btn = ev?.target?.closest?.('button');
       if (btn && /scroll.?to.?bottom|\u6eda\u52a8\u5230\u5e95\u90e8|\u56de\u5230\u6700\u65b0/i.test(`${ga(btn, 'aria-label') || ''} ${ga(btn, 'data-testid') || ''} ${btn.textContent || ''}`)) { release(); return; }
+      if (ev?.button === 1 && (ev?.target === vp || vp.contains?.(ev?.target))) { dy = 0; drag = true; onUserScrollAt(nowFn()); mark(600); return; }
       if (ev?.target === vp || vp.contains?.(ev?.target)) { drag = true; mark(450); }
     };
-    const onPM = (ev) => { if (drag && (ev?.buttons === undefined || ev.buttons > 0)) mark(350); };
+    const onPM = (ev) => { if (isMidCruise() || (drag && (ev?.buttons === undefined || ev.buttons > 0))) mark(350); };
     const onPU = () => { if (drag) { drag = false; mark(220); } };
     const onPC = () => { drag = false; };
     const onKD = (ev) => {
@@ -199,6 +207,7 @@
     const onSc = () => {
       if (rel || isDestroyed()) return;
       const cur = getTop();
+      if (isMidCruise()) { mark(320); pinned = cur; return; }
       if ((!isIntent() || (dy < 0 && cur - pinned > 260)) && Math.abs(cur - pinned) > 1) { setTop(pinned); return; }
       pinned = cur;
       if (isIntent() && dy > 0 && (Number(vp.scrollHeight) || 0) - (Number(vp.clientHeight) || 0) - cur <= 24) release();
@@ -281,7 +290,6 @@
       bNow.addEventListener('click', (ev) => {
         ev?.preventDefault?.(); ev?.stopPropagation?.();
         if (getSafetyBlocker()) { stopCountdown(); return; }
-        stopCountdown();
         triggerSilentCompact();
       });
       acts.append(bCancel, bSnooze, bNow);
@@ -317,6 +325,7 @@
       sr.appendChild(state.cardStyleEl);
     }
     if (!state.cardSectionEl || state.cardSectionEl.parentNode !== card) {
+      state.cardSig = '';
       const sec = markNoTranslate(doc.createElement('section')), hd = doc.createElement('div'), lbl = doc.createElement('span'), clrBtn = doc.createElement('button'), seg = doc.createElement('div');
       sec.className = 'ag-pcg-sec'; sa(sec, 'data-testid', 'ag-prism-context-guard-sec');
       hd.className = 'ag-pcg-hd'; lbl.className = 'ag-pcg-lbl';
@@ -334,21 +343,338 @@
       if (note && note.parentNode === card) card.insertBefore(sec, note); else card.appendChild(sec);
       state.cardSectionEl = sec;
     }
+    const titleTxt = tCopy('title', idx), titleTip = tCopy('titleTip', idx);
+    const clearTxt = tCopy('clearBtn', idx), clearTip = tCopy('clearTip', idx), offTxt = tCopy('off', idx);
+    const sig = `${idx}|${cfg.threshold}|${titleTxt}|${titleTip}|${clearTxt}|${clearTip}|${offTxt}`;
+    if (state.cardSig === sig) return true;
+    state.cardSig = sig;
     const lblEl = q(state.cardSectionEl, '.ag-pcg-lbl'), clrEl = q(state.cardSectionEl, '.ag-pcg-clr');
-    if (lblEl) { lblEl.textContent = tCopy('title', idx); lblEl.title = tCopy('titleTip', idx); }
-    if (clrEl) { clrEl.textContent = tCopy('clearBtn', idx); clrEl.title = tCopy('clearTip', idx); }
+    if (lblEl) {
+      if (lblEl.textContent !== titleTxt) lblEl.textContent = titleTxt;
+      if (lblEl.title !== titleTip) lblEl.title = titleTip;
+    }
+    if (clrEl) {
+      if (clrEl.textContent !== clearTxt) clrEl.textContent = clearTxt;
+      if (clrEl.title !== clearTip) clrEl.title = clearTip;
+    }
     for (const b of qa(state.cardSectionEl, 'button[data-ag-pcg-th]')) {
-      const v = ga(b, 'data-ag-pcg-th');
-      b.textContent = v === 'off' ? tCopy('off', idx) : `${v}%`;
-      sa(b, 'aria-pressed', String(cfg.threshold === v));
+      const v = ga(b, 'data-ag-pcg-th'), nxt = v === 'off' ? offTxt : `${v}%`, pr = String(cfg.threshold === v);
+      if (b.textContent !== nxt) b.textContent = nxt;
+      if (ga(b, 'aria-pressed') !== pr) sa(b, 'aria-pressed', pr);
     }
     return true;
   }
 
+  const CID_GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const SIDE_PANEL_SEL = '[data-side-panel-focus-scope="true"], [data-testid="side-question-panel"], [data-testid="subagent-tab-conversation"]';
+  const DIFF_SKIP_SEL = '[data-testid="changed-files-card"], .monaco-diff-editor';
+  const APPROVAL_CONTAINER_SEL = [
+    '[data-testid="ask-question-entry"]:not([data-testid="ask-question-entry-readonly"])',
+    '[data-testid="ask-question-option"]:not([aria-disabled="true"])',
+    '[data-testid="run-command-confirmation"]',
+    '[data-testid="command-approval-card"]',
+    '[data-testid="tool-approval-card"]',
+    '[data-testid="takeover-banner"]',
+    '[data-testid="takeover-dialog"]',
+    '[data-testid="user-takeover-prompt"]',
+    '[data-testid="permission-prompt"]',
+    '[data-testid="confirm-action-card"]',
+  ].join(', ');
+  const APPROVAL_BTN_SEL = [
+    '[data-testid="run-command-button"]',
+    '[data-testid="run-command-confirm-button"]',
+    '[data-testid="accept-command-button"]',
+    '[data-testid="approve-command-button"]',
+    '[data-testid="approve-tool-button"]',
+    '[data-testid="takeover-continue-button"]',
+  ].join(', ');
+  const DIALOG_SKIP_SEL = '[role="dialog"], .agy-overlay, [data-testid="overview-panel"]';
+  const STREAM_INDICATOR_SEL = '[data-testid="input-cancel-button"], [data-testid="stop-button"], [data-testid="cancel-button"], [data-is-streaming="true"], [data-streaming="true"], [aria-busy="true"]';
+  const PULSE_BAR_SEL = '#ag-prism-pulse-bar, [data-ag-prism-pulse-bar="true"], #ag-pulse-status-bar, [data-ag-pulse-bar="true"]';
+  const HIDDEN_CLASS_RE = /(?:^|\s)(?:hidden|invisible)(?:\s|$)/;
+  const inSidePanel = (n) => Boolean(n?.closest?.(SIDE_PANEL_SEL));
+  const isNodeVisible = (el) => {
+    if (!el || el.hidden === true || el.isConnected === false) return false;
+    if (ga(el, 'aria-hidden') === 'true' || ga(el, 'hidden') !== null) return false;
+    if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
+    if (el.classList?.contains?.('hidden') || el.classList?.contains?.('invisible') || (!el.classList && HIDDEN_CLASS_RE.test(String(el.className || '')))) return false;
+    if (el.closest?.('[hidden], [inert], [aria-hidden="true"], .hidden, .invisible')) return false;
+    if (typeof el.checkVisibility === 'function') {
+      try { if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false; } catch {}
+    }
+    if (typeof el.getBoundingClientRect === 'function') {
+      const rect = safe(() => el.getBoundingClientRect());
+      if (rect && (rect.width <= 0 || rect.height <= 0)) return false;
+    }
+    return true;
+  };
+  const isClickable = (b) => Boolean(b && !inSidePanel(b) && !b.disabled && !b.hasAttribute?.('disabled') && ga(b, 'aria-disabled') !== 'true' && typeof b.click === 'function');
+
+  function readPanePulseBarPct(cid, cv, win) {
+    if (!CID_GUID_RE.test(cid) || !cv) return null;
+    const urlMatch = String(win?.location?.pathname || '').match(/\/c\/([0-9a-f-]{36})/i);
+    const urlCid = urlMatch && urlMatch[1] ? urlMatch[1].toLowerCase() : '';
+    if (urlCid && urlCid !== cid) return null;
+    for (const bar of qa(cv, PULSE_BAR_SEL)) {
+      if (!bar || inSidePanel(bar)) continue;
+      const barCv = bar.closest?.('[data-testid="conversation-view"]');
+      if (barCv && barCv !== cv) continue;
+      const barAttrCid = String(ga(bar, 'data-cascade-id') || ga(bar, 'data-conversation-id') || ga(bar, 'data-ag-prism-cid') || '').trim().toLowerCase();
+      if (barAttrCid && barAttrCid !== cid) continue;
+      const telApi = win?.__agPrismTelemetry;
+      const telSnap = telApi?.getSnapshotForBar ? safe(() => telApi.getSnapshotForBar(bar)) : null;
+      const telCid = String(telSnap?.conversationId || telSnap?.cascadeId || telSnap?.speed?.conversationId || '').trim().toLowerCase();
+      if (telCid && telCid !== cid) continue;
+      if (telSnap && (telSnap.connection === 'local-estimate' || telSnap.source === 'local-estimate')) continue;
+      const cvAttrCid = String(ga(cv, 'data-cascade-id') || ga(cv?.closest?.('[data-cascade-id]'), 'data-cascade-id') || '').trim().toLowerCase();
+      if (!(barAttrCid === cid || telCid === cid || (!telApi && cvAttrCid === cid))) continue;
+      const pm = /(\d+(?:\.\d+)?)\s*%/.exec(bar.shadowRoot?.getElementById?.('context-percent')?.textContent || '');
+      if (pm) return Math.round(Number(pm[1]));
+    }
+    return null;
+  }
+
+  function readFiberSlot(rootFiber) {
+    for (let fiber = rootFiber, hops = 0; fiber && hops < 24; fiber = fiber.return, hops++) {
+      const props = fiber.memoizedProps;
+      const val = props?.cascadeId || props?.conversationId || props?.activeConversationId;
+      if (typeof val === 'string' && CID_GUID_RE.test(val.trim())) return val.trim().toLowerCase();
+    }
+    return '';
+  }
+
+  function findFiberCid(startEl, cache = null, routeKey = '', fresh = false) {
+    return safe(() => {
+      if (!startEl || startEl.isConnected === false) return '';
+      if (cache && !cache.dirty && cache.cv === startEl && cache.route === routeKey && cache.domNode?.isConnected !== false) {
+        if (!fresh && cache.cid) return cache.cid;
+        if (cache.propKey) {
+          const fastHit = readFiberSlot(cache.domNode?.[cache.propKey]);
+          if (fastHit) { cache.cid = fastHit; cache.dirty = false; return fastHit; }
+          if (fresh) { cache.cid = ''; cache.dirty = true; }
+        }
+      }
+      for (let domNode = startEl, depth = 0; domNode && depth < 4; domNode = domNode.parentElement, depth++) {
+        for (const propKey in domNode) {
+          if (propKey[0] !== '_' || !propKey.startsWith('__react')) continue;
+          const rootFiber = domNode[propKey];
+          if (!rootFiber?.return) continue;
+          const hit = readFiberSlot(rootFiber);
+          if (hit) {
+            if (cache) Object.assign(cache, { dirty: false, cv: startEl, route: routeKey, domNode, propKey, cid: hit });
+            return hit;
+          }
+        }
+      }
+      if (cache && fresh) { cache.cid = ''; cache.dirty = true; }
+      return '';
+    }) || '';
+  }
+
+  function detectCascadeIdHelper(findConvView, win, cache = null, fresh = false) {
+    return safe(() => {
+      const cv = findConvView();
+      const cid = ga(cv, 'data-cascade-id') || ga(cv?.closest?.('[data-cascade-id]'), 'data-cascade-id') || '';
+      if (cid && CID_GUID_RE.test(cid.trim())) return cid.trim().toLowerCase();
+      const loc = win?.location, routeKey = loc ? `${loc.pathname || ''}|${loc.search || ''}|${loc.hash || ''}` : '';
+      const fiberCid = cv ? findFiberCid(cv, cache, routeKey, fresh) : '';
+      if (fiberCid) return fiberCid;
+      const m = String(loc?.pathname || '').match(/\/c\/([0-9a-f-]{36})/i);
+      return m && m[1] ? m[1].toLowerCase() : 'default-session';
+    }) || 'default-session';
+  }
+
+  function hookHistoryNav(win, onRouteChange) {
+    const hist = win?.history;
+    if (!hist || (typeof hist.pushState !== 'function' && typeof hist.replaceState !== 'function')) return null;
+    const sym = Symbol.for('agPrism.historyHook');
+    let hook = win[sym];
+    const pStale = typeof hist.pushState !== 'function' || hist.pushState !== hook?.wrapPush;
+    const rStale = typeof hist.replaceState !== 'function' || hist.replaceState !== hook?.wrapReplace;
+    if (!hook || (pStale && rStale)) {
+      const origPush = typeof hist.pushState === 'function' ? hist.pushState : null;
+      const origReplace = typeof hist.replaceState === 'function' ? hist.replaceState : null;
+      hook = { origPush, origReplace, wrapPush: null, wrapReplace: null, listeners: new Set() };
+      const emit = () => { for (const fn of Array.from(hook.listeners)) safe(fn); };
+      try {
+        if (origPush) {
+          hook.wrapPush = function () { const r = origPush.apply(this, arguments); emit(); return r; };
+          hist.pushState = hook.wrapPush;
+        }
+        if (origReplace) {
+          hook.wrapReplace = function () { const r = origReplace.apply(this, arguments); emit(); return r; };
+          hist.replaceState = hook.wrapReplace;
+        }
+      } catch {
+        return null;
+      }
+      win[sym] = hook;
+    }
+    hook.listeners.add(onRouteChange);
+    return () => {
+      hook.listeners.delete(onRouteChange);
+      if (!hook.listeners.size) {
+        safe(() => {
+          if (hook.origPush && hist.pushState === hook.wrapPush) hist.pushState = hook.origPush;
+          if (hook.origReplace && hist.replaceState === hook.wrapReplace) hist.replaceState = hook.origReplace;
+        });
+        if (win[sym] === hook) delete win[sym];
+      }
+    };
+  }
+
+  function writeComposer({ doc, win, readDraft, findComposer }, text, { allowEmptyOnly = true } = {}) {
+    if (allowEmptyOnly && readDraft().length > 0) return { ok: false, reason: 'draft-present' };
+    const ed = findComposer();
+    if (!ed) return { ok: false, reason: 'no-editor' };
+    try {
+      try { ed.focus?.({ preventScroll: true }); } catch { ed.focus?.(); }
+      const tag = String(ed.tagName || '').toUpperCase();
+      if (tag === 'TEXTAREA' || tag === 'INPUT') {
+        ed.value = text;
+        ed.dispatchEvent?.(new (win.Event || Event)('input', { bubbles: true }));
+      } else {
+        safe(() => {
+          const sel = win?.getSelection?.() || doc?.getSelection?.();
+          if (sel?.removeAllRanges && doc?.createRange) {
+            const range = doc.createRange();
+            range.selectNodeContents(ed); range.collapse(false);
+            sel.removeAllRanges(); sel.addRange(range);
+          }
+        });
+        if (!(typeof doc.execCommand === 'function' && doc.execCommand('insertText', false, text))) {
+          ed.textContent = text;
+          ed.dispatchEvent?.(new (win.Event || Event)('input', { bubbles: true }));
+        }
+      }
+      return { ok: true, editor: ed };
+    } catch { return { ok: false, reason: 'insert-failed' }; }
+  }
+
+  function findSlashCompactTarget(doc) {
+    for (const el of qa(doc, '[id^="typeahead-item-"][role="option"], [role="option"], [data-testid*="command-item"]')) {
+      if (!el || ga(el, 'aria-disabled') === 'true' || q(el, '[data-testid="menu-category-row"], [aria-disabled="true"]')) continue;
+      const id = String(ga(el, 'id') || ''), tid = String(ga(el, 'data-testid') || '').toLowerCase();
+      if (!(id.startsWith('typeahead-item-') || tid.includes('command-item') || el.closest?.('[role="listbox"], [data-testid*="slash"], [data-testid*="typeahead"]'))) continue;
+      const lbl = q(el, '[data-testid="menu-option-label"]');
+      if (lbl) {
+        const lv = String(lbl.textContent || '').trim().toLowerCase();
+        if (lv === 'compact' || lv === '/compact') return { opt: el, clickTarget: lbl };
+        continue;
+      }
+      if (/(?:^|\s)\/compact(?:\s|$)|^compact(?:\s|$)/.test(String(el.textContent || ga(el, 'data-value') || '').trim().toLowerCase())) {
+        return { opt: el, clickTarget: el };
+      }
+    }
+    return null;
+  }
+
+  function clickSendBtn(ed, isClickable) {
+    const box = ed?.closest?.('[data-testid="agent-input-box"], .surface-composer-card') || ed?.closest?.('form') || null;
+    if (!box) return false;
+    for (const sel of ['[data-testid="input-send-button"]', '[data-testid="send-button"]', 'button[aria-label*="Send" i]', 'button[type="submit"]']) {
+      const btn = qa(box, sel).find(isClickable);
+      if (btn) { btn.click(); return true; }
+    }
+    return false;
+  }
+
+  function buildCleanBriefHelper({ lang, doc, win, findConvView }, focusText = '') {
+    const idx = resolveLocaleIdx(lang, doc, win), cv = findConvView() || doc;
+    const uNodes = qa(cv, '[data-testid="user-message-bubble"]');
+    const aNodes = qa(cv, '[data-testid="planner-response-text"], [data-testid="agent-response"]');
+    const g = redactText(uNodes[0]?.textContent || '').slice(0, 260);
+    const lu = uNodes.length > 1 ? redactText(uNodes[uNodes.length - 1]?.textContent || '').slice(0, 220) : '';
+    const la = redactText(aNodes[aNodes.length - 1]?.textContent || '').slice(0, 380);
+    const lines = [tCopy('briefHead', idx)];
+    if (g) lines.push(`- ${tCopy('briefGoal', idx)}: ${g}`);
+    if (lu) lines.push(`- ${tCopy('briefLatest', idx)}: ${lu}`);
+    if (la) lines.push(`- ${tCopy('briefLatest', idx)}: ${la}`);
+    if (focusText) lines.push(`- ${tCopy('briefNext', idx)}: ${redactText(focusText).slice(0, 220)}`);
+    lines.push('', tCopy('briefTail', idx));
+    return lines.join('\n').slice(0, 1200);
+  }
+
+  function findNewConvTriggerHelper(doc, win) {
+    return safe(() => {
+      const pm = /[?&]project=([^&#]+)/.exec(String(win?.location?.search || '')), pid = pm ? decodeURIComponent(pm[1]) : '';
+      const links = qa(doc, 'a[href]').filter(isClickable);
+      if (pid) {
+        const ex = links.find((a) => { const h = String(ga(a, 'href') || ''); return h === `/?project=${pid}` || h.endsWith(`/?project=${pid}`); });
+        if (ex) return ex;
+      }
+      for (const sel of ['[data-testid="new-conversation-button"]', '[data-testid="app-icon-new-conversation-button"]']) {
+        const hit = qa(doc, sel).find(isClickable);
+        if (hit) return hit;
+      }
+      const ariaHit = qa(doc, 'button[aria-label]').find((b) => isClickable(b) && /new\s+(?:conversation|chat)/i.test(String(ga(b, 'aria-label') || '')));
+      if (ariaHit) return ariaHit;
+      return links.find((a) => String(ga(a, 'href') || '') === '/') || null;
+    }) || null;
+  }
+
+  function isStreamingHelper(doc, convScope) {
+    if (ga(doc?.documentElement, 'data-ag-cs-stream-active') === '1') return true;
+    const candidates = convScope
+      ? (convScope.matches?.(STREAM_INDICATOR_SEL) ? [convScope, ...qa(convScope, STREAM_INDICATOR_SEL)] : qa(convScope, STREAM_INDICATOR_SEL))
+      : qa(doc, STREAM_INDICATOR_SEL);
+    for (const el of candidates) {
+      if (!el || el.disabled === true || el.hasAttribute?.('disabled') || ga(el, 'aria-disabled') === 'true') continue;
+      if (inSidePanel(el) || el.closest?.(DIALOG_SKIP_SEL) || !isNodeVisible(el)) continue;
+      return true;
+    }
+    return false;
+  }
+
+  function hasPendingApprovalHelper(doc, cv) {
+    const scopes = [];
+    if (cv) scopes.push(cv);
+    if (doc && doc !== cv) scopes.push(doc);
+    for (const scope of scopes) {
+      for (const el of qa(scope, APPROVAL_CONTAINER_SEL)) {
+        if (!el || inSidePanel(el) || !isNodeVisible(el)) continue;
+        if (el.closest?.('[data-testid="ask-question-entry-readonly"], ' + DIFF_SKIP_SEL)) continue;
+        if (ga(el, 'data-testid') === 'ask-question-option' && ga(el, 'aria-disabled') === 'true') continue;
+        return true;
+      }
+      for (const btn of qa(scope, APPROVAL_BTN_SEL)) {
+        if (!btn || inSidePanel(btn) || !isNodeVisible(btn)) continue;
+        if (btn.disabled || ga(btn, 'aria-disabled') === 'true') continue;
+        if (btn.closest?.(DIFF_SKIP_SEL + ', [data-testid="agent-input-box"]')) continue;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function findComposerHelper(doc, cvArg, domCache, fresh = false) {
+    if (!fresh && domCache?.ed && domCache.ed.isConnected !== false && !inSidePanel(domCache.ed) && isNodeVisible(domCache.ed) && (!cvArg || cvArg.contains?.(domCache.ed))) {
+      return domCache.ed;
+    }
+    const edSel = '[data-lexical-editor="true"], [contenteditable="true"], textarea';
+    const searchBoxes = (scope) => {
+      if (!scope) return null;
+      for (const box of qa(scope, '[data-testid="agent-input-box"], .surface-composer-card')) {
+        if (!box || inSidePanel(box) || !isNodeVisible(box)) continue;
+        const ed = qa(box, edSel).find((el) => el && !inSidePanel(el) && isNodeVisible(el));
+        if (ed) return ed;
+      }
+      return null;
+    };
+    let found = (cvArg ? searchBoxes(cvArg) : null) || searchBoxes(doc);
+    if (!found) found = qa(cvArg || doc, edSel).find((el) => el && !inSidePanel(el) && isNodeVisible(el) && Boolean(el.closest?.('[data-testid="agent-input-box"], .surface-composer-card, [data-testid="composer-editor"]'))) || null;
+    if (domCache) domCache.ed = found;
+    return found;
+  }
+
   const api = Object.freeze({
     CARD_CSS, BANNER_CSS, THRESHOLDS, SCROLL_NAV_KEYS, FALLBACK_COPY,
+    DIFF_SKIP_SEL, APPROVAL_CONTAINER_SEL, APPROVAL_BTN_SEL, DIALOG_SKIP_SEL, STREAM_INDICATOR_SEL, PULSE_BAR_SEL,
+    inSidePanel, isNodeVisible, isClickable, readPanePulseBarPct, buildCleanBriefHelper, findNewConvTriggerHelper,
+    isStreamingHelper, hasPendingApprovalHelper, findComposerHelper,
     resolveLocaleIdx, tCopy, markNoTranslate, redactText, parseClearCommand,
     findProtoDesc, isEditableTarget, engageScrollShield, renderCountdownBanner, renderCardSection,
+    findFiberCid, detectCascadeIdHelper, hookHistoryNav, writeComposer, findSlashCompactTarget, clickSendBtn,
   });
   G.__agPrismContextGuardShield = api;
   if (typeof window !== 'undefined' && window && window !== G) window.__agPrismContextGuardShield = api;

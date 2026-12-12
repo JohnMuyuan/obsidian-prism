@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { createProxyFetch, redactProxySecrets } from './proxy-fetch.mjs';
 
 export const GITHUB_REPO = 'JohnMuyuan/obsidian-prism';
-export const FORK_VERSION = '0.0.5';
+export const FORK_VERSION = '0.0.6';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 export const RELEASES_LIST_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=15`;
 export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases`;
@@ -202,7 +202,7 @@ async function readResponseBufferWithLimit(res, maxBytes) {
   throw new Error('unsupported_response_body');
 }
 
-function readPackageVersion(fallback = '1.0.9-beta.4') {
+function readPackageVersion(fallback = '1.1.0-beta.1') {
   try {
     const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
     if (pkg && typeof pkg.version === 'string' && pkg.version.trim()) return pkg.version.trim();
@@ -229,6 +229,7 @@ export class UpdateService {
     maxAssetBytes = MAX_ASSET_BYTES,
     lstatSyncFn = fs.lstatSync,
     nowFn = Date.now,
+    failedAutoTagCooldownMs = 30 * 60 * 1000,
     config = null,
     getConfig = null,
     proxyOptions = null,
@@ -247,6 +248,8 @@ export class UpdateService {
     this.maxAssetBytes = Math.max(1024, Number(maxAssetBytes) || MAX_ASSET_BYTES);
     this.lstatSyncFn = typeof lstatSyncFn === 'function' ? lstatSyncFn : fs.lstatSync;
     this.nowFn = typeof nowFn === 'function' ? nowFn : Date.now;
+    const rawFailedCd = Number(failedAutoTagCooldownMs);
+    this.failedAutoTagCooldownMs = Number.isFinite(rawFailedCd) && rawFailedCd >= 0 ? rawFailedCd : 30 * 60 * 1000;
 
     this._lastCheckAt = 0;
     this._lastManualCheckAt = 0;
@@ -255,7 +258,7 @@ export class UpdateService {
     this._checkInFlight = null;
     this._inFlightChannel = null;
     this._applyInFlight = null;
-    this._failedAutoTags = new Set();
+    this._failedAutoTags = new Map();
     this._lastError = null;
     this.applying = false;
   }
@@ -462,36 +465,15 @@ export class UpdateService {
     }
 
     const now = this.nowFn();
-    if (
-      !force &&
-      this._lastCheckResult &&
-      this._lastCheckResult.channel === targetChannel &&
-      this._lastCheckAt > 0 &&
-      now - this._lastCheckAt < this.checkTtlMs
-    ) {
+    const ttlHit = !force && this._lastCheckAt > 0 && now - this._lastCheckAt < this.checkTtlMs;
+    const manualHit = !ttlHit && manual && this._lastManualCheckAt > 0 && now - this._lastManualCheckAt < this.manualCooldownMs;
+    if ((ttlHit || manualHit) && this._lastCheckResult?.channel === targetChannel) {
       return {
         ...this._lastCheckResult,
         channel: targetChannel,
         isPrerelease: Boolean(this._lastCheckResult.isPrerelease),
         cached: true,
-        applying: this.applying,
-        lastError: this._lastError,
-      };
-    }
-
-    if (
-      manual &&
-      this._lastCheckResult &&
-      this._lastCheckResult.channel === targetChannel &&
-      this._lastManualCheckAt > 0 &&
-      now - this._lastManualCheckAt < this.manualCooldownMs
-    ) {
-      return {
-        ...this._lastCheckResult,
-        channel: targetChannel,
-        isPrerelease: Boolean(this._lastCheckResult.isPrerelease),
-        cached: true,
-        throttled: true,
+        ...(manualHit ? { throttled: true } : {}),
         applying: this.applying,
         lastError: this._lastError,
       };
@@ -512,14 +494,13 @@ export class UpdateService {
           try { await res.body?.cancel?.(); } catch {}
           const errCode = `http_${res.status}`;
           if (this.channel === targetChannel) this._lastError = errCode;
-          return {
-            ...this.getStatus(),
-            channel: targetChannel,
-            ok: false,
-            error: errCode,
-            lastError: errCode,
-            checkedAt: this.nowFn(),
-          };
+          const checkedAt = this.nowFn();
+          const errRes = { ...this.getStatus(), channel: targetChannel, ok: false, error: errCode, lastError: errCode, checkedAt };
+          if (res.status === 429 && manual && this.channel === targetChannel) {
+            this._lastManualCheckAt = checkedAt;
+            this._lastCheckResult = errRes;
+          }
+          return errRes;
         }
         const payload = await res.json();
         const checkedAt = this.nowFn();
@@ -563,7 +544,8 @@ export class UpdateService {
           lastError: null,
         };
         if (this.channel === targetChannel) {
-          this._lastError = null;
+          if (latestTag) this._failedAutoTags.delete(latestTag);
+        this._lastError = null;
           this._lastRelease = rel;
           this._lastCheckAt = checkedAt;
           if (manual) this._lastManualCheckAt = checkedAt;
@@ -654,16 +636,20 @@ export class UpdateService {
 
         latestTag = status.latestTag;
         if (auto && latestTag && this._failedAutoTags.has(latestTag)) {
-          return {
-            ok: false,
-            channel: this.channel,
-            isPrerelease: Boolean(status.isPrerelease),
-            applied: false,
-            skippedFailedTag: true,
-            targetVersion: status.latestVersion,
-            latestTag,
-            error: 'auto_update_previously_failed_for_tag',
-          };
+          const failedAt = this._failedAutoTags.get(latestTag);
+          if (this.nowFn() - failedAt < this.failedAutoTagCooldownMs) {
+            return {
+              ok: false,
+              channel: this.channel,
+              isPrerelease: Boolean(status.isPrerelease),
+              applied: false,
+              skippedFailedTag: true,
+              targetVersion: status.latestVersion,
+              latestTag,
+              error: 'auto_update_previously_failed_for_tag',
+            };
+          }
+          this._failedAutoTags.delete(latestTag);
         }
 
         if (this.platform !== 'win32') {
@@ -749,6 +735,7 @@ export class UpdateService {
         child?.on?.('error', () => {});
         child?.unref?.();
 
+        if (latestTag) this._failedAutoTags.delete(latestTag);
         this._lastError = null;
         return {
           ok: true,
@@ -769,7 +756,7 @@ export class UpdateService {
         const msg = redactProxySecrets(String(err?.message || err || 'apply_failed'));
         this._lastError = msg;
         if (auto && latestTag) {
-          this._failedAutoTags.add(latestTag);
+          this._failedAutoTags.set(latestTag, this.nowFn());
         }
         return {
           ok: false,
