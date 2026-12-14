@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { RENDERER_FORK_HELPERS_SRC } from './ephemeral-fork.mjs';
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ALLOWED_METHODS = new Set(['Probe', 'PeekContextState', 'CheckHostIdleState', 'GetUserStatus', 'GetAllCascadeTrajectories', 'GetCascadeTrajectory']);
+const ALLOWED_METHODS = new Set(['Probe', 'PeekContextState', 'CheckHostIdleState', 'GetUserStatus', 'GetAllCascadeTrajectories', 'GetCascadeTrajectory', 'GetCascadeTrajectoryGeneratorMetadata']);
 
 export {
   protoTimestampToIso,
@@ -31,7 +31,7 @@ function buildRendererRpcParams(method, body = {}) {
     throw new Error(`Unsupported renderer RPC method: ${String(method)}`);
   }
   const safeParams = { method };
-  if (method === 'GetCascadeTrajectory' || method === 'PeekContextState') {
+  if (method === 'GetCascadeTrajectory' || method === 'PeekContextState' || method === 'GetCascadeTrajectoryGeneratorMetadata') {
     const cid = typeof body?.cascadeId === 'string' ? body.cascadeId.trim() : '';
     if (!GUID_RE.test(cid)) throw new Error('Invalid cascadeId for renderer RPC');
     safeParams.cascadeId = cid;
@@ -40,6 +40,10 @@ function buildRendererRpcParams(method, body = {}) {
       const lsc = body?.lastStepCount !== undefined && body?.lastStepCount !== null ? Number(body.lastStepCount) : NaN;
       if (Number.isInteger(lsc) && lsc >= 0 && lsc <= 1000000) safeParams.lastStepCount = lsc;
       if (typeof body?.lastStepSig === 'string' && body.lastStepSig.length > 0 && body.lastStepSig.length <= 512) safeParams.lastStepSig = body.lastStepSig;
+    } else if (method === 'GetCascadeTrajectoryGeneratorMetadata') {
+      const off = body?.generatorMetadataOffset !== undefined && body?.generatorMetadataOffset !== null ? Number(body.generatorMetadataOffset) : 0;
+      safeParams.generatorMetadataOffset = Number.isInteger(off) && off >= 0 && off <= 1000000 ? off : 0;
+      safeParams.includeMessages = false;
     }
   } else if (method === 'GetAllCascadeTrajectories') {
     const rawMax = Number(body?.maxEntries);
@@ -48,6 +52,8 @@ function buildRendererRpcParams(method, body = {}) {
     if (body?.signalsOnly === true) { safeParams.signalsOnly = true; safeParams.includeVisibleMainIds = true; }
     if (body?.excludeSubtrajectories === true) safeParams.excludeSubtrajectories = true;
     if (body?.remote === true) safeParams.remote = true;
+  } else if (method === 'GetUserStatus') {
+    safeParams.passiveQuotaOnly = body?.passiveQuotaOnly === true;
   }
   return safeParams;
 }
@@ -326,9 +332,10 @@ const inspectReduxQuota = () => {
     const st = findReduxStore();
     const s = st && typeof st.getState === 'function' ? st.getState() : null;
     const queries = s && s.modelQuotaApi && s.modelQuotaApi.queries;
-    if (!queries || typeof queries !== 'object') return { summary: undefined, emptyCold: false };
+    if (!queries || typeof queries !== 'object') return { summary: undefined, at: 0, emptyCold: false };
     let best = null;
     let bestScore = -1;
+    let bestAt = 0;
     let hasQuotaQuery = false;
     const keys = Object.keys(queries);
     for (let i = 0; i < keys.length; i += 1) {
@@ -339,13 +346,48 @@ const inspectReduxQuota = () => {
       if (isExact) hasQuotaQuery = true;
       if (q.status !== 'fulfilled' || !q.data || !Array.isArray(q.data.groups) || q.data.groups.length === 0) continue;
       const ft = Number(q.fulfilledTimeStamp || 0);
-      const score = (isExact ? 1e15 : 0) + (Number.isFinite(ft) && ft > 0 ? ft : 0);
-      if (score > bestScore) { bestScore = score; best = q.data.groups; }
+      const safeFt = Number.isFinite(ft) && ft > 0 ? ft : 0;
+      const score = (isExact ? 1e15 : 0) + safeFt;
+      if (score > bestScore) { bestScore = score; best = q.data.groups; bestAt = safeFt; }
     }
-    if (!best) return { summary: undefined, emptyCold: !hasQuotaQuery };
-    return { summary: projectQuotaGroups(best), emptyCold: false };
+    if (!best) return { summary: undefined, at: 0, emptyCold: !hasQuotaQuery };
+    return { summary: projectQuotaGroups(best), at: bestAt, emptyCold: false };
   } catch {}
-  return { summary: undefined, emptyCold: false };
+  return { summary: undefined, at: 0, emptyCold: false };
+};
+const calcLiveQuotaSignals = (cfgs) => {
+  if (!Array.isArray(cfgs) || cfgs.length === 0) return { sig: '', minResetMs: 0 };
+  const parts = [];
+  let minResetMs = 0;
+  for (let i = 0; i < cfgs.length; i += 1) {
+    const c = cfgs[i];
+    const qi = c && c.quotaInfo;
+    if (!qi || typeof qi !== 'object') continue;
+    const f = Number(qi.remainingFraction);
+    const fStr = Number.isFinite(f) ? f.toFixed(4) : '';
+    const rtSec = tsSec(qi.resetTime);
+    const rtMs = rtSec > 0 ? Math.round(rtSec * 1000) : 0;
+    if (rtMs > 0 && (minResetMs === 0 || rtMs < minResetMs)) minResetMs = rtMs;
+    parts.push(String((c && (c.modelId || c.label)) || i) + ':' + fStr + ':' + rtMs);
+  }
+  return { sig: parts.join('|'), minResetMs };
+};
+const calcTrajMark = () => {
+  const sums = findReduxSummaries();
+  if (!sums || typeof sums !== 'object') return '';
+  const keys = Object.keys(sums);
+  if (keys.length === 0) return '';
+  let maxStep = 0;
+  let maxMod = 0;
+  for (let i = 0; i < keys.length; i += 1) {
+    const s = sums[keys[i]];
+    if (!s || typeof s !== 'object') continue;
+    const st = Number(s.stepCount !== undefined ? s.stepCount : s.numTotalSteps);
+    if (Number.isFinite(st) && st > maxStep) maxStep = st;
+    const m = tsSec(s.lastModifiedTime);
+    if (m > maxMod) maxMod = m;
+  }
+  return keys.length + ':' + maxStep + ':' + maxMod;
 };
 const isCloudSvc = (v) => Boolean(v && typeof v === 'object' && typeof v.retrieveUserQuotaSummary === 'function');
 const findCloudCodeService = () => {
@@ -783,35 +825,82 @@ const execWithLs = async (activeLs, retry = false) => {
     const r = await activeLs.getUserStatus({});
     const us = (r && r.userStatus) || {};
     const cfgs = (us.cascadeModelConfigData && us.cascadeModelConfigData.clientModelConfigs) || [];
-    const rx = inspectReduxQuota();
-    let quotaSummary = rx.summary;
-    if (quotaSummary) {
+    const email = typeof us.email === 'string' ? us.email : '';
+    const now = Date.now();
+    let lazy = g && g.__agPrismLazyQuota;
+    if (lazy && lazy.email !== email) {
       clearCachedRef('__agPrismLazyQuota');
-    } else if (rx.emptyCold) {
-      const now = Date.now();
-      const lazy = g && g.__agPrismLazyQuota;
-      if (lazy && now - lazy.at < 300000) {
-        quotaSummary = lazy.summary || undefined;
-      } else {
-        const setLazy = (summary) => {
-          const val = { at: now, summary };
-          try { if (g) Object.defineProperty(g, '__agPrismLazyQuota', { value: val, configurable: true, writable: true, enumerable: false }); }
-          catch { try { if (g) g.__agPrismLazyQuota = val; } catch {} }
-        };
-        setLazy(lazy ? lazy.summary : undefined);
-        try {
-          const cloud = findCloudCodeService();
-          if (cloud && typeof cloud.retrieveUserQuotaSummary === 'function') {
-            const rawQs = await cloud.retrieveUserQuotaSummary(false);
-            const rawGroups = (rawQs && Array.isArray(rawQs.groups) && rawQs.groups) || (rawQs && rawQs.response && Array.isArray(rawQs.response.groups) && rawQs.response.groups) || null;
-            const projected = rawGroups ? projectQuotaGroups(rawGroups) : undefined;
-            if (projected) {
-              quotaSummary = projected;
-              setLazy(projected);
-            }
-          }
-        } catch {}
+      lazy = null;
+    }
+    const rx = inspectReduxQuota();
+    const { sig: liveQuotaSig, minResetMs } = calcLiveQuotaSignals(cfgs);
+    const trajMark = calcTrajMark();
+    const saveLazy = (val) => {
+      try { if (g) Object.defineProperty(g, '__agPrismLazyQuota', { value: val, configurable: true, writable: true, enumerable: false }); }
+      catch { try { if (g) g.__agPrismLazyQuota = val; } catch {} }
+      lazy = val;
+    };
+    const lazyAt = Number(lazy?.at || 0);
+    let quotaSummary;
+    let activeAt = 0;
+    let bestSig = lazy?.sig;
+    let bestTraj = lazy?.traj;
+    if (rx.summary && (!lazy?.summary || rx.at > lazyAt)) {
+      quotaSummary = rx.summary;
+      activeAt = rx.at;
+      bestSig = liveQuotaSig;
+      bestTraj = trajMark;
+      if (rx.at > 0 && (!lazy || rx.at > lazyAt)) {
+        saveLazy({
+          at: rx.at,
+          attemptAt: Math.max(rx.at, Number(lazy?.attemptAt || 0)),
+          email,
+          summary: rx.summary,
+          sig: liveQuotaSig,
+          traj: trajMark,
+        });
       }
+    } else if (lazy?.summary) {
+      quotaSummary = lazy.summary;
+      activeAt = lazyAt;
+    }
+    const consumedOrReset =
+      !quotaSummary ||
+      (activeAt > 0 && bestSig !== undefined && liveQuotaSig !== bestSig) ||
+      (activeAt > 0 && bestTraj !== undefined && trajMark !== bestTraj) ||
+      (minResetMs > 0 && activeAt > 0 && activeAt < minResetMs && now >= minResetMs);
+    const isVisibleFg = !isRemoteWin && (typeof document === 'undefined' || document.visibilityState !== 'hidden');
+    const lastAttempt = Math.max(activeAt, Number(lazy?.attemptAt || 0));
+    const passiveQuotaOnly = params?.passiveQuotaOnly === true;
+    if (!passiveQuotaOnly && consumedOrReset && isVisibleFg && now - lastAttempt >= 300000) {
+      saveLazy({
+        at: activeAt,
+        attemptAt: now,
+        email,
+        summary: quotaSummary,
+        sig: bestSig,
+        traj: bestTraj,
+      });
+      try {
+        const cloud = findCloudCodeService();
+        if (cloud && typeof cloud.retrieveUserQuotaSummary === 'function') {
+          const rawQs = await cloud.retrieveUserQuotaSummary(false);
+          const rawGroups = (rawQs && Array.isArray(rawQs.groups) && rawQs.groups) || (rawQs && rawQs.response && Array.isArray(rawQs.response.groups) && rawQs.response.groups) || null;
+          const projected = rawGroups ? projectQuotaGroups(rawGroups) : undefined;
+          if (projected) {
+            quotaSummary = projected;
+            activeAt = now;
+            saveLazy({
+              at: now,
+              attemptAt: now,
+              email,
+              summary: projected,
+              sig: liveQuotaSig,
+              traj: trajMark,
+            });
+          }
+        }
+      } catch {}
     }
     return {
       ok: true,
@@ -833,7 +922,7 @@ const execWithLs = async (activeLs, retry = false) => {
             })),
           },
         },
-        ...(quotaSummary ? { quotaSummary } : {}),
+        ...(quotaSummary ? { quotaSummary, ...(activeAt > 0 ? { quotaSummaryAt: activeAt } : {}) } : {}),
       },
     };
   }
@@ -953,6 +1042,47 @@ const execWithLs = async (activeLs, retry = false) => {
       return { ok: true, data: withExtra({ trajectorySummaries: {} }) };
     }
     return { ok: false, error: 'renderer_summaries_unavailable' };
+  }
+  const mapGm = (cm, si, forkBase = 0) => {
+    const u = cm.usage, csm = cm.chatStartMetadata, cw = csm && csm.contextWindowMetadata;
+    const cmMeta = cm.customMetadata && typeof cm.customMetadata === 'object' ? { used_claude: cm.customMetadata.used_claude, used_non_gemini_model: cm.customMetadata.used_non_gemini_model, ...(typeof cm.customMetadata.model_enum === 'string' && cm.customMetadata.model_enum ? { model_enum: cm.customMetadata.model_enum } : {}) } : undefined;
+    const rawStart = csm ? numVal(csm.startStepIndex) : undefined;
+    const startStepIndex = rawStart !== undefined ? (forkBase > 0 ? (rawStart >= forkBase ? rawStart - forkBase : 0) : rawStart) : undefined;
+    return {
+      stepIndices: si,
+      chatModel: {
+        model: numVal(cm.model), modelDisplayName: typeof cm.modelDisplayName === 'string' ? cm.modelDisplayName : undefined,
+        responseModel: typeof cm.responseModel === 'string' ? cm.responseModel : undefined, responseModelFull: typeof cm.responseModelFull === 'string' ? cm.responseModelFull : undefined,
+        customMetadata: cmMeta, timeToFirstToken: dur(cm.timeToFirstToken), streamingDuration: dur(cm.streamingDuration),
+        usage: { model: numVal(u.model), inputTokens: numStr(u.inputTokens), outputTokens: numStr(u.outputTokens), thinkingOutputTokens: numStr(u.thinkingOutputTokens), responseOutputTokens: numStr(u.responseOutputTokens), cacheWriteTokens: numStr(u.cacheWriteTokens), cacheReadTokens: numStr(u.cacheReadTokens), apiProvider: u.apiProvider, messageId: typeof u.messageId === 'string' ? u.messageId : undefined, responseId: typeof u.responseId === 'string' ? u.responseId : undefined },
+        retryInfos: Array.isArray(cm.retryInfos) ? cm.retryInfos.filter((ri) => ri && ri.usage).map((ri) => ({ usage: { outputTokens: numStr(ri.usage.outputTokens), responseOutputTokens: numStr(ri.usage.responseOutputTokens), thinkingOutputTokens: numStr(ri.usage.thinkingOutputTokens) } })) : [],
+        chatStartMetadata: csm ? { createdAt: ts(csm.createdAt), startStepIndex, checkpointIndex: numVal(csm.checkpointIndex), stepsCoveredByCheckpoint: numVal(csm.stepsCoveredByCheckpoint), contextWindowMetadata: cw ? { estimatedTokensUsed: numVal(cw.estimatedTokensUsed ?? (cw.tokenBreakdown && cw.tokenBreakdown.totalTokens)), maxContextTokens: numVal(cw.maxContextTokens) } : undefined } : undefined,
+      },
+    };
+  };
+  if (params.method === 'GetCascadeTrajectoryGeneratorMetadata') {
+    if (typeof activeLs.getCascadeTrajectoryGeneratorMetadata !== 'function') {
+      return { ok: false, error: 'renderer_gm_unavailable' };
+    }
+    const gmOffset = Number.isInteger(params.generatorMetadataOffset) && params.generatorMetadataOffset >= 0 ? params.generatorMetadataOffset : 0;
+    const page = await activeLs.getCascadeTrajectoryGeneratorMetadata({
+      cascadeId: params.cascadeId,
+      generatorMetadataOffset: gmOffset,
+      includeMessages: false,
+    });
+    const rawItems = (page && (Array.isArray(page.generatorMetadata) ? page.generatorMetadata : Array.isArray(page.generatorMetadatas) ? page.generatorMetadatas : [])) || [];
+    const gms = [];
+    for (let i = 0; i < rawItems.length; i += 1) {
+      const g = rawItems[i];
+      const cm = (g && g.chatModel) || (g && g.metadata && g.metadata.case === 'chatModel' ? g.metadata.value : null);
+      if (cm && cm.usage) gms.push(mapGm(cm, Array.isArray(g.stepIndices) ? g.stepIndices.map(Number) : [], 0));
+    }
+    const out = {
+      generatorMetadata: gms,
+      ...(numVal(page && page.numTotalGeneratorMetadata) !== undefined ? { numTotalGeneratorMetadata: numVal(page.numTotalGeneratorMetadata) } : {}),
+      ...(numVal(page && page.numTotalSteps) !== undefined ? { numTotalSteps: numVal(page.numTotalSteps) } : {}),
+    };
+    return gms.length >= 128 ? { ok: true, packed: JSON.stringify(out) } : { ok: true, data: out };
   }
   if (params.method === 'GetCascadeTrajectory') {
     const lowerCid = String(params.cascadeId || '').toLowerCase();
@@ -1087,26 +1217,9 @@ const execWithLs = async (activeLs, retry = false) => {
       }
       return item;
     });
-    const mapGm = (cm, si) => {
-      const u = cm.usage, csm = cm.chatStartMetadata, cw = csm && csm.contextWindowMetadata;
-      const cmMeta = cm.customMetadata && typeof cm.customMetadata === 'object' ? { used_claude: cm.customMetadata.used_claude, used_non_gemini_model: cm.customMetadata.used_non_gemini_model, ...(typeof cm.customMetadata.model_enum === 'string' && cm.customMetadata.model_enum ? { model_enum: cm.customMetadata.model_enum } : {}) } : undefined;
-      const rawStart = csm ? numVal(csm.startStepIndex) : undefined;
-      const startStepIndex = rawStart !== undefined ? (forkBase > 0 ? (rawStart >= forkBase ? rawStart - forkBase : 0) : rawStart) : undefined;
-      return {
-        stepIndices: si,
-        chatModel: {
-          model: numVal(cm.model), modelDisplayName: typeof cm.modelDisplayName === 'string' ? cm.modelDisplayName : undefined,
-          responseModel: typeof cm.responseModel === 'string' ? cm.responseModel : undefined, responseModelFull: typeof cm.responseModelFull === 'string' ? cm.responseModelFull : undefined,
-          customMetadata: cmMeta, timeToFirstToken: dur(cm.timeToFirstToken), streamingDuration: dur(cm.streamingDuration),
-          usage: { model: numVal(u.model), inputTokens: numStr(u.inputTokens), outputTokens: numStr(u.outputTokens), thinkingOutputTokens: numStr(u.thinkingOutputTokens), responseOutputTokens: numStr(u.responseOutputTokens), cacheWriteTokens: numStr(u.cacheWriteTokens), cacheReadTokens: numStr(u.cacheReadTokens), apiProvider: u.apiProvider, messageId: typeof u.messageId === 'string' ? u.messageId : undefined, responseId: typeof u.responseId === 'string' ? u.responseId : undefined },
-          retryInfos: Array.isArray(cm.retryInfos) ? cm.retryInfos.filter((ri) => ri && ri.usage).map((ri) => ({ usage: { outputTokens: numStr(ri.usage.outputTokens), responseOutputTokens: numStr(ri.usage.responseOutputTokens), thinkingOutputTokens: numStr(ri.usage.thinkingOutputTokens) } })) : [],
-          chatStartMetadata: csm ? { createdAt: ts(csm.createdAt), startStepIndex, checkpointIndex: numVal(csm.checkpointIndex), stepsCoveredByCheckpoint: numVal(csm.stepsCoveredByCheckpoint), contextWindowMetadata: cw ? { estimatedTokensUsed: numVal(cw.estimatedTokensUsed ?? (cw.tokenBreakdown && cw.tokenBreakdown.totalTokens)), maxContextTokens: numVal(cw.maxContextTokens) } : undefined } : undefined,
-        },
-      };
-    };
     const gms = [];
-    if (forkBase > 0) for (let i = 0; i < postGms.length; i += 1) gms.push(mapGm(postGms[i].cm, postGms[i].si));
-    else for (let i = 0; i < rawGms.length; i += 1) { const g = rawGms[i], cm = getCm(g); if (cm && cm.usage) gms.push(mapGm(cm, Array.isArray(g.stepIndices) ? g.stepIndices.map(Number) : [])); }
+    if (forkBase > 0) for (let i = 0; i < postGms.length; i += 1) gms.push(mapGm(postGms[i].cm, postGms[i].si, forkBase));
+    else for (let i = 0; i < rawGms.length; i += 1) { const g = rawGms[i], cm = getCm(g); if (cm && cm.usage) gms.push(mapGm(cm, Array.isArray(g.stepIndices) ? g.stepIndices.map(Number) : [], 0)); }
     const trajMeta = projectTrajMeta(rawTm), parentReferences = projectParentRefs(rawRefs);
     const dataObj = {
       status: rawStatus,

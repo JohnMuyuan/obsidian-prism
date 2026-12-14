@@ -2,6 +2,7 @@
   "language": "auto",
   "lang": "auto",
   "palette": "obsidian",
+  "preAstraPalette": "",
   "themeOverride": "auto",
   "lightPreset": "crystal",
   "darkAuraStyle": "prism",
@@ -11,6 +12,7 @@
   "targetFps": "180",
   "telemetryModule": "auto",
   "telemetryQuotaMode": "compact",
+  "telemetryPassiveQuotaOnly": false,
   "effortSliderModule": "auto",
   "effortPanelLayout": "codex",
   "effortMemory": "on",
@@ -84,5 +86,5 @@
   "codexFlow": "on",
   "sideStage": "on",
   "sideStageMiniPod": "off",
-  "nativeSkin": "off"
+  "nativeSkin": "on"
 }

@@ -403,15 +403,19 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       'vendor/prism-dock/dock-tokens.css',
       'vendor/prism-dock/dock-layout.css',
       'vendor/prism-dock/dock-components.css',
+      'vendor/prism-dock/dock-swiss.css',
       'vendor/prism-dock/dock-i18n-cjk.js',
       'vendor/prism-dock/dock-i18n-latin.js',
       'vendor/prism-dock/dock-i18n-v2-cjk.js',
       'vendor/prism-dock/dock-i18n-v2-latin.js',
       'vendor/prism-dock/dock-i18n-v2-vi.js',
       'vendor/prism-dock/dock-i18n-v2-pt-br.js',
+      'vendor/prism-dock/dock-i18n-v3-cjk.js',
+      'vendor/prism-dock/dock-i18n-v3-latin.js',
       'vendor/prism-dock/dock-bridges.js',
       'vendor/prism-dock/dock-store.js',
       'vendor/prism-dock/dock-ui-kit.js',
+      'vendor/prism-dock/dock-specimen.js',
       'vendor/prism-dock/dock-tab-appearance.js',
       'vendor/prism-dock/dock-tab-wallpaper-optics.js',
       'vendor/prism-dock/dock-tab-wallpaper.js',
@@ -542,8 +546,6 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     defaultShouldEnable: (cfg) => cfg?.sideStage !== 'off' && cfg?.sideStage !== false,
     cfgSig: (cfg) => (cfg?.sideStage === 'off' || cfg?.sideStage === false ? 'off' : `on:${cfg?.sideStageMiniPod === 'on' || cfg?.sideStageMiniPod === true ? 1 : 0}:${resolveChannelLocaleSig(cfg)}:${String(cfg?.motionLevel || 'ultra')}`),
   }),
-  // Deferred to post-beta M6 polish: Ch29 nativeSkin temporarily withdrawn from CHANNEL_STATIC_SPECS (source preserved in vendor/native-skin/* & builders-ch28-ch29.cjs)
-  /*
   defineSpec({
     id: 'nativeSkin', channelNumber: 29, order: 290, tier: 'runtime', topLevelPack: true,
     label: 'Native Zone Theme Skin', configKeys: ['nativeSkin', 'palette', 'themeOverride', 'lightPreset', 'accentTone', 'cornerStyle'],
@@ -552,9 +554,8 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     probeLines: stdProbe('hasNativeSkin', 'nativeSkinCodeHash', '__agPrismNativeSkin', "!$g.getDebugState?.()?.destroyed && $g.getStatus?.()?.status !== 'destroyed'"),
     fieldOverrides: { skippedField: 'nativeSkinSkipped', cdpShouldFn: 'shouldEnableNativeSkin', cdpBuildFn: 'buildNativeSkinChannel', cdpRemoveConst: 'NATIVE_SKIN_REMOVE_EXPRESSION' },
     defaultShouldEnable: (cfg) => cfg?.nativeSkin !== 'off' && cfg?.nativeSkin !== false,
-    cfgSig: (cfg) => (cfg?.nativeSkin === 'off' || cfg?.nativeSkin === false ? 'off' : `on:${String(cfg?.palette || 'obsidian')}:${String(cfg?.themeOverride || 'auto')}:${String(cfg?.lightPreset || 'crystal')}`),
+    cfgSig: (cfg) => (cfg?.nativeSkin === 'off' || cfg?.nativeSkin === false ? 'off' : `on:${String(cfg?.palette || 'obsidian')}:${String(cfg?.themeOverride || 'auto')}:${String(cfg?.lightPreset || 'crystal')}:${String(cfg?.accentTone || 'follow')}:${String(cfg?.cornerStyle || 'balanced')}`),
   }),
-  */
 ]);
 
 // 从唯一真相源自动派生：磁盘缓存键清单、缓存格式映射、Runtime 下沉通道 ID 清单

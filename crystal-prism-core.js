@@ -760,10 +760,13 @@ void main() {
       rendererMode = '2d';
     }
 
+    let contextLost = false;
     const onContextLost = (e) => {
+      contextLost = true;
       if (e && typeof e.preventDefault === 'function') e.preventDefault();
     };
     const onContextRestored = () => {
+      contextLost = false;
       if (glState && glState.gl) {
         try {
           glState = initWebGL2(glState.gl);
@@ -795,6 +798,7 @@ void main() {
     if (geomWin) try { geomWin.addEventListener('ag-prism-composer-geom-dirty', invalidateGeometry); } catch {}
 
     const step = (dtSec = 0.016) => {
+      if (rendererMode === 'webgl2' && (contextLost || Boolean(glState?.gl?.isContextLost?.()))) return false;
       const dt = clamp(Number(dtSec) || 0.016, 0.001, 0.08);
       if (!reduceMotion) elapsedTime += dt;
 
@@ -948,6 +952,7 @@ void main() {
 
     return {
       step, isIdle,
+      isContextLost: () => contextLost || Boolean(glState?.gl?.isContextLost?.()),
       isMotionHot: () => wakeT >= 0 || fillSettleSec > 0 || currentProximity > 0.001 || targetProximity > 0.001 || wasProximityActive || wasWaking || wasLiquidFlow,
       setReduceMotion(flag) {
         const next = Boolean(flag);

@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { createProxyFetch, redactProxySecrets } from './proxy-fetch.mjs';
 
 export const GITHUB_REPO = 'JohnMuyuan/obsidian-prism';
-export const FORK_VERSION = '0.0.6';
+export const FORK_VERSION = '0.0.7';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 export const RELEASES_LIST_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=15`;
 export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases`;
@@ -202,7 +202,7 @@ async function readResponseBufferWithLimit(res, maxBytes) {
   throw new Error('unsupported_response_body');
 }
 
-function readPackageVersion(fallback = '1.1.0-beta.1') {
+function readPackageVersion(fallback = '1.1.0-beta.3') {
   try {
     const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
     if (pkg && typeof pkg.version === 'string' && pkg.version.trim()) return pkg.version.trim();

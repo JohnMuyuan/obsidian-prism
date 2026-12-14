@@ -377,3 +377,422 @@ test('Step 1-B Grid layouts (1/2/3/4+N), cross-paragraph dedup, process footer e
 
   client.destroy();
 });
+
+test('Bug B: offscreen blob protection, onerror rehydration recovery, streaming-end rescan, lazy !eager step IO, and /static/artifacts direct display', async () => {
+  const { doc, win, makeEl, ioInstances } = createInlineEnv();
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+
+  const activeBlobs = new Set();
+  const revokedBlobs = [];
+  let blobSeq = 1;
+  let regSeq = 0;
+  win.Blob = globalThis.Blob;
+  win.atob = (s) => Buffer.from(s, 'base64').toString('binary');
+  win.URL = {
+    createObjectURL: () => { const u = 'blob:http://127.0.0.1/b-' + (blobSeq++); activeBlobs.add(u); return u; },
+    revokeObjectURL: (u) => { activeBlobs.delete(u); revokedBlobs.push(u); },
+  };
+  win.fetch = async (url) => {
+    if (String(url).includes('token=stale')) return { ok: false, status: 403 };
+    return { ok: true, blob: async () => new globalThis.Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }) };
+  };
+  win.__agPrismCodexMediaRpc = (raw) => {
+    const req = JSON.parse(raw);
+    if (req.action === 'register') {
+      regSeq += 1;
+      const items = (req.paths || []).map((p, idx) => ({
+        index: idx,
+        ok: !String(p).includes('dead'),
+        code: String(p).includes('dead') ? 'file-not-found' : undefined,
+        mediaId: ('0123456789abcdef0123456789abcde' + regSeq).slice(0, 32),
+        url: String(p).includes('flaky') && regSeq === 1
+          ? `http://127.0.0.1:49999/api/codex-media/${regSeq}?token=fresh`
+          : `http://127.0.0.1:49999/api/codex-media/${regSeq}?token=ok`,
+        mimeType: 'image/png',
+        isSvg: false,
+        size: 1024,
+      }));
+      win.__agPrismCodexMediaResolve?.(req.reqId, { ok: true, items });
+    }
+  };
+
+  const conv = makeEl('div');
+  conv.setAttribute('data-testid', 'conversation-view');
+  const mkTurn = () => { const t = makeEl('div'); t.setAttribute('data-testid', 'conversation-turn'); conv.appendChild(t); return t; };
+
+  // Historical turn (fromEnd=2 once t1/t2 exist) with step mini-thumb + /static/artifacts image
+  const tOld = mkTurn();
+  const oldStep = makeEl('div');
+  oldStep.setAttribute('data-testid', 'view-file-step');
+  const oldStepPill = makeEl('button');
+  oldStepPill.className = 'inline-pill';
+  oldStepPill.setAttribute('data-uri', 'file:///C:/ws/hist_step.png');
+  oldStep.appendChild(oldStepPill);
+  tOld.appendChild(oldStep);
+  const tOldMd = makeEl('div'); tOldMd.setAttribute('data-markdown-root', '');
+  const pStatic = makeEl('p');
+  const aStatic = makeEl('a'); aStatic.setAttribute('href', '/static/artifacts/cid-1/diagram.png'); pStatic.appendChild(aStatic);
+  tOldMd.appendChild(pStatic);
+  tOld.appendChild(tOldMd);
+
+  // Mid turn with local image (will be scrolled offscreen and evicted past MAX_CACHE)
+  const tMid = mkTurn();
+  const tMidMd = makeEl('div'); tMidMd.setAttribute('data-markdown-root', '');
+  const pMid = makeEl('p');
+  const bMid = makeEl('button'); bMid.className = 'inline-pill'; bMid.setAttribute('data-uri', 'file:///C:/ws/offscreen_keep.png');
+  pMid.appendChild(bMid); tMidMd.appendChild(pMid); tMid.appendChild(tMidMd);
+
+  // Streaming active turn
+  const tLive = mkTurn();
+  tLive.setAttribute('data-ag-turn-running', '1');
+  const tLiveMd = makeEl('div'); tLiveMd.setAttribute('data-markdown-root', '');
+  const pLive = makeEl('p');
+  const bLive = makeEl('button'); bLive.className = 'inline-pill'; bLive.setAttribute('data-uri', 'file:///C:/ws/flaky_shot.png');
+  pLive.appendChild(bLive); tLiveMd.appendChild(pLive); tLive.appendChild(tLiveMd);
+  doc.body.appendChild(conv);
+
+  const gal = galleryMod.createCodexFlowGallery({ win, doc });
+  const inl = inlineMod.createCodexFlowInline({ win, doc, gallery: gal });
+  try {
+    inl.syncTurns([tOld, tMid, tLive], { activeTurnEl: tLive });
+    for (let w = 0; w < 20; w++) {
+      await new Promise((r) => setTimeout(r, 5));
+      if (tMid.querySelector('.ag-cf-inline-card')?.querySelector('img')?.getAttribute('src')?.startsWith('blob:')) break;
+    }
+
+    // 1) /static/artifacts link renders directly as inline card with data-ag-cf-full
+    const staticCard = tOld.querySelector('.ag-cf-inline-collapsed');
+    assert.ok(staticCard, 'tOld /static/artifacts link must render inline card');
+    staticCard.click();
+    await new Promise((r) => setTimeout(r, 15));
+    const staticImg = tOld.querySelector('.ag-cf-inline-single')?.querySelector('img');
+    assert.equal(staticImg?.getAttribute('data-ag-cf-full'), '/static/artifacts/cid-1/diagram.png');
+
+    // 2) !eager step mini-thumb waits for IO, then hydrates when scrolled into view
+    const oldStepStrip = oldStep.querySelector('[data-ag-cf-step-thumbs="1"]');
+    assert.ok(oldStepStrip, 'historical step mini-thumb strip must mount');
+    assert.equal(oldStepStrip.querySelector('img'), null, 'historical step mini-thumb must stay lazy before IO intersection');
+    const io = ioInstances.find((x) => x.targets.has(oldStepStrip));
+    assert.ok(io, 'historical step strip must be observed by IntersectionObserver');
+    io.trigger(oldStepStrip, true);
+    for (let w = 0; w < 20; w++) {
+      await new Promise((r) => setTimeout(r, 5));
+      if (oldStepStrip.querySelector('img')) break;
+    }
+    assert.ok(oldStepStrip.querySelector('img'), 'historical step mini-thumb must hydrate upon entering viewport');
+
+    // 3) Offscreen blob protection past MAX_CACHE (128) + closeLightbox()
+    const midCard = tMid.querySelector('.ag-cf-inline-card');
+    const midImg = midCard?.querySelector('img');
+    const midBlob = midImg?.getAttribute('src');
+    assert.ok(midBlob && midBlob.startsWith('blob:'));
+    io.trigger(midCard, false);
+    assert.equal(midImg.getAttribute('src'), null);
+    assert.equal(midImg.getAttribute('data-ag-cf-blob'), midBlob, 'offscreen offload must store data-ag-cf-blob');
+    for (let i = 0; i < 132; i++) {
+      await gal.hydrateItem({ kind: 'inline', canonKey: 'inl:fill-' + i, mimeType: 'image/svg+xml', data: Buffer.from(`<svg id="${i}"/>`).toString('base64'), isSvg: true }, 'cid-1');
+    }
+    gal.closeLightbox();
+    assert.equal(activeBlobs.has(midBlob), true, 'offscreen blob referenced by data-ag-cf-blob must NOT be revoked');
+    assert.equal(revokedBlobs.includes(midBlob), false);
+    io.trigger(midCard, true);
+    assert.equal(midImg.getAttribute('src'), midBlob, 'scrolling back restores live blob URL');
+
+    // 4) Streaming tail ends -> rescan mounts inline card; onerror recovers once via rehydrateItem
+    tLive.removeAttribute('data-ag-turn-running');
+    inl.syncTurns([tOld, tMid, tLive], { activeTurnEl: null });
+    for (let w = 0; w < 20; w++) {
+      await new Promise((r) => setTimeout(r, 5));
+      if (tLive.querySelector('.ag-cf-inline-single')?.querySelector('img')) break;
+    }
+    const liveImg = tLive.querySelector('.ag-cf-inline-single')?.querySelector('img');
+    assert.ok(liveImg, 'settled tail must mount inline card');
+    const beforeErrSrc = liveImg.getAttribute('src');
+    const regBeforeErr = regSeq;
+    liveImg.dispatchEvent({ type: 'error' });
+    for (let w = 0; w < 20; w++) {
+      await new Promise((r) => setTimeout(r, 5));
+      if (regSeq > regBeforeErr && liveImg.getAttribute('src') !== beforeErrSrc) break;
+    }
+    assert.ok(regSeq > regBeforeErr, 'first image error must trigger recoverable re-registration');
+    assert.equal(tLive.querySelector('.ag-cf-inline-card')?.hidden, false, 'recovered image must keep card visible');
+    assert.notEqual(liveImg.getAttribute('src'), beforeErrSrc, 'recovered image must receive fresh blob URL');
+
+    // Second consecutive error -> gives up cleanly and hides empty card
+    liveImg.dispatchEvent({ type: 'error' });
+    assert.equal(tLive.querySelector('.ag-cf-inline-card')?.hidden, true, 'repeated error after recovery attempt hides card');
+  } finally {
+    inl.destroy();
+    gal.destroy();
+  }
+});
+
+test('#421 regression: media-card-frame dedup keeps pill mini-thumb/hover, restricts /static/artifacts imgs to collapsible, and delegates frame click to lightbox', async () => {
+  const { doc, win, makeEl } = createInlineEnv();
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'en');
+
+  const conv = makeEl('div');
+  conv.setAttribute('data-testid', 'conversation-view');
+  const turn = makeEl('div');
+  turn.setAttribute('data-testid', 'conversation-turn');
+
+  // Markdown paragraph mentioning diagram.png via /static/artifacts link AND other.png via pill
+  const md = makeEl('div');
+  md.setAttribute('data-markdown-root', '');
+  const p1 = makeEl('p');
+  const linkStatic = makeEl('a');
+  linkStatic.setAttribute('href', '/static/artifacts/cid-9/diagram.png');
+  p1.appendChild(linkStatic);
+  md.appendChild(p1);
+  turn.appendChild(md);
+
+  // Also a /static/artifacts img inside top-level prose (non-collapsible -> must NOT be collected)
+  const topStaticImg = makeEl('img');
+  topStaticImg.setAttribute('src', '/static/artifacts/cid-9/top_prose.png');
+  turn.appendChild(topStaticImg);
+
+  // And a /static/artifacts img inside worked-for-collapsible (collapsible -> MUST be collected)
+  const coll = makeEl('div');
+  coll.setAttribute('data-testid', 'worked-for-collapsible');
+  const collImg = makeEl('img');
+  collImg.setAttribute('src', '/static/artifacts/cid-9/step_shot.png');
+  coll.appendChild(collImg);
+  turn.appendChild(coll);
+
+  conv.appendChild(turn);
+  doc.body.appendChild(conv);
+
+  const opened = [];
+  const hydratedItems = [];
+  const mockGallery = {
+    hydrateItem: async (it) => {
+      hydratedItems.push(it);
+      it.hydrated = true;
+      it.thumbUrl = it.directUrl || 'blob:mock-thumb';
+      it.fullUrl = it.directUrl || 'blob:mock-full';
+      return it;
+    },
+    openLightbox: (items, idx) => opened.push({ items, idx }),
+    ensurePortal: () => doc.body,
+    bindNode: () => {},
+  };
+
+  const realGal = galleryMod.createCodexFlowGallery({ win, doc });
+  const inl = inlineMod.createCodexFlowInline({ win, doc, gallery: mockGallery });
+  try {
+    // Pass 1: before media-card-frame mounts, inline card renders for diagram.png
+    const pre1 = new Map();
+    inl.syncTurns([turn], { activeTurnEl: null, preScannedMap: pre1 });
+    assert.ok(turn.querySelector('.ag-cf-inline-card'), 'Inline card mounts before native media-card-frame appears');
+    const cands1 = pre1.get(turn) || [];
+    assert.equal(cands1.some((c) => c.directUrl === '/static/artifacts/cid-9/top_prose.png'), false, 'Non-collapsible /static/artifacts img must be ignored');
+    assert.equal(cands1.some((c) => c.directUrl === '/static/artifacts/cid-9/step_shot.png'), true, 'Collapsible /static/artifacts img must be collected');
+    assert.equal(realGal.collectTurnImages(turn).some((c) => c.directUrl === '/static/artifacts/cid-9/top_prose.png'), false);
+    assert.equal(realGal.collectTurnImages(turn).some((c) => c.directUrl === '/static/artifacts/cid-9/step_shot.png'), true);
+
+    // Pass 2: native [data-testid="media-card-frame"] mounts for diagram.png -> turnCacheKey img.length invalidates settled cache,
+    // skips/removes .ag-cf-inline-card, keeps pill 16px mini-thumb + hover popover!
+    const mcf = makeEl('div');
+    mcf.setAttribute('data-testid', 'media-card-frame');
+    const mcfImg = makeEl('img');
+    mcfImg.setAttribute('src', 'http://127.0.0.1:49999/static/artifacts/cid-9/diagram.png');
+    mcfImg.setAttribute('alt', 'diagram.png');
+    const mcfBtn = makeEl('button');
+    mcfBtn.textContent = 'Copy';
+    const mcfOwned = makeEl('span');
+    mcfOwned.setAttribute('data-ag-owned', '1');
+    const mcfSticker = makeEl('img');
+    mcfSticker.className = 'agy-ema-sticker';
+    mcfSticker.setAttribute('src', 'data:image/png;base64,AA==');
+    mcf.appendChild(mcfImg);
+    mcf.appendChild(mcfBtn);
+    mcf.appendChild(mcfOwned);
+    mcf.appendChild(mcfSticker);
+    turn.appendChild(mcf);
+
+    inl.syncTurns([turn], { activeTurnEl: null });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(turn.querySelector('.ag-cf-inline-card'), null, 'Duplicate .ag-cf-inline-card must be skipped/removed once media-card-frame renders it');
+    assert.equal(linkStatic.getAttribute('data-ag-cf-mini'), '1', 'Pill 16px mini-thumb must still stay active');
+
+    // Hover popover still opens for tracked pill
+    conv.dispatchEvent({ type: 'mouseover', target: linkStatic });
+    await new Promise((r) => setTimeout(r, 185));
+    assert.ok(doc.querySelector('.ag-cf-hover-pop'), 'Hover popover must remain functional when inline card is deduplicated');
+
+    // Delegated click: button / owned / sticker are excluded, clicking frame/img opens Prism lightbox directly
+    conv.dispatchEvent({ type: 'click', target: mcfBtn, button: 0, preventDefault() {}, stopPropagation() {} });
+    conv.dispatchEvent({ type: 'click', target: mcfOwned, button: 0, preventDefault() {}, stopPropagation() {} });
+    conv.dispatchEvent({ type: 'click', target: mcfSticker, button: 0, preventDefault() {}, stopPropagation() {} });
+    assert.equal(opened.length, 0, 'Excluded controls/stickers inside media-card-frame must NOT open lightbox');
+
+    conv.dispatchEvent({ type: 'click', target: mcfImg, button: 0, preventDefault() {}, stopPropagation() {} });
+    assert.equal(opened.length, 1, 'Clicking media-card-frame image must open Prism lightbox');
+    assert.equal(opened[0].items[0].fullUrl, 'http://127.0.0.1:49999/static/artifacts/cid-9/diagram.png');
+  } finally {
+    inl.destroy();
+    realGal.destroy();
+  }
+});
+
+test('A9/A10/P5 regression: mountedCards pruning across 5 switches, path-safe dedup, mixed batch dirtyTurns & 0 tag scans on clean settled turns', async () => {
+  const { doc, win, makeEl, ioInstances } = createInlineEnv();
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'en');
+
+  const gal = galleryMod.createCodexFlowGallery({ win, doc });
+  const inl = inlineMod.createCodexFlowInline({
+    win, doc, gallery: gal,
+    galleryMod: { ...galleryMod, hydrateItem: gal.hydrateItem },
+  });
+
+  // 1) A9: 5-conversation switches prune disconnected cards from mountedCards and unobserve IO
+  let prevTurn;
+  for (let s = 0; s < 5; s++) {
+    if (prevTurn) prevTurn.remove();
+    const conv = makeEl('div');
+    conv.setAttribute('data-testid', 'conversation-view');
+    const turn = makeEl('div');
+    turn.setAttribute('data-testid', 'conversation-turn');
+    const md = makeEl('div');
+    md.setAttribute('data-markdown-root', '');
+    const p = makeEl('p');
+    const lk = makeEl('a');
+    lk.setAttribute('href', `file:///C:/repo/conv_${s}/img_${s}.png`);
+    p.appendChild(lk);
+    md.appendChild(p);
+    turn.appendChild(md);
+    conv.appendChild(turn);
+    doc.body.appendChild(conv);
+    inl.syncTurns([turn], { activeTurnEl: null });
+    assert.equal(inl.getStats().mountedCards, 1, `Switch ${s}: mountedCards must stay bounded to 1 connected card`);
+    if (s > 0) conv.previousSibling?.remove?.();
+    prevTurn = turn;
+  }
+  while (doc.body.children.length) doc.body.children[0].remove();
+  inl.syncTurns([], { activeTurnEl: null });
+  if (ioInstances[0]) {
+    const connTargets = [...ioInstances[0].targets].filter((t) => t.isConnected !== false);
+    assert.equal(connTargets.length, ioInstances[0].targets.size, 'IO must unobserve disconnected inline cards');
+    assert.equal(ioInstances[0].targets.size, 0, 'After detaching all convs and syncing, IO must retain 0 targets');
+  }
+
+  // 2) A10: Path-safe same-turn dedup — a/red/plot.png vs a/blue/plot.png NOT deduped (even with basename count === 1 on both)
+  const conv2 = makeEl('div');
+  conv2.setAttribute('data-testid', 'conversation-view');
+  const turnPath = makeEl('div');
+  turnPath.setAttribute('data-testid', 'conversation-turn');
+  const md2 = makeEl('div');
+  md2.setAttribute('data-markdown-root', '');
+  const pRedBlue = makeEl('p');
+  const aBlue = makeEl('a');
+  aBlue.setAttribute('href', 'file:///C:/ws/a/blue/plot.png');
+  pRedBlue.appendChild(aBlue);
+  md2.appendChild(pRedBlue);
+  turnPath.appendChild(md2);
+  const mcfRed = makeEl('div');
+  mcfRed.setAttribute('data-testid', 'media-card-frame');
+  const imgRed = makeEl('img');
+  imgRed.setAttribute('data-path', 'C:/ws/a/red/plot.png');
+  imgRed.setAttribute('alt', 'plot.png');
+  mcfRed.appendChild(imgRed);
+  turnPath.appendChild(mcfRed);
+
+  // Basename fallback still works ONLY when one side lacks path identity & unique count === 1
+  const pSolo = makeEl('p');
+  const aSolo = makeEl('a');
+  aSolo.setAttribute('href', 'file:///C:/ws/out/solo.png');
+  pSolo.appendChild(aSolo);
+  md2.appendChild(pSolo);
+  const mcfSolo = makeEl('div');
+  mcfSolo.setAttribute('data-testid', 'media-card-frame');
+  const imgSolo = makeEl('img');
+  imgSolo.setAttribute('src', 'blob:http://127.0.0.1/solo-blob');
+  imgSolo.setAttribute('alt', 'solo.png');
+  mcfSolo.appendChild(imgSolo);
+  turnPath.appendChild(mcfSolo);
+
+  conv2.appendChild(turnPath);
+  doc.body.appendChild(conv2);
+  inl.syncTurns([turnPath], { activeTurnEl: null });
+  const cards2 = turnPath.querySelectorAll('.ag-cf-inline-card');
+  assert.equal(cards2.length, 1, 'Only non-matching path a/blue/plot.png stays inline; unique no-path basename solo.png deduplicates cleanly');
+  inl.destroy();
+  gal.destroy();
+  conv2.remove();
+
+  // 3) A10② + P5: codex-flow-client mixed batch (needsDiscovery + dirty img.src fill) preserves dirtyTurns & skips tag scans on settled clean turns
+  const { doc: doc3, win: win3, makeEl: makeEl3 } = createInlineEnv();
+  doc3.documentElement.setAttribute('data-ag-cs-lang', 'en');
+  const busSubs = [];
+  win3.__agDomBus = {
+    subscribe: (_id, cb) => { busSubs.push(cb); return () => {}; },
+  };
+  win3.__agPrismCodexFlowI18n = i18nMod;
+  win3.__agPrismCodexFlowGallery = galleryMod;
+  win3.__agPrismCodexFlowInline = inlineMod;
+
+  const conv3 = makeEl3('div');
+  conv3.setAttribute('data-testid', 'conversation-view');
+  const turns3 = [];
+  const tagCounts = new Map();
+  let turn1McfImg = null;
+  for (let i = 0; i < 4; i++) {
+    const t = makeEl3('div');
+    t.setAttribute('data-testid', 'conversation-turn');
+    const mdRoot = makeEl3('div');
+    mdRoot.setAttribute('data-markdown-root', '');
+    const p = makeEl3('p');
+    const lk = makeEl3('a');
+    lk.setAttribute('href', `/static/artifacts/cid-mix/turn_${i}.png`);
+    p.appendChild(lk);
+    mdRoot.appendChild(p);
+    t.appendChild(mdRoot);
+    if (i === 1) {
+      const mcf = makeEl3('div');
+      mcf.setAttribute('data-testid', 'media-card-frame');
+      const im = makeEl3('img'); // initially empty src -> later hydrated by host
+      mcf.appendChild(im);
+      t.appendChild(mcf);
+      turn1McfImg = im;
+    }
+    const origGetTag = t.getElementsByTagName ? t.getElementsByTagName.bind(t) : (tag) => t.querySelectorAll(tag);
+    tagCounts.set(t, 0);
+    t.getElementsByTagName = (tag) => {
+      tagCounts.set(t, (tagCounts.get(t) || 0) + 1);
+      return origGetTag(tag);
+    };
+    conv3.appendChild(t);
+    turns3.push(t);
+  }
+  doc3.body.appendChild(conv3);
+
+  const client = clientMod.createCodexFlowClient({ win: win3, doc: doc3 });
+  try {
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(turns3[1].querySelectorAll('.ag-cf-inline-card').length, 1, 'Turn 1 inline card renders before delayed native img.src');
+
+    // Reset getElementsByTagName counters on clean settled turns 0, 2, 3
+    for (const i of [0, 2, 3]) tagCounts.set(turns3[i], 0);
+
+    // Emit ONE mixed batch: non-turn addition on conv3 (needsDiscovery) + delayed img.src fill on Turn 1 (dirtyTurn)
+    const banner = makeEl3('div');
+    conv3.appendChild(banner);
+    turn1McfImg.setAttribute('src', 'http://127.0.0.1:49999/static/artifacts/cid-mix/turn_1.png');
+    assert.ok(busSubs.length >= 1);
+    for (const cb of busSubs) {
+      cb([
+        { type: 'childList', target: conv3, addedNodes: [banner], removedNodes: [] },
+        { type: 'attributes', target: turn1McfImg, attributeName: 'src' },
+      ]);
+    }
+    await new Promise((r) => setTimeout(r, 220));
+
+    assert.equal(turns3[1].querySelectorAll('.ag-cf-inline-card').length, 0, 'Delayed native img.src in mixed batch must preserve dirtyTurns and collapse duplicate inline card');
+    assert.ok(tagCounts.get(turns3[1]) > 0, 'Dirty Turn 1 must re-evaluate during mixed-batch flush');
+    assert.equal(tagCounts.get(turns3[0]), 0, 'Settled clean turn 0 must perform 0 getElementsByTagName calls');
+    assert.equal(tagCounts.get(turns3[2]), 0, 'Settled clean turn 2 must perform 0 getElementsByTagName calls');
+    assert.equal(tagCounts.get(turns3[3]), 0, 'Settled clean turn 3 must perform 0 getElementsByTagName calls');
+  } finally {
+    client.destroy();
+  }
+});

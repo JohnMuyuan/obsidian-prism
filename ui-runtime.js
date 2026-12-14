@@ -2,7 +2,7 @@
 if (typeof module === 'object' && module.exports) module.exports = factory;
 else root.__agCsUiMain = factory;
 })(typeof globalThis !== 'undefined' ? globalThis : window, function (initialConfig) {
-const VERSION = '1.1.0-beta.1';
+const VERSION = '1.1.0-beta.3';
 const D = document, W = window, GT = globalThis, ST = setTimeout, CT = clearTimeout, O = Object, AF = Array.from, isA = Array.isArray, M = Math, mx = M.max, mn = M.min, rd = M.round, SJ = JSON.stringify, LS = typeof localStorage !== 'undefined' ? localStorage : null;
 const cT = (t) => { if (t) CT(t); return 0; }, dNow = () => Date.now(), pNow = () => performance.now();
 const isFn = (v) => typeof v === 'function', isS = (v) => typeof v === 'string', isO = (v) => !!(v && typeof v === 'object');
@@ -325,10 +325,9 @@ if (pre?.length) Promise.resolve().then(() => !destroyed && (b?.replayRecords ? 
 
 const setAttrIfChanged = (el, name, val) => { if (el && ga(el, name) !== val) sa(el, name, val); };
 const tA = (e, k, on, v = '1') => { if (e) { if (on) setAttrIfChanged(e, k, v); else if (ha(e, k)) ra(e, k); } };
-const isWpOn = () => { const h = de(), l = ga(h, 'data-ag-wp-live'); return ga(h, 'data-ag-prism-wallpaper') === 'on' || l === '1' || l === 'dark'; };
+const isWpOn = () => { const h = de(), l = ga(h, 'data-ag-wp-live'); return ga(h, 'data-ag-prism-wallpaper') === 'on' || l === '1' || l === 'dark' || l === 'light'; };
 const thOv = () => cfg.themeOverride || 'auto';
 const isDarkTheme = () => {
-if (isWpOn()) return true;
 const ov = thOv(); if (ov !== 'auto') return ov === 'dark';
 const es = [D.body, de()], hasC = (s) => es.some((e) => spB(s).some((c) => clHas(e, c)));
 if (hasC('theme-light|light-theme|light')) return false;
@@ -1121,6 +1120,16 @@ if (awaitingNow !== lastSyncedAwaitingDecision || freshErrorEdge) { lastSyncedAw
 const clrPb = (e) => { ra(e, A_PB); rp(e, '--ag-px'); rp(e, '--ag-py'); };
 const Q_RIM_SEL = '[data-testid="queued-messages-card"], [data-testid="interaction-takeover-card"]';
 const A_TC = 'data-ag-cs-top-card', TOP_CARD_TIDS = new Set([T_IN, T_IP, T_CC, T_CP]);
+const TOP_SB_RE = /(?:scroll\s*to\s*top|back\s*to\s*top|\u9876\u90e8|\u9802\u90e8|\u5148\u982d|\ub9e8\s*\uc704|arriba|haut|oben|yukari|len\s*dau|topo)/i;
+const isScrollTopBtn = (e) => {
+if (!e) return false;
+const c = clsOf(e) || String(ga(e, 'class') || '');
+if (clHas(e, 'bottom-4') || /\bbottom-\d+\b/.test(c)) return false;
+if (clHas(e, 'top-4') || /\btop-\d+\b/.test(c)) return true;
+if (TOP_SB_RE.test(`${ga(e, 'aria-label') || ''} ${ga(e, 'title') || ''} ${tidOf(e)}`) || (e.style?.top && !e.style?.bottom)) return true;
+const d = ga(qs(e, 'path'), 'd') || '';
+return Boolean(d && incS(d, 'L480-780') && !incS(d, 'L480-180'));
+};
 const syncQueuedPrismBoxes = () => {
 const qCards = qaD(`${Q_RIM_SEL},${_ts(T_SQ)},${_ts(T_SQC)},${_ts(T_IN)},${_ts(T_IP)},${_ts(T_CC)},${_ts(T_CP)},.agy-takeover-frame`);
 const sbBtns = qaD('.agy-scroll-bottom');
@@ -1137,7 +1146,7 @@ if (isTc) setAttrIfChanged(q, A_TC, '1');
 } else if (ha(q, A_PB) || ha(q, AR) || ha(q, A_TC)) { clrPb(q); ra(q, AR); ra(q, A_TC); anyOff = true; }
 }
 for (const sb of sbBtns) {
-if (allow) {
+if (allow && !isScrollTopBtn(sb)) {
 if (ga(sb, A_PB) !== '1' || ga(sb, AR) !== 'bottom') anyNew = true;
 if (ha(sb, A_PM)) ra(sb, A_PM);
 sas(sb, [[A_PB, '1'], [AR, 'bottom']]);
@@ -1960,7 +1969,7 @@ return cv;
       if (frc || t || actualRouteJump) ensurePulseBridge(!!(f || t || actualRouteJump));
       if (!deferRoutePostSync && (effectiveFull || s || c || o || r)) syncOffscreenRunningIo();
     });
-    if (effectiveFull || c || r || routeJumped) safe(() => wp('PeriodicPicker')?.onHostTriggerChanged?.());
+    if (effectiveFull || c || r || routeJumped) { safe(() => wp('PeriodicPicker')?.onHostTriggerChanged?.()); safe(() => wp('PeriodicStub')?.onHostTriggerChanged?.()); }
     if (!deferHeavyConvWork) {
       if (frc || l || b || t || s || g || o) {
         const ef = routeJumped ? { ...flags, f: true } : flags, sr = !ef.f && (addedRoots.length || collapsibleScope) ? [...addedRoots, ...(collapsibleScope || [])] : null;

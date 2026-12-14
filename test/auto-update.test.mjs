@@ -433,15 +433,15 @@ test('parseSha256Sums & SHA-256 verification pass on valid payload and delete fi
     assert.equal(selWrongRepo.releaseUrl, 'https://github.com/JohnMuyuan/obsidian-prism/releases');
 
     const selForkVer = svcNoSha._selectReleaseAssets({
-      html_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/tag/v0.0.6',
+      html_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/tag/v0.0.7',
       assets: [
-        { name: 'obsidian-prism-installer-v0.0.6.exe', browser_download_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/download/v0.0.6/obsidian-prism-installer-v0.0.6.exe' },
-        { name: 'SHA256SUMS.txt', browser_download_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/download/v0.0.6/SHA256SUMS.txt' },
+        { name: 'obsidian-prism-installer-v0.0.7.exe', browser_download_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/download/v0.0.7/obsidian-prism-installer-v0.0.7.exe' },
+        { name: 'SHA256SUMS.txt', browser_download_url: 'https://github.com/JohnMuyuan/obsidian-prism/releases/download/v0.0.7/SHA256SUMS.txt' },
       ],
     });
-    assert.equal(selForkVer.targetAsset?.name, 'obsidian-prism-installer-v0.0.6.exe', 'Versioned fork Windows installer asset must match');
+    assert.equal(selForkVer.targetAsset?.name, 'obsidian-prism-installer-v0.0.7.exe', 'Versioned fork Windows installer asset must match');
     assert.equal(selForkVer.shaAsset?.name, 'SHA256SUMS.txt');
-    assert.equal(new UpdateService().currentVersion, '0.0.6', 'Default UpdateService currentVersion must track fork version');
+    assert.equal(new UpdateService().currentVersion, '0.0.7', 'Default UpdateService currentVersion must track fork version');
 
     const svcSymTmp = new UpdateService({
       platform: 'win32',

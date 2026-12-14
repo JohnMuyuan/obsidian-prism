@@ -584,3 +584,322 @@ test('Wave 5 Slice 5-A (A3): evicted-while-mounted blob is deferred until unmoun
     gal.destroy();
   }
 });
+
+test('Bug B: ensureFullBlobUrl retries register on stale token without poisoning fullBlobUrl, openSingle upgrades tracked node, BARE_IMG_RE handles quotes/CJK, and MAX_ENTRIES is 1024', async (t) => {
+  // 1) CodexMediaService default capacity is 1024 while strictly isolating cross-cascadeId brain images
+  {
+    const root = makeTmpDir('prism-codex-1024-');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const homeDir = path.join(root, 'home');
+    const cidA = 'aaaa1111-2222-3333-4444-555555555555';
+    const cidB = 'bbbb1111-2222-3333-4444-555555555555';
+    const brainA = path.join(homeDir, '.gemini', 'antigravity', 'brain', cidA);
+    const brainB = path.join(homeDir, '.gemini', 'antigravity', 'brain', cidB);
+    fs.mkdirSync(brainA, { recursive: true });
+    fs.mkdirSync(brainB, { recursive: true });
+    const imgA = path.join(brainA, 'a.png');
+    const imgB = path.join(brainB, 'b.png');
+    fs.writeFileSync(imgA, VALID_PNG);
+    fs.writeFileSync(imgB, VALID_PNG);
+
+    const svc = new CodexMediaService({ homeDir });
+    t.after(() => svc.close());
+    assert.equal(svc._maxEntries, 1024, 'Default MAX_ENTRIES must be 1024');
+    const res = await svc.registerPaths({ cascadeId: cidA, paths: [imgA, imgB] });
+    assert.equal(res.items[0].ok, true);
+    assert.equal(res.items[1].ok, false, 'Cross-cascadeId brain image must remain strictly blocked');
+    assert.equal(res.items[1].code, 'path-outside-root');
+  }
+
+  // 2) BARE_IMG_RE supports quoted spaces & CJK/parens without matching https://, avoids swallowing markdown "(", and is ReDoS-safe
+  {
+    const txt = 'Check "C:\\My Shots\\设计稿 (1).png", \'./assets/图 (2).webp\', /static/artifacts/cid/out(3).png, ![alt](foo/bar.png), ![hero](assets/hero(2).png), and https://example.com/skip.png';
+    galleryMod.BARE_IMG_RE.lastIndex = 0;
+    const matches = [];
+    let m;
+    while ((m = galleryMod.BARE_IMG_RE.exec(txt)) !== null) matches.push(m[0]);
+    assert.deepEqual(matches, ['C:\\My Shots\\设计稿 (1).png', './assets/图 (2).webp', '/static/artifacts/cid/out(3).png', 'foo/bar.png', 'assets/hero(2).png']);
+
+    const t0 = performance.now();
+    assert.equal(galleryMod.safeBasename('/'.repeat(50000) + 'a'), 'a');
+    for (const s of ['"' + 'a/'.repeat(12500) + 'b"', '中/'.repeat(8000) + 'b', '(/'.repeat(8000) + 'b']) {
+      galleryMod.BARE_IMG_RE.lastIndex = 0;
+      galleryMod.BARE_IMG_RE.exec(s);
+    }
+    assert.ok(performance.now() - t0 < 20, 'BARE_IMG_RE and safeBasename must run in linear time (<20ms)');
+  }
+
+  // 3) ensureFullBlobUrl failure does NOT poison fullBlobUrl and re-registers once; openSingle upgrades tracked node
+  {
+    const { doc, win } = createGalleryLifecycleEnv();
+    let regCount = 0;
+    let failSecondFetch = false;
+    win.fetch = async (url) => {
+      if (String(url).includes('token=stale-1')) return { ok: false, status: 403 };
+      if (failSecondFetch && String(url).includes('token=fresh-2')) return { ok: false, status: 404 };
+      return { ok: true, blob: async () => new Blob([VALID_PNG], { type: 'image/png' }) };
+    };
+    win.__agPrismCodexMediaRpc = (raw) => {
+      const req = JSON.parse(raw);
+      if (req.action === 'register') {
+        regCount += 1;
+        const tok = regCount === 1 ? 'stale-1' : 'fresh-2';
+        win.__agPrismCodexMediaResolve?.(req.reqId, {
+          ok: true,
+          items: [{
+            index: 0,
+            ok: true,
+            mediaId: ('abcdef0123456789abcdef012345678' + regCount).slice(0, 32),
+            url: `http://127.0.0.1:49999/api/codex-media/id${regCount}?token=${tok}`,
+            mimeType: 'image/png',
+            isSvg: false,
+            size: 2048,
+          }],
+        });
+      }
+    };
+
+    const gal = galleryMod.createCodexFlowGallery({ win, doc });
+    try {
+      const item = { kind: 'path', path: 'C:/ws/hi_res.png', cascadeId: 'cid-1', displayName: 'hi_res.png', isSvg: false };
+      await gal.hydrateItem(item, 'cid-1');
+      assert.equal(item.fullUrl, '', 'Hydrated path item must NOT disguise thumbUrl as fullUrl');
+
+      const fakeImg = doc.createElement('img');
+      fakeImg.setAttribute('src', item.thumbUrl);
+      gal.bindNode(fakeImg, item);
+      assert.equal(String(fakeImg.getAttribute('data-ag-cf-path') || ''), '', 'DOM must never expose disk path');
+      assert.equal(fakeImg.getAttribute('data-ag-cf-media-id'), item.mediaId);
+
+      // openSingle on the tracked thumb <img> triggers ensureFullBlobUrl -> stale-1 403 -> re-registers fresh-2 -> upgrades to blob:
+      assert.equal(galleryMod.openSingle({ src: item.thumbUrl, node: fakeImg, doc, win }), true);
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 5));
+        if (item.fullBlobUrl) break;
+      }
+      assert.equal(regCount, 2, 'Stale token 403 must trigger 1 re-registration');
+      assert.ok(item.fullBlobUrl.startsWith('blob:'), 'Upgraded fullBlobUrl must be a real blob: URL, never dead httpUrl');
+      assert.equal(doc.querySelector('.ag-cf-lb-img')?.src, item.fullBlobUrl, 'Lightbox <img> must upgrade to fullBlobUrl');
+
+      // When both initial fetch and retry fetch fail, fullBlobUrl MUST remain empty ''
+      failSecondFetch = true;
+      regCount = 0;
+      const deadItem = { kind: 'path', path: 'C:/ws/gone.png', cascadeId: 'cid-1', displayName: 'gone.png', isSvg: false };
+      await gal.hydrateItem(deadItem, 'cid-1');
+      const resUrl = await gal.ensureFullBlobUrl(deadItem);
+      assert.equal(resUrl, '');
+      assert.equal(deadItem.fullBlobUrl || '', '', 'Failed ensureFullBlobUrl must never cache dead httpUrl into fullBlobUrl');
+    } finally {
+      gal.destroy();
+    }
+  }
+
+  // 4) Audit BLOCK fixes: concurrent hydrateItem/rehydrateItem/ensureFullBlobUrl dedup + direct 404 anti-replay
+  {
+    const { doc, win, activeBlobs } = createGalleryLifecycleEnv();
+    let regCalls = 0;
+    let fetchCalls = 0;
+    let directFetchCalls = 0;
+    let releaseHyd;
+    let staleThumbServed = false;
+    win.fetch = async (url) => {
+      const s = String(url);
+      if (s.includes('/static/artifacts/cid/missing.png')) {
+        directFetchCalls += 1;
+        return { ok: false, status: 404 };
+      }
+      fetchCalls += 1;
+      if (s.includes('token=stale')) {
+        // Succeed once for initial thumbnail compression, then fail with 403 when lightbox upgrades to full-res
+        if (!staleThumbServed) {
+          staleThumbServed = true;
+          return { ok: true, blob: async () => new Blob([VALID_PNG], { type: 'image/png' }) };
+        }
+        return { ok: false, status: 403 };
+      }
+      return { ok: true, blob: async () => new Blob([VALID_PNG], { type: 'image/png' }) };
+    };
+    win.__agPrismCodexMediaRpc = (raw) => {
+      const req = JSON.parse(raw);
+      if (req.action === 'register') {
+        regCalls += 1;
+        const n = regCalls;
+        const resolveNow = () => win.__agPrismCodexMediaResolve?.(req.reqId, {
+          ok: true,
+          items: [{
+            index: 0,
+            ok: true,
+            mediaId: ('1234567890abcdef1234567890abcde' + n).slice(0, 32),
+            url: `http://127.0.0.1:49999/api/codex-media/${n}?token=${n === 1 ? 'stale' : 'ok'}`,
+            mimeType: 'image/png',
+            isSvg: false,
+            size: 1024,
+          }],
+        });
+        if (n === 1) releaseHyd = resolveNow;
+        else resolveNow();
+      }
+    };
+
+    const gal = galleryMod.createCodexFlowGallery({ win, doc });
+    try {
+      const shared = { kind: 'path', path: 'C:/ws/concurrent.png', displayName: 'concurrent.png', isSvg: false };
+      const dup = { kind: 'path', path: 'C:/ws/concurrent.png', displayName: 'concurrent.png', isSvg: false };
+      const p1 = gal.hydrateItem(shared, 'cid-param');
+      const p2 = gal.hydrateItem(shared, 'cid-param');
+      const p3 = gal.hydrateItem(dup, 'cid-param');
+      assert.equal(regCalls, 1, 'Concurrent hydrateItem on same key must send only 1 register RPC');
+      releaseHyd();
+      await Promise.all([p1, p2, p3]);
+      assert.equal(shared.thumbUrl, dup.thumbUrl);
+      assert.equal(activeBlobs.size, 1, 'Concurrent hydrateItem must create only 1 tracked thumb blob');
+
+      // Concurrent ensureFullBlobUrl (with stale 403 -> re-register) issues 1 re-register and creates 1 full blob
+      const f1 = gal.ensureFullBlobUrl(shared);
+      const f2 = gal.ensureFullBlobUrl(shared);
+      const [u1, u2] = await Promise.all([f1, f2]);
+      assert.equal(u1, u2);
+      assert.ok(u1.startsWith('blob:'));
+      assert.equal(regCalls, 2, 'Concurrent ensureFullBlobUrl must re-register only once');
+      assert.equal(activeBlobs.size, 2, 'Only 1 thumb blob + 1 full blob (0 leaked duplicates)');
+
+      // Concurrent rehydrateItem deduplicates into 1 RPC
+      const beforeRehyd = regCalls;
+      await Promise.all([gal.rehydrateItem(shared, 'cid-param'), gal.rehydrateItem(shared, 'cid-param')]);
+      assert.equal(regCalls, beforeRehyd + 1, 'Concurrent rehydrateItem must execute only 1 re-registration');
+
+      // Direct /static/artifacts/ 404 anti-replay: after rehydrateItem marks failed, future new items with same key skip fetch
+      const d1 = { kind: 'direct', canonKey: 'src:/static/artifacts/cid/missing.png:35', directUrl: '/static/artifacts/cid/missing.png', displayName: 'missing.png', isSvg: false };
+      await gal.hydrateItem(d1, 'cid-param');
+      assert.equal(directFetchCalls, 1);
+      await gal.rehydrateItem(d1, 'cid-param');
+      assert.equal(d1.failed, true);
+      assert.equal(directFetchCalls, 2);
+
+      const d2 = { kind: 'direct', canonKey: 'src:/static/artifacts/cid/missing.png:35', directUrl: '/static/artifacts/cid/missing.png', displayName: 'missing.png', isSvg: false };
+      await gal.hydrateItem(d2, 'cid-param');
+      assert.equal(d2.failed, true, 'Subsequent rescan item must immediately inherit failed state');
+      assert.equal(directFetchCalls, 2, 'Confirmed 404 direct item must NOT replay network fetch on rescan');
+      assert.ok(fetchCalls >= 1);
+    } finally {
+      gal.destroy();
+    }
+  }
+});
+
+test('A9② + P5 regression: 128+ LRU eviction protects connected --ag-cf-mini-thumb pill blob with 1 DOM scan per batch & bounds mediaById', async () => {
+  const { doc } = createSettingsMiniDom();
+  const origCreate = doc.createElement.bind(doc);
+  const enhance = (el) => {
+    const props = new Map();
+    if (!el.style) el.style = {};
+    el.style.setProperty = (k, v) => props.set(k, String(v));
+    el.style.removeProperty = (k) => props.delete(k);
+    el.style.getPropertyValue = (k) => props.get(k) || '';
+    if (!el.closest) {
+      el.closest = (sel) => {
+        const list = String(sel).split(',').map((s) => s.trim()).filter(Boolean);
+        for (let cur = el; cur; cur = cur.parentElement) {
+          for (const part of list) {
+            if (part.startsWith('[') && part.endsWith(']')) {
+              const inside = part.slice(1, -1), eq = inside.indexOf('=');
+              const attr = eq >= 0 ? inside.slice(0, eq).trim() : inside.trim();
+              const val = eq >= 0 ? inside.slice(eq + 1).trim().replace(/^["']|["']$/g, '') : null;
+              if (cur.hasAttribute?.(attr) && (val === null || cur.getAttribute(attr) === val)) return cur;
+            } else if (part.startsWith('.')) {
+              if (String(cur.className || '').split(/\s+/).includes(part.slice(1))) return cur;
+            }
+          }
+        }
+        return null;
+      };
+    }
+    return el;
+  };
+  doc.createElement = (t) => enhance(origCreate(t));
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'en');
+
+  let seq = 0;
+  const activeBlobs = new Set();
+  const revokedBlobs = [];
+  const win = {
+    document: doc,
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    Blob: class MockBlob { constructor(parts, o = {}) { this.parts = parts; this.type = o.type || ''; } },
+    URL: {
+      createObjectURL: () => { const u = `blob:pill-lru-${++seq}`; activeBlobs.add(u); return u; },
+      revokeObjectURL: (u) => { revokedBlobs.push(u); activeBlobs.delete(u); },
+    },
+    fetch: async () => ({ ok: false }),
+    navigator: { clipboard: null },
+  };
+  const inlineMod = require('../vendor/codex-flow/codex-flow-inline.js');
+  const gal = galleryMod.createCodexFlowGallery({ win, doc });
+  const inl = inlineMod.createCodexFlowInline({ win, doc, gallery: gal, galleryMod });
+  try {
+    // Mount connected pill inside turn -> hydrate creates pill's blob & sets --ag-cf-mini-thumb + data-ag-cf-mini-blob
+    const conv = doc.createElement('div');
+    conv.setAttribute('data-testid', 'conversation-view');
+    const turn = doc.createElement('div');
+    turn.setAttribute('data-testid', 'conversation-turn');
+    const md = doc.createElement('div');
+    md.setAttribute('data-markdown-root', '');
+    const p = doc.createElement('p');
+    const pill = doc.createElement('a');
+    pill.setAttribute('href', 'data:image/png;base64,' + VALID_PNG.toString('base64'));
+    p.appendChild(pill);
+    md.appendChild(p);
+    turn.appendChild(md);
+    conv.appendChild(turn);
+    doc.body.appendChild(conv);
+
+    // Trigger pill mini-thumb hydration via direct item inside collapsible step
+    const pillItem = {
+      kind: 'inline',
+      canonKey: 'inl:pill-hero-svg:99',
+      mimeType: 'image/svg+xml',
+      data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>').toString('base64'),
+      displayName: 'hero.svg',
+      isSvg: true,
+    };
+    await gal.hydrateItem(pillItem, 'cid-lru');
+    const pillBlobUrl = pillItem.thumbUrl;
+    assert.ok(pillBlobUrl.startsWith('blob:'));
+    pill.setAttribute('data-ag-cf-mini', '1');
+    pill.setAttribute('data-ag-cf-mini-blob', pillBlobUrl);
+    pill.style.setProperty('--ag-cf-mini-thumb', `url("${pillBlobUrl}")`);
+
+    // Hydrate 132 distinct inline SVG items (MAX_CACHE = 128), tracking querySelectorAll scans during eviction
+    const origQsa = doc.querySelectorAll.bind(doc);
+    let qsaBlobScans = 0;
+    doc.querySelectorAll = (sel) => {
+      if (String(sel).includes('data-ag-cf-mini-blob')) qsaBlobScans += 1;
+      return origQsa(sel);
+    };
+
+    for (let i = 0; i < 132; i++) {
+      await gal.hydrateItem({
+        kind: 'inline',
+        canonKey: `inl:svg_${i}:${i + 10}`,
+        mimeType: 'image/svg+xml',
+        data: Buffer.from(`<svg id="s${i}"></svg>`).toString('base64'),
+        displayName: `img_${i}.svg`,
+        isSvg: true,
+      }, 'cid-lru');
+    }
+
+    assert.equal(revokedBlobs.includes(pillBlobUrl), false, 'Eviction past MAX_CACHE=128 must NEVER revoke connected --ag-cf-mini-thumb pill blob');
+    assert.equal(activeBlobs.has(pillBlobUrl), true);
+    assert.ok(revokedBlobs.length >= 4, `Expected LRU eviction of oldest disconnected blobs, got ${revokedBlobs.length}`);
+    assert.ok(gal.getStats().mediaById <= 128, `mById must be bounded <= 128 after LRU eviction, got ${gal.getStats().mediaById}`);
+    assert.equal(qsaBlobScans, 5, '5 single-eviction batches (1 initial pill + 132 - 128) must perform at most 1 DOM scan per prune batch');
+
+    // Now detach pill -> next syncTurns sweeps eBlobs cleanly and revokes orphaned pill blob
+    pill.remove();
+    gal.syncTurns([turn]);
+    assert.equal(revokedBlobs.includes(pillBlobUrl), true, 'Once pill disconnects, next syncTurns sweep must revoke deferred pill blob');
+  } finally {
+    inl.destroy();
+    gal.destroy();
+  }
+});

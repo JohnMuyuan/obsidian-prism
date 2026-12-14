@@ -17,7 +17,7 @@ function renderAbout(ct,ctx,H0){
   const cr=H.cr||((x,a,p)=>b?.callR?b.callR(x,a,p):/* CH20_ELIDE_START */Promise.resolve(x?.callRepo?x.callRepo(a,p||{}):{ok:false})/* CH20_ELIDE_END */);
   const er=H.er||((x,e)=>x?.showHumanError?x.showHumanError(e):b?.showHumanError?.(e,{ctx:x}));
   clr(ct);
-  const st=(ctx&&ctx.state)||{},ver='0.0.6';
+  const st=(ctx&&ctx.state)||{},ver='0.0.7';
   const uS=mk(d,'span','dock-muted',t(ctx,'dock.sys.updateIdle'));
   const ck=mkBt(d,t(ctx,'dock.sys.checkUpdate'),'check-update');
   const ap=mkBt(d,t(ctx,'dock.sys.applyUpdate'),'apply-update','dock-btn-primary',{disabled:true});
@@ -38,7 +38,7 @@ function renderAbout(ct,ctx,H0){
     mk(d,'div','dock-row','',0,[mk(d,'h3','dock-card-title',t(ctx,'dock.sys.aboutTitle')),mk(d,'span','dock-badge','v'+String(ver).replace(/^v/i,''))]),
     mk(d,'div','dock-row','',{'data-ag-prism-managed-hide':'update'},[uS,mk(d,'div','dock-btn-row','',0,[ck,ap])]),
     mk(d,'div','dock-row','',{'data-field-id':'host-bridge-open-settings'},[mk(d,'span','dock-row-label',t(ctx,'dock.sys.hostSettings')),nb]),
-    mk(d,'div','dock-ack-box','',{'data-dock-section':'acknowledgements','data-field-id':'acknowledgements'},[mk(d,'div','dock-section-sub',t(ctx,'dock.sys.ackTitle')),mk(d,'p','dock-muted','Custom Fork v0.0.6 · Based on RMvdesi/obsidian-prism (GPL-3.0-only) · RMvdesi/prism-periodic-console (GPL-3.0)')]),
+    mk(d,'div','dock-ack-box','',{'data-dock-section':'acknowledgements','data-field-id':'acknowledgements'},[mk(d,'div','dock-section-sub',t(ctx,'dock.sys.ackTitle')),mk(d,'p','dock-muted','Custom Fork v0.0.7 · Based on RMvdesi/obsidian-prism (GPL-3.0-only) · RMvdesi/prism-periodic-console (GPL-3.0)')]),
     mk(d,'div','dock-footer-quiet','',{'data-ag-prism-managed-hide':'uninstall'},[ub]),
   ]));
   void cr(ctx,'update-status',{version:ver,channel:st?.config?.updateChannel==='beta'?'beta':'stable'}).then((r)=>{if(ct.__agAboutSeq!==reqSeq||!r||r.ok===false)return;const hasU=Boolean(r.hasUpdate||r.hasUpdates||r.updateAvailable);ap.disabled=!hasU;if(hasU){ap.removeAttribute?.('disabled');uS.textContent=t(ctx,'dock.sys.updateAvailable')+(r.latestVersion?`: v${r.latestVersion}`:'');}else ap.setAttribute?.('disabled','');}).catch(()=>{});
