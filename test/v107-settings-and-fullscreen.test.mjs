@@ -691,7 +691,7 @@ test('#6 Dock About update-status sends { version, channel } & #8a Dock Workspac
   // #6: Dock System About renders and immediately triggers update-status with { version, channel }
   const aboutHost = doc.createElement('div');
   sb.__agPrismDockSystemAbout.renderAbout(aboutHost, ctx);
-  assert.ok(repoCalls.some((c) => c.action === 'update-status' && c.channel === 'beta' && c.version === '0.0.7'));
+  assert.ok(repoCalls.some((c) => c.action === 'update-status' && c.channel === 'beta' && c.version === '0.0.8'));
 
   // #8a: Dock Workspace disables placeholderStyle/sidebarCompact/linkTarget when parents are off
   st.config.composerRestyle = false;

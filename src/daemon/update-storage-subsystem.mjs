@@ -229,6 +229,7 @@ export class UpdateStorageSubsystem {
       new UpdateService({
         currentVersion: FORK_VERSION,
         channel: initialUpdateChannel,
+        targetDir: this.rootDir,
       });
     if (_testUpdateService && typeof _testUpdateService.setChannel === 'function') {
       try {

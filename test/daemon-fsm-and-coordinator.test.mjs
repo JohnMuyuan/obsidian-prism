@@ -1442,6 +1442,39 @@ test('DaemonLoop: reuses live non-0 CDP port without kill/overwrite and emits de
       };
       await daemon.daemonLoop.tick();
       assert.equal(promptCount, 1, 'Observable bare host must still trigger relaunch prompt');
+
+      // Windows on-demand --once-relaunch-prompt dispatch when commandLineObservable=false
+      const watcherSpawns = [];
+      const mockWatcherDir = path.join(tmpDir, 'watcher-bin');
+      daemon.relaunchGuard._relaunchHooks = {
+        ...daemon.relaunchGuard._relaunchHooks,
+        platform: 'win32',
+        watcherExePath: path.join(mockWatcherDir, 'obsidian-prism-watcher.exe'),
+        spawnWatcherPrompt: (exe, args, opts) => {
+          watcherSpawns.push({ exe, args, opts });
+          return { pid: 6161, on: () => {}, unref: () => {} };
+        },
+      };
+      detectedHost = {
+        pid: 7794,
+        startMs: Date.now() - 60000,
+        commandLine: '"C:\\Programs\\antigravity\\Antigravity.exe"',
+        commandLineObservable: false,
+        hasDebugPortSwitch: false,
+        debugPort: null,
+        hasDebugPipeSwitch: false,
+      };
+      await daemon.daemonLoop.tick();
+      await daemon.daemonLoop.tick();
+      assert.equal(promptCount, 1, 'JS promptFn must stay skipped when commandLineObservable=false');
+      assert.equal(watcherSpawns.length, 1, 'Windows RelaunchGuard must dispatch watcher --once-relaunch-prompt once per PID');
+      assert.deepEqual(watcherSpawns[0].args, [
+        '--once-relaunch-prompt',
+        '--dir',
+        mockWatcherDir,
+        '--plugin-dir',
+        path.resolve(tmpDir),
+      ]);
     } finally {
       daemon.relaunchGuard._hasLoopTimer = prevHasLoopTimer;
       daemon.relaunchGuard.setRootDir(prevGuardRootDir);
@@ -1472,4 +1505,27 @@ test('Audit A6: _tryReuseLiveHostPort rejects commandLineObservable=false when l
   currentPages = [];
   const explicitPort = await loop._tryReuseLiveHostPort(rg, cdpMock, 0);
   assert.equal(explicitPort.port, 9333);
+});
+
+test('#448 repeated version mismatch stops reinjection, recovers after repair and resets on navigation', async () => {
+  const daemon = makeMinimalDaemon();
+  let count = 0, version = 'old';
+  const { entry } = makeMockEntry({ evalHandler: async expr => {
+    if (expr === daemon.injectExpr) { count++; return { status: 'ok' }; }
+    return { ready: true, isHostDom: true, hasPrism: true, prismAttr: version,
+      hasRepoBridge: true, hasThoughtBridge: true, hasUsageBridge: true };
+  } });
+  const tick = () => daemon.verifyAndHealEntry(entry, true);
+  for (let i = 0; i < 9; i++) await tick();
+  assert.equal(count, 3);
+  assert.equal((await tick()).versionMismatch, true);
+  entry.sidebarDocument++;
+  await tick();
+  assert.equal(count, 4);
+  version = cdp.PLUGIN_VERSION;
+  assert.equal((await tick()).ready, true);
+  assert.equal(entry.versionMismatch, null);
+  version = 'old';
+  await tick();
+  assert.equal(count, 5);
 });

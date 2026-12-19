@@ -518,9 +518,7 @@
     const sqH =
       options.sqH !== undefined ? round(options.sqH) : round(10 * (Number(options.syScale || 1) - 1));
 
-    const rawAnchorX = (oxGrid + 8) * pxSize;
-    const anchorX = dpr !== 1 ? round(rawAnchorX * dpr) / dpr : rawAnchorX;
-    const anchorY = (oyGrid + 10) * pxSize;
+    const rawAx = (oxGrid + 8) * pxSize, anchorX = dpr !== 1 ? round(rawAx * dpr) / dpr : rawAx, anchorY = (oyGrid + 10) * pxSize;
 
     const groundedLayers = [];
     const bodyLayers = [];
@@ -1456,31 +1454,17 @@
     let leapOffsetY = Number(options.leapOffsetY || 0);
     const nR = (v) => (isFin(Number(v)) ? max(0, Number(v)) : 0);
     let popoverRightWidth = nR(options.popoverRightWidth), leftReserveWidth = nR(options.leftReserveWidth), rightReserveWidth = nR(options.rightReserveWidth);
-    let miniPileEnabled = !!roster.minis;
-    let orchestrator = !!options.orchestrator;
-    let winter = !!options.winter;
-    const disableChroma = !!options.disableChroma;
-    if (disableChroma) writeChromaSaved(false);
-    let prismaticCoat = disableChroma ? false : readChromaSaved();
-    const sharedSessionGates =
-      !options.storage && hostEl && typeof hostEl === 'object'
-        ? (hostEl.__opChromaGates || (hostEl.__opChromaGates = { tuned: false, forged: false }))
-        : { tuned: false, forged: false };
-    const chromaGates = sharedSessionGates;
-    const chromaTapTimes = [];
-    let chromaPhase = 0;
-    const chromaSparks = [];
-    let fxCanvasCleared = true;
+    let miniPileEnabled = !!roster.minis, orchestrator = !!options.orchestrator, winter = !!options.winter;
+    const noChroma = !!options.disableChroma;
+    if (noChroma) writeChromaSaved(false);
+    let prismaticCoat = noChroma ? false : readChromaSaved();
+    const chromaGates = !options.storage && hostEl && typeof hostEl === 'object' ? (hostEl.__opChromaGates || (hostEl.__opChromaGates = { tuned: false, forged: false })) : { tuned: false, forged: false };
+    const chromaTapTimes = [], chromaSparks = [];
+    let chromaPhase = 0, fxCanvasCleared = true;
 
-    // Doze idle timer (45s day / 30s night -> 0Hz sleep)
-    const DOZE_AFTER_MS = 45000;
-    const DOZE_AFTER_NIGHT_MS = 30000;
+    const DOZE_AFTER_MS = 45000, DOZE_AFTER_NIGHT_MS = 30000;
     const qMs = isFin(options.quietAfterMs) ? max(0, Number(options.quietAfterMs)) : 12000;
-    let dozing = false, dAt = 0;
-    let lastActivityAt = nowMs();
-    let lastHandoffAt = 0;
-    let duetUntil = 0;
-    let lastCrabStepTick = -1;
+    let dozing = false, dAt = 0, lastActivityAt = nowMs(), lastHandoffAt = 0, duetUntil = 0, lastCrabStepTick = -1;
     const pairCooldowns = new Map();
     const canTriggerPair = (key, now, cdMs) => {
       const until = pairCooldowns.get(key) || 0;
@@ -2094,6 +2078,7 @@
     };
 
     const spawnChromaBurst = (cx, cy, count = 12, gentle = false) => {
+      if (isWindowBlurred()) return;
       for (let i = 0; i < count; i++) {
         if (chromaSparks.length >= 48) chromaSparks.shift();
         const ang = gentle
@@ -2913,7 +2898,7 @@
     }
 
     const toggleChromaResonance = (now, targetCat = null) => {
-      if (disableChroma) return;
+      if (noChroma) return;
       prismaticCoat = !prismaticCoat;
       writeChromaSaved(prismaticCoat);
       const cat = targetCat || actors.cat || activeMainActors().find((a) => a.kind === 'cat') || leaderActor();
@@ -2955,7 +2940,7 @@
         return;
       }
 
-      if (!disableChroma && actor.kind === 'cat') {
+      if (!noChroma && actor.kind === 'cat') {
         const towerLen = getTowerMembers(actor.id).length;
         if (towerLen >= 2 && (prismaticCoat || (chromaGates.tuned && chromaGates.forged))) {
           while (chromaTapTimes.length && now - chromaTapTimes[0] > 2600) chromaTapTimes.shift();
@@ -3222,11 +3207,12 @@
         renderAllFrames(); return;
       }
       const settleId = (subRoot.flying += 1);
+      subRoot.flightOwner = settleId;
       subRoot.ballisticActive = true;
       syncDirectMotionDomAttr(subRoot, isMiniEnt(subRoot) ? subRoot.canvas : subRoot.el);
       let vy = 0.65, prev = nowMs();
       const step = (now) => {
-        if (disposed || settleId !== subRoot.flying || subRoot.dragging) { if (disposed || subRoot.dragging) subRoot.ballisticActive = false; return; }
+        if (disposed || settleId !== subRoot.flying || subRoot.dragging) { if (disposed || subRoot.dragging || subRoot.flightOwner === settleId) subRoot.ballisticActive = false; return; }
         const k = max(0.5, min(2.5, (now - prev) / 16.6667)); prev = now;
         let holder = targetHolderId ? getEnt(targetHolderId) : null;
         if (holder && (holder.dragging || getTowerMembers(holder.id).includes(subRoot.id) || getTowerMembers(holder.id).length + subLen > maxTowerDepthAllowed())) holder = null;
@@ -3311,6 +3297,8 @@
     // 统一主宠 + 迷你蟹弹道物理循环
     const launchEntity = (ent, vx0, vy0, bopts = {}) => {
       const mini = isMiniEnt(ent), flightId = (ent.flying += 1);
+      // 仅由当前持有弹道的循环在被作废时清除 ballisticActive，防止残留标记让落地兜底永久跳过
+      ent.flightOwner = flightId;
       const hasReboundTarget = !mini && typeof bopts.reboundTargetX === 'number' && isFin(bopts.reboundTargetX);
       const vLim = mini ? 14 : 18, maxVx = hasReboundTarget ? 64 : vLim;
       let vx = clamp(vx0, -maxVx, maxVx), vy = clamp(vy0, -vLim, vLim), bounces = 0, scattered = false;
@@ -3320,7 +3308,7 @@
       syncDirectMotionDomAttr(ent, mini ? ent.canvas : ent.el);
       let prev = nowMs();
       const step = (now) => {
-        if (disposed || flightId !== ent.flying || ent.dragging) { if (disposed || ent.dragging) ent.ballisticActive = false; return; }
+        if (disposed || flightId !== ent.flying || ent.dragging) { if (disposed || ent.dragging || ent.flightOwner === flightId) ent.ballisticActive = false; return; }
         if (isDocHidden() || isHostSleeping() || parked) {
           if (hasReboundTarget) ent.x = clampActorX(bopts.reboundTargetX);
           if (!mini) ent.reboundNoBump = false;
@@ -3682,7 +3670,7 @@
     const canDrawNow = () => !isVramSleepState() && !isWindowBlurred() && !isPpOpen();
     const syncPwr = () => {
       if (disposed) return;
-      if (isHostDetached() || parked || isDocHidden() || isHostSleeping()) { syncHeartbeat(); reclaimStageVram(); return; }
+      if (isVramSleepState()) return syncHeartbeat();
       if (!isAttrB()) { wb = false; if (dozing) { wakeUp(); return; } }
       syncHeartbeat();
       if (!theaterTimer && currentTickMs > 0 && !dozing && !reducedMotion) scheduleTheater();
@@ -3736,11 +3724,12 @@
     const faceToward = (from, to) => (!from || !to || to.x >= from.x ? 'right' : 'left');
 
     const isQS = (now = nowMs()) => dozing && !stageBusy() && !hasDozeTransition(now) && dAt > 0 && now - dAt >= qMs;
-    const isHbPaused = (now = nowMs()) => isHostDetached() || parked || isDocHidden() || isHostSleeping() || isPpOpen() || (isWindowBlurred() && !inTrans()) || (reducedMotion && !inTrans()) || (isQS(now) && !inTrans());
+    const isHbPaused = (now = nowMs()) => isVramSleepState() || isPpOpen() ||
+      ((isWindowBlurred() || reducedMotion || isQS(now)) && !inTrans());
     const onHeartbeat = () => {
       if (disposed) return;
       const now = nowMs();
-      if (isHbPaused(now)) { syncHeartbeat(now); if (isVramSleepState()) reclaimStageVram(); return; }
+      if (isHbPaused(now)) return syncHeartbeat(now);
       tickIdx += 1; updateBalance(); ecoTick(now); renderAllFrames(now); syncHeartbeat(now);
     };
     function syncHeartbeat(now = nowMs()) {
@@ -3749,6 +3738,11 @@
       else if (dozing && !stageBusy() && !hasDozeTransition(now)) targetMs = DOZE_TICK;
       if (targetMs === 0 || dozing || reducedMotion) { clearTimeout(theaterTimer); theaterTimer = 0; }
       else if (!theaterTimer) scheduleTheater();
+      // Blur keeps the last visible frame but expires transient sparks.
+      if (isWindowBlurred() && (chromaSparks.length || !fxCanvasCleared)) {
+        chromaSparks.length = 0;
+        releaseFxCanvas();
+      }
       if (isVramSleepState()) reclaimStageVram();
       if (targetMs === currentTickMs) return;
       if (tickTimer !== null) { clearInterval(tickTimer); tickTimer = null; }
@@ -3956,7 +3950,7 @@
       boost(workers, partners) {
         for (const w of workers) {
           startClip(w, 'slashBoost', 2600);
-          if (!reducedMotion) { if (!disableChroma) spawnChromaBurst(entCx(w), footYOf(w) - 18, 12, false); hop(w, 'slashBoost'); }
+          if (!reducedMotion) { if (!noChroma) spawnChromaBurst(entCx(w), footYOf(w) - 18, 12, false); hop(w, 'slashBoost'); }
         }
         for (const p of partners) startClip(p, 'wow', 2200, { sym: 'spark' });
       },
@@ -4028,7 +4022,7 @@
         if (!workers.length) return;
         for (const w of workers) {
           startClip(w, 'slashBoost', 2200, { sym: 'spark' });
-          if (!reducedMotion && !disableChroma) spawnChromaBurst(entCx(w), footYOf(w) - 16, 6, true);
+          if (!reducedMotion && !noChroma) spawnChromaBurst(entCx(w), footYOf(w) - 16, 6, true);
         }
         recordInteraction('effort-tier:' + tier, workers[0].id, nowMs());
       },
@@ -4100,7 +4094,7 @@
         for (const a of activeMainActors()) if (!a.dragging && !a.seq) startClip(a, 'squash', 240);
       },
     };
-    const syncVis = () => { syncHeartbeat(); if (isVramSleepState()) reclaimStageVram(); else if (!isWindowBlurred()) renderAllFrames(); };
+    const syncVis = () => { syncHeartbeat(); if (!isVramSleepState() && !isWindowBlurred()) renderAllFrames(); };
     const handleNotify = (event, payload) => {
       if (disposed) return;
       const fn = hasOwn(NOTIFY, event) ? NOTIFY[event] : null;
